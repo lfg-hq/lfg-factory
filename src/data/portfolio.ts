@@ -860,6 +860,100 @@ export const PORTFOLIO: PortfolioProject[] = [
       { title: "Build to the provider's real behaviour", text: "Live test calls exposed behaviour the documentation did not, and each defect became a regression test before it was fixed." },
     ],
   },
+  {
+    slug: "tia",
+    name: "TIA",
+    client: "Software testing services firm, India",
+    tagline: "AI test automation on live web apps",
+    group: "client",
+    eyebrow: "Client · India · Software testing services",
+    proof: "894 commits over eight months, 217 test files",
+    summary:
+      "A test automation platform that turns a user story into Playwright tests by driving a real browser one step at a time, then explains and heals failures without weakening a single check.",
+    overview:
+      "A software testing services firm in India wanted to cut the manual work of writing and maintaining UI tests for the web applications it tests for its own customers. Generic AI test generators write a whole script against a page they have never seen, so the tests break on the first hidden element, duplicate label or login step. We built TIA. A user story with acceptance criteria comes in from Jira, Azure DevOps or GitHub, and a test designer turns it into scenarios, including the cases that should be refused or come back empty. A grounding agent then drives a real browser through the app one step at a time: it reads the page, takes one action with a stated expected result, and checks the result against a fresh snapshot of the page. Only the path that actually worked is compiled into a plain Playwright test. Tests run in isolated Docker runners, and each failure comes with a plain explanation, a classification (application defect, firewall, CAPTCHA, login, or the tool's own mistake) and a heal that is never allowed to weaken an assertion. The work ran for eight months, from first commit to a running platform, in weekly iterations on the firm's real customer applications.",
+    icon: "flask-conical",
+    gradient: "from-teal-500 to-emerald-600",
+    stack: ["TypeScript", "NestJS", "Next.js", "PostgreSQL", "BullMQ / Redis", "Playwright + MCP", "Claude / Gemini", "Docker"],
+    glance: [
+      { label: "Client", value: "A software testing services firm in India that tests web applications for its own customers" },
+      { label: "Problem", value: "Writing and maintaining UI tests by hand is slow, and AI tools that write a whole script without looking at the page produce tests that break or pass without checking anything" },
+      { label: "Solution", value: "A platform that observes the live app step by step, compiles only what worked into Playwright, and explains and heals failures with every check intact" },
+      { label: "Timeline", value: "About eight months from first commit (March 2026) to the current platform, with continuous weekly releases" },
+      { label: "Engineering", value: "894 commits, about 147,000 lines of TypeScript, 39 database migrations, 217 test files" },
+    ],
+    challengeIntro:
+      "Testing someone else's live application is hostile ground. The pages change, the sites defend themselves against automation, and a test that passes while checking nothing is worse than no test at all, because the team trusts it.",
+    challenges: [
+      { title: "Live apps push back", text: "Firewalls and bot protection, CAPTCHAs, consent banners, multi-step and one-time-code logins all stood between the tool and the page under test." },
+      { title: "Scripts written blind", text: "A whole script generated before the page was ever observed failed on hidden elements, duplicate labels and content that only appears after an action." },
+      { title: "False greens", text: "Generated tests could pass while verifying almost none of the acceptance criteria. A green run had to mean something." },
+      { title: "Healing without cheating", text: "Repairing a failed test must never quietly delete or loosen the assertion that failed, and the tool has to say whether the app or the script was wrong." },
+      { title: "Real-world page structure", text: "Large pages with repeated field names, custom dropdowns, iframes and new tabs make it hard to point at exactly one element." },
+      { title: "Honest measurement", text: "Regenerated tests vary from run to run, so improvements had to be proven with controlled comparisons, not one lucky run." },
+    ],
+    approach:
+      "We built TIA on the factory in short, evidence-backed iterations against the firm's real customer applications. Each change came with a written root cause, a before-and-after measurement and a regression check, and the changelog records what was proven and what was not. When the first design (write the whole script, then repair it) hit a ceiling on real sites, the measurements showed why, and we moved to an engine that observes every step before committing to it.",
+    built: [
+      {
+        title: "From user story to test design",
+        points: [
+          "Stories and acceptance criteria arrive from Jira, Azure DevOps or GitHub issues, or are written in the app.",
+          "A test designer writes scenarios and variations, including inputs that should be refused and searches that should come back empty.",
+          "Every acceptance criterion is either covered by an assertion or marked as unverified in the test itself; none is skipped silently.",
+        ],
+      },
+      {
+        title: "Observe, act, verify in a real browser",
+        points: [
+          "A grounding agent drives the app through Playwright, reading an accessibility snapshot before each step and choosing one action with a stated expected result.",
+          "Each result is checked against a fresh snapshot, deterministically first, with an AI judge only for unclear cases.",
+          "Handles one-time codes, consent banners, modals, iframes and new tabs, with guards that stop an agent repeating itself.",
+        ],
+      },
+      {
+        title: "Compiled into plain Playwright",
+        points: [
+          "Only the path that worked is compiled, using locators the agent confirmed point at exactly one element.",
+          "Checks are added after each step and at the end of the test, with a confidence score for every locator.",
+          "A guard refuses to ship a test that verifies nothing: it caught 19 of 48 \"green\" tests that checked nothing and fixed the generator.",
+        ],
+      },
+      {
+        title: "Isolated runs and failure intelligence",
+        points: [
+          "Tests run in Docker runners, with traces, screenshots and the app's own responses kept for every failure.",
+          "Each failure is classified: passed, application defect, firewall, CAPTCHA, login or permissions, or the tool's own false negative.",
+          "Failure packets give a person everything needed to decide, without rerunning anything by hand.",
+        ],
+      },
+      {
+        title: "Explain and heal, with every check intact",
+        points: [
+          "Explain gives a plain account of why a test failed, built from the trace and the page around the element.",
+          "Heal can rediscover a step live and reuse a fix across sibling tests; it is not allowed to weaken or remove an assertion.",
+          "Retest with instructions, human approvals and an audit log keep a person in charge of what ships.",
+        ],
+      },
+    ],
+    security: [
+      "Sign-in is restricted to the firm's own accounts, with role-based access for admins, testers and read-only viewers.",
+      "Each test run executes in its own isolated container, separate from the platform itself.",
+      "Login passwords for the applications under test, and the Jira, version control and Azure DevOps tokens, are encrypted at rest.",
+      "Every agent decision, approval and heal is recorded in an audit trail.",
+    ],
+    results: [
+      { title: "Tests that mean something", text: "A test only ships if it verifies something, and every acceptance criterion is either asserted or flagged as unverified." },
+      { title: "Fewer false failures", text: "Fixing how links were located recovered 17 failures that had been the tool's own mistakes, with no new failures elsewhere." },
+      { title: "Failures a tester can act on", text: "Each failure says whether the app, the site's defences, the login or the test itself is to blame." },
+      { title: "Plain Playwright, owned by the client", text: "The output is ordinary Playwright code the firm can read, edit and run without TIA." },
+    ],
+    takeaways: [
+      { title: "Observe before you write", text: "Letting the agent look at the page before every step beat writing a whole script and repairing it afterwards." },
+      { title: "Count what a test checks, not whether it is green", text: "A green run that verifies nothing is a defect; the guard that refuses those tests mattered more than any pass rate." },
+      { title: "Measure changes the hard way", text: "Generated tests vary between runs, so every claim was backed by a controlled comparison before it went in the changelog." },
+    ],
+  },
 ];
 
 export const getPortfolioProject = (slug: string) => PORTFOLIO.find((p) => p.slug === slug);

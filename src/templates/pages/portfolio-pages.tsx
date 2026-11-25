@@ -218,10 +218,10 @@ ${SiteNav({ active: "portfolio" })}
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
       <div class="max-w-3xl">
         <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Built on the Software Factory</p>
-        <h2 class="font-display font-bold text-3xl sm:text-4xl text-slate-900 mb-3">Seven production systems, one factory.</h2>
+        <h2 class="font-display font-bold text-3xl sm:text-4xl text-slate-900 mb-3">Eight production systems, one factory.</h2>
         <p class="text-slate-600 text-lg leading-relaxed">Every project below went through the same pipeline: scoped with the people who use it, built by agents in isolated sandboxes, verified before review and shipped to production.</p>
       </div>
-      ${group("clients", "Built for clients", "Operations teams that needed a system in production, not a prototype.", CLIENT_WORK, "md:grid-cols-2 lg:grid-cols-3")}
+      ${group("clients", "Built for clients", "Operations teams that needed a system in production, not a prototype.", CLIENT_WORK, "md:grid-cols-2")}
       ${group("own", "Our own products", "We run our own developer platforms and SaaS products on the factory every day.", OWN_PRODUCTS, "md:grid-cols-2")}
     </div>
   </section>
