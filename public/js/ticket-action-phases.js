@@ -55,7 +55,7 @@
   const plain = row => String(row.message || '').replace(/^\[(Validation|Feature testing)\]\s*/, '').replace(/\*\*/g, '').trim();
   // A criterion the walkthrough couldn't try on that computer (a missing key or service) is
   // not a failure of the feature. Older reports only said "failed", with a note like this.
-  const COULD_NOT_CHECK = /^\s*(not verifiable|not verified|unverifiable|could ?n[o'’]?t (be )?(verif|check|test|tr[yi])|cannot (be )?(verif|check|test)|unable to (verif|check|test)|blocked\b)/i;
+  const COULD_NOT_CHECK = /^\s*(not verifiable|not verified|unverifiable|could ?n[o'’]?t (be )?(verif|check|test|tr[yi])|cannot (be )?(verif|check|test)|unable to (verif|check|test)|could not be (exercised|reached|observed)|not (reachable|observable|exercised)|blocked\b)/i;
   const blockedCheck = c => c.status === 'blocked' || (c.status === 'failed' && typeof c.actual === 'string' && COULD_NOT_CHECK.test(c.actual));
   const blockedLine = line => /^Couldn['’]t check: /.test(line) || line.split(/: /).slice(1).some(part => COULD_NOT_CHECK.test(part));
   function onlyBlocked(text) {

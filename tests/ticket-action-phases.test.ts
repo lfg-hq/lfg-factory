@@ -110,3 +110,9 @@ test('walkthrough criteria that could not be tried read as incomplete, also in o
  expect(group(rows(mixed),{status:'review'})[2].status).toBe('error');
  expect(group(rows("Feature testing incomplete on Mac: 1 of 2 acceptance checks confirmed; 1 couldn't be checked on this computer; none failed."),{status:'review'})[2].status).toBe('incomplete');
 });
+test('other wordings of "could not be tried" also read as couldn\'t check',()=>{
+ const {summary}=(globalThis as any).TicketActionPhases;
+ const text="Feature testing failed on Mac: 1 of 4 acceptance checks confirmed.\n\n- Real AI suggestions: Could not be exercised: no OPENAI_API_KEY\n- Apply saves: Not reachable in the browser: no suggestions\n- Removals hidden: Not observable in the browser without real AI output";
+ expect(summary(rows(text)).walkthrough).toMatchObject({status:'incomplete',failures:[]});
+ expect(summary(rows("Feature testing failed on Mac: 0 of 1 acceptance checks confirmed.\n\n- Save: Page shows an error")).walkthrough.status).toBe('failed');
+});

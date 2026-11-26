@@ -22,7 +22,7 @@ export interface WalkthroughReport { applicable: boolean; reason?: string; check
 export const WALKTHROUGH_FPS = 2;
 
 /** A "failed" check whose note says it couldn't be tried at all (older Desktop builds only knew passed or failed). */
-export const COULD_NOT_CHECK = /^\s*(not verifiable|not verified|unverifiable|could ?n[o']?t (be )?(verif|check|test|tr[yi])|cannot (be )?(verif|check|test)|unable to (verif|check|test)|blocked\b)/i;
+export const COULD_NOT_CHECK = /^\s*(not verifiable|not verified|unverifiable|could ?n[o']?t (be )?(verif|check|test|tr[yi])|cannot (be )?(verif|check|test)|unable to (verif|check|test)|could not be (exercised|reached|observed)|not (reachable|observable|exercised)|blocked\b)/i;
 const MAX_FRAMES_BYTES = 300 * 1024 * 1024;
 
 export function cleanReport(raw: unknown): WalkthroughReport {
