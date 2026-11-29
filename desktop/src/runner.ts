@@ -22,7 +22,7 @@ import os from "node:os";
 import type { AgentEvent, AgentKind, ClaudeTaskPayload, PreviewUrl, RunnerJobOffer, RunnerToServer, ServerToRunner } from "./protocol.ts";
 import { RUNNER_PROTOCOL_VERSION, isAgentEffort, isAgentModel } from "./protocol.ts";
 import { LocalPreview, PreviewStopped, previewCommands, previewFolderName, validatePreviewPayload } from "./preview.ts";
-import { AGENTS, detectAgents, runAgent } from "./agents.ts";
+import { AGENTS, AgentSignedOut, detectAgents, runAgent } from "./agents.ts";
 import { mustRun, run } from "./proc.ts";
 import { previewBrowserStateFile, type PreviewState } from "./preview-browser.ts";
 
@@ -79,6 +79,8 @@ export interface RunnerOptions {
   livenessMs?: number;
   onState?(state: RunnerState, detail?: string): void;
   onJob?(event: { jobId: string; title: string; phase: "started" | "finished" | "failed" | "declined" | "cancelled"; detail?: string }): void;
+  /** An agent's CLI on this computer is signed out (its login expired): offer to sign it in. */
+  onAgentSignedOut?(agent: AgentKind): void;
   log?(line: string): void;
 }
 
@@ -292,6 +294,7 @@ export class Runner {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (active.cancelled) { this.opts.onJob?.({ jobId: job.id, title, phase: "cancelled" }); return; }
+      if (error instanceof AgentSignedOut) this.opts.onAgentSignedOut?.(error.agent);
       this.send({ type: "job.finished", jobId: job.id, ok: false, error: message.slice(0, 2000) });
       this.opts.onJob?.({ jobId: job.id, title, phase: "failed", detail: message });
     } finally {
@@ -331,11 +334,12 @@ export class Runner {
         onSpawn: child => { active.child = child; },
       }).finally(() => { active.child = undefined; });
       const result = await attempt(p.sessionId).catch((error: Error) => {
-        if (active.cancelled || !p.sessionId) throw error;
+        if (active.cancelled || !p.sessionId || error instanceof AgentSignedOut) throw error;
         return attempt(undefined); // the session lives elsewhere or expired: answer fresh
       });
       if (!active.cancelled) this.send({ type: "job.finished", jobId: job.id, ok: true, summary: result.summary, sessionId: result.sessionId });
     } catch (error) {
+      if (!active.cancelled && error instanceof AgentSignedOut) this.opts.onAgentSignedOut?.(error.agent);
       if (!active.cancelled) fail(error instanceof Error ? error.message : String(error));
     } finally {
       this.active.delete(job.id);
@@ -516,7 +520,7 @@ export async function runAgentTask(job: BuildJobOffer, active: ActiveJob, ctx: T
   }).finally(() => { active.child = undefined; });
   const { summary } = await attempt(p.sessionId).catch(async (error: Error) => {
     if (active.cancelled) throw new Error("Cancelled");
-    if (!p.sessionId) throw error;
+    if (!p.sessionId || error instanceof AgentSignedOut) throw error;
     // The earlier session may live on another computer, or have expired: start fresh.
     ctx.progress("Couldn't continue the earlier session here; starting a fresh one.");
     return attempt(undefined).catch((e: Error) => { throw active.cancelled ? new Error("Cancelled") : e; });

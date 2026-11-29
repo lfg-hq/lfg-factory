@@ -3,7 +3,7 @@ import { test, expect } from "bun:test";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AGENTS, detectAgents, runAgent } from "../desktop/src/agents.ts";
+import { AGENTS, AgentSignedOut, detectAgents, isSignInError, runAgent } from "../desktop/src/agents.ts";
 import type { AgentEvent } from "../desktop/src/protocol.ts";
 
 const parseAll = (kind: keyof typeof AGENTS, lines: unknown[]) => {
@@ -105,6 +105,28 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
   expect(found).toEqual([{ kind: "codex", version: "codex-cli 9.9.9" }]);
 
   await expect(runAgent("copilot", { prompt: "hi", cwd: dir, env: process.env, bin: join(dir, "nope"), onEvent: () => {} })).rejects.toThrow("GitHub Copilot isn't installed");
+});
+
+test("an expired Claude Code login fails once as signed-out, not as a chat answer", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lfg-agents-"));
+  const fake = join(dir, "claude");
+  const msg = "Failed to authenticate: this login reached its time limit and cannot be renewed. Run \`claude auth login\` to sign in again";
+  writeFileSync(fake, `#!/bin/bash
+echo '{"type":"system","subtype":"init","session_id":"s-1"}'
+echo '{"type":"assistant","message":{"content":[{"type":"text","text":"${msg}"}]}}'
+echo '{"type":"result","subtype":"success","is_error":true,"result":"${msg}"}'
+exit 1
+`);
+  chmodSync(fake, 0o755);
+  const events: AgentEvent[] = [];
+  const run = runAgent("claude", { prompt: "hi", cwd: dir, env: process.env, bin: fake, onEvent: e => events.push(e) });
+  await expect(run).rejects.toBeInstanceOf(AgentSignedOut);
+  await expect(run).rejects.toThrow("claude auth login");
+  expect(events.some(e => e.type === "text")).toBe(false);
+
+  // Only a message that opens with the CLI's own error counts, never an answer about logins.
+  expect(isSignInError("Not logged in · Please run /login")).toBe(true);
+  expect(isSignInError("The app shows 'Failed to authenticate' when the password is wrong; I fixed the form.")).toBe(false);
 });
 
 test("Claude Code: plan limits and auto-compaction become events", () => {

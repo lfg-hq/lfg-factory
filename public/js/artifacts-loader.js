@@ -531,6 +531,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     });
                     document.addEventListener('mousemove', function(e) {
                         if (!dragging) return;
+                        if (e.buttons === 0) { dragging = false; panel.classList.remove('resizing'); return; }
                         var w = startW + (startX - e.clientX); // drag left = wider
                         w = Math.max(420, Math.min(w, Math.round(window.innerWidth * 0.96)));
                         panel.style.width = w + 'px';

@@ -10,14 +10,16 @@
  * safeStorage), this computer's device id, and the "don't ask again" project list.
  */
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, powerMonitor, safeStorage, session, shell, systemPreferences, Tray, nativeImage, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification, powerMonitor, safeStorage, session, shell, systemPreferences, Tray, nativeImage, type IpcMainInvokeEvent } from "electron";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { hostname } from "node:os";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Runner, defaultWorkRoot, type RunnerState } from "./runner.ts";
+import { AGENTS, AGENT_LOGIN_COMMAND } from "./agents.ts";
+import type { AgentKind } from "./protocol.ts";
 import { nodeSocketFactory } from "./socket.ts";
 import { signInWithBrowser, SignInCancelled } from "./browser-signin.ts";
 import type { BuildJobOffer, PreviewJobOffer } from "./runner.ts";
@@ -307,6 +309,59 @@ async function approveNodeDownload(info: { projectName: string; version: string;
   return response === 0;
 }
 
+// ── Agent sign-in ────────────────────────────────────────────────────
+
+/** Open a terminal window running the agent's own login command (its OAuth flow opens the browser). */
+function openAgentLogin(agent: AgentKind): boolean {
+  const command = AGENT_LOGIN_COMMAND[agent];
+  try {
+    if (process.platform === "darwin") {
+      // A .command file opens in Terminal with the person's login shell, so `claude` is on PATH,
+      // and needs no Automation permission (unlike scripting Terminal).
+      const file = join(tmpdir(), `lfg-${agent}-login.command`);
+      writeFileSync(file, `#!/bin/zsh -l\necho "Signing in to ${AGENTS[agent].label}. Follow the steps below; close this window when it says you're logged in."\necho\n${command}\n`);
+      chmodSync(file, 0o755);
+      void shell.openPath(file);
+      return true;
+    }
+    if (process.platform === "win32") {
+      spawnSync("cmd.exe", ["/c", "start", "cmd.exe", "/k", command], { env: shellEnv, windowsHide: false });
+      return true;
+    }
+  } catch (error) { console.warn(`[desktop] couldn't open ${agent} sign-in:`, error); }
+  return false;
+}
+
+/** One prompt at a time, and not again right after the person said "Not now". */
+let signInPromptOpen = false;
+const signInPromptQuietUntil: Partial<Record<AgentKind, number>> = {};
+
+async function promptAgentSignIn(agent: AgentKind) {
+  if (signInPromptOpen || Date.now() < (signInPromptQuietUntil[agent] ?? 0)) return;
+  signInPromptOpen = true;
+  const label = AGENTS[agent].label;
+  const command = AGENT_LOGIN_COMMAND[agent];
+  try {
+    const canOpen = process.platform === "darwin" || process.platform === "win32";
+    const buttons = canOpen ? [`Sign in to ${label}`, "Copy command", "Not now"] : ["Copy command", "Not now"];
+    const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    const options = {
+      type: "warning" as const, buttons, defaultId: 0, cancelId: buttons.length - 1,
+      message: `${label} needs you to sign in again`,
+      detail: `${label} on this computer is signed out: its login expired, so LFG can't use it for your chats and builds.\n\n` +
+        (canOpen ? `"Sign in" opens a terminal running \`${command}\`, which takes you through signing in in your browser. ` : `Run \`${command}\` in a terminal to sign in. `) +
+        "Then send your message again.",
+    };
+    const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
+    const choice = buttons[response];
+    if (choice?.startsWith("Sign in")) { if (!openAgentLogin(agent)) clipboard.writeText(command); }
+    else if (choice === "Copy command") clipboard.writeText(command);
+    else signInPromptQuietUntil[agent] = Date.now() + 10 * 60_000;
+  } finally {
+    signInPromptOpen = false;
+  }
+}
+
 function startRunner() {
   runner?.stop();
   runner = null;
@@ -338,6 +393,7 @@ function startRunner() {
       if (Notification.isSupported()) new Notification({ title: e.title, body }).show();
       refreshTray();
     },
+    onAgentSignedOut: (agent) => { void promptAgentSignIn(agent); },
     log: (line) => console.log(line),
   });
   runner.start();
