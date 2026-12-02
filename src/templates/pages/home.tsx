@@ -1,7 +1,7 @@
 import { html } from "hono/html";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
-import { SHOTS, appWindow, showcase } from "../components/app-shots.tsx";
+import { SHOTS, livePreview, appWindow, showcase } from "../components/app-shots.tsx";
 import { WalkthroughVideo, CredibilityStrip } from "../components/trust.tsx";
 import { portfolioCard } from "./portfolio-pages.tsx";
 import { getPortfolioProject } from "../../data/portfolio.ts";
@@ -74,17 +74,17 @@ const GOVERNANCE: Array<[icon: string, title: string, body: string]> = [
 /** Client work first, with how fast the factory delivered it; then one of our own platforms. */
 const PROOF = ["accounts-payable-automation", "ringdesk", "mags-sandboxes"].map((slug) => getPortfolioProject(slug)!);
 
-/** The two ways to work with LFG, side by side under the hero. */
-const TRACKS: Array<{ icon: string; title: string; audience: string; body: string; cta: [string, string]; link: [string, string]; dark?: boolean }> = [
+/** The two ways to work with LFG: each card is one link, so choosing is choosing a lane. */
+const TRACKS: Array<{ href: string; eyebrow: string; title: string; body: string; cue: string; dark?: boolean }> = [
   {
-    icon: "factory", title: "Deploy the factory", audience: "Software services firms and engineering teams", dark: true,
+    href: "/software-services/#pilot", eyebrow: "For software services firms & engineering teams", title: "Deploy the factory", dark: true,
     body: "Run scoping, parallel sandboxes, live preview QA and audit trails on your existing Claude and ChatGPT plans.",
-    cta: ["Book a 2-week pilot", "/software-services/#pilot"], link: ["Self-host on GitHub", "/self-host/"],
+    cue: "Book a 2-week pilot",
   },
   {
-    icon: "hammer", title: "Have us build it", audience: "Startups, SMBs and operations teams",
+    href: "/services/", eyebrow: "For startups, SMBs & operations teams", title: "Have us build it",
     body: "Give us the requirement. We scope it, build it on the factory, prove it works in live previews, and merge clean code into your repo.",
-    cta: ["Scope a project", "/services/"], link: ["See client work", "/portfolio/"],
+    cue: "Scope a project",
   },
 ];
 
@@ -108,7 +108,13 @@ ${SiteHead({
 })}
 <style>
   html.dark .track-dark { background:#1c2333 !important; border:1px solid rgba(129,140,248,.35); }
-  html.dark .track-dark a.bg-white { background:#e6edf3 !important; color:#0d1117 !important; }
+  .track { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+  .track:hover { transform: translateY(-2px); box-shadow: 0 18px 40px -20px rgba(15,23,42,.35); border-color: #a5b4fc; }
+  .track-dark:hover { box-shadow: 0 18px 40px -16px rgba(79,70,229,.55); }
+  .track .track-arrow, .track .track-cue { transition: transform .2s ease, color .2s ease; }
+  .track:hover .track-arrow { transform: translate(3px,-3px); color: #818cf8; }
+  .track:hover .track-cue { transform: translateX(4px); }
+  html.dark .track:not(.track-dark):hover { border-color: rgba(129,140,248,.55) !important; }
   .qa-item { opacity: 0; transform: translateY(10px); }
   .qa-check { opacity: 0; transform: scale(.4); }
   .qa-answer { opacity: 0; transform: translateX(-6px); }
@@ -135,7 +141,7 @@ ${SiteNav({ active: "home" })}
     <div class="absolute top-24 left-[4%] w-80 h-80 rounded-full bg-pink-100 blur-3xl animate-drift" style="animation-delay:1s"></div>
 
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14 items-center">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14 items-start">
       <div class="lg:col-span-6">
         <h1 class="font-display font-semibold text-4xl sm:text-5xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up">
           The AI software factory
@@ -148,25 +154,19 @@ ${SiteNav({ active: "home" })}
         <!-- Two ways to work with LFG, both above the fold -->
         <div class="grid gap-3 mt-7 animate-fade-up" id="tracks">
           ${TRACKS.map((t) => html`
-          <div class="rounded-2xl p-5 ${t.dark ? "bg-slate-900 text-white track-dark" : "border border-slate-200 bg-white"}">
-            <div class="flex items-start gap-3">
-              <div class="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center ${t.dark ? "bg-brand-600" : "bg-indigo-100 text-brand-700"}"><i data-lucide="${t.icon}" class="w-[18px] h-[18px]"></i></div>
-              <div class="min-w-0">
-                <h2 class="font-display font-bold text-lg leading-tight ${t.dark ? "text-white" : "text-slate-900"}">${t.title} <span class="block sm:inline text-xs font-semibold sm:ml-1 ${t.dark ? "text-brand-300" : "text-brand-600"}">${t.audience}</span></h2>
-                <p class="text-sm leading-relaxed mt-1.5 ${t.dark ? "text-slate-300" : "text-slate-600"}">${t.body}</p>
-                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3.5">
-                  <a href="${t.cta[1]}" class="px-4 py-2 rounded-full font-semibold text-sm inline-flex items-center gap-2 transition-colors ${t.dark ? "bg-white text-slate-900 hover:bg-slate-100" : "bg-slate-900 text-white hover:bg-slate-800"}">${t.cta[0]} <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
-                  <a href="${t.link[1]}" class="text-sm font-semibold inline-flex items-center gap-1.5 ${t.dark ? "text-slate-300 hover:text-white" : "text-brand-700 hover:text-brand-800"}">${t.link[0]} <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
-                </div>
-              </div>
-            </div>
-          </div>`)}
+          <a href="${t.href}" class="track group relative block rounded-2xl p-5 pr-12 ${t.dark ? "bg-slate-900 text-white track-dark" : "border border-slate-200 bg-white"}">
+            <i data-lucide="arrow-up-right" class="track-arrow absolute top-5 right-5 w-5 h-5 ${t.dark ? "text-slate-400" : "text-slate-400"}"></i>
+            <p class="text-[11px] font-bold uppercase tracking-[0.1em] ${t.dark ? "text-brand-300" : "text-brand-600"}">${t.eyebrow}</p>
+            <h2 class="font-display font-bold text-xl mt-1.5 ${t.dark ? "text-white" : "text-slate-900"}">${t.title}</h2>
+            <p class="text-sm leading-relaxed mt-1.5 ${t.dark ? "text-slate-300" : "text-slate-600"}">${t.body}</p>
+            <p class="mt-3 text-sm font-semibold inline-flex items-center gap-1.5 ${t.dark ? "text-white" : "text-brand-700"}">${t.cue} <i data-lucide="arrow-right" class="track-cue w-4 h-4"></i></p>
+          </a>`)}
         </div>
       </div>
 
       <!-- The product itself, one real screen per chapter of the story -->
       <div class="lg:col-span-6 min-w-0 animate-fade-up" style="animation-delay:.12s">
-        ${showcase([SHOTS.prd, SHOTS.flows, SHOTS.tickets, SHOTS.execution], { mode: "stack", eager: true })}
+        ${showcase([SHOTS.prd, SHOTS.flows, SHOTS.tickets, SHOTS.preview], { mode: "stack", eager: true, start: 3 })}
       </div>
       </div>
     </div>
@@ -275,7 +275,7 @@ ${SiteNav({ active: "home" })}
         </p>
       </div>
 
-      <div class="showcase showcase-glow">${appWindow(SHOTS.preview)}</div>
+      ${livePreview()}
 
       <div class="mt-10 grid md:grid-cols-3 gap-6">
         <div class="rounded-2xl border border-slate-200 bg-white p-7">

@@ -1,7 +1,7 @@
 import { html } from "hono/html";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
-import { SHOTS, appWindow, showcase } from "../components/app-shots.tsx";
+import { SHOTS, livePreview, appWindow, showcase } from "../components/app-shots.tsx";
 
 /**
  * /agent/ — the platform architecture page.
@@ -263,7 +263,7 @@ ${SiteNav({ active: "agent" })}
           No pulling branches, no local setup, no "works on my machine". LFG stands the app up in its sandbox and opens it in a browser right next to the ticket, at its own URL, with its logs, its databases and its setup steps a click away. Share the link with a stakeholder, switch to tablet or phone width, or run it on your own computer with LFG Desktop.
         </p>
       </div>
-      <div class="mb-12 showcase showcase-glow">${appWindow(SHOTS.preview)}</div>
+      <div class="mb-12">${livePreview()}</div>
       <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
         ${PREVIEW_STEPS.map(([name, body], i) => html`
           <div class="rounded-2xl border border-slate-200 bg-white p-5">

@@ -1,5 +1,5 @@
 import { html } from "hono/html";
-import { SHOTS, appWindow, showcase, type Shot } from "../components/app-shots.tsx";
+import { SHOTS, livePreview, appWindow, showcase, type Shot } from "../components/app-shots.tsx";
 import { WalkthroughVideo } from "../components/trust.tsx";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
@@ -178,7 +178,7 @@ ${SiteNav({ active: "how-it-works" })}
           </div>
         </div>
       </div>
-      ${s.shot ? html`<div class="mt-10">${s.shot.length > 1 ? showcase(s.shot, { mode: "stack" }) : html`<div class="showcase showcase-glow">${appWindow(s.shot[0]!)}</div>`}</div>` : ""}
+      ${s.shot ? html`<div class="mt-10">${s.shot[0] === SHOTS.preview ? livePreview() : s.shot.length > 1 ? showcase(s.shot, { mode: "stack" }) : html`<div class="showcase showcase-glow">${appWindow(s.shot[0]!)}</div>`}</div>` : ""}
     </div>
   </section>`)}
 

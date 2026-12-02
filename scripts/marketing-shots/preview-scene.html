@@ -1,0 +1,149 @@
+<!doctype html>
+<!--
+  Ledgerly, the demo app the marketing shots build, as it runs in LFG's preview after LED-7:
+  the invoices page with the new refund drawer open. Rendered by capture-preview.mjs at
+  desktop and phone width, light and dark (?theme=dark&w=390).
+-->
+<html><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#ffffff;--side:#f8fafc;--line:#e2e8f0;--soft:#f1f5f9;--text:#0f172a;--muted:#64748b;--faint:#94a3b8;--brand:#0f766e;--brand-soft:#e6f4f1;--sel:#f0fdfa;--ok-bg:#dcfce7;--ok:#166534;--due-bg:#fef3c7;--due:#92400e;--ref-bg:#ede9fe;--ref:#5b21b6;--shadow:rgba(15,23,42,.10);--input:#ffffff}
+.dark{--bg:#0f1115;--side:#14171c;--line:#252a33;--soft:#1a1e25;--text:#e6edf3;--muted:#9aa4b2;--faint:#6b7480;--brand:#2dd4bf;--brand-soft:rgba(45,212,191,.12);--sel:rgba(45,212,191,.07);--ok-bg:rgba(34,197,94,.15);--ok:#4ade80;--due-bg:rgba(245,158,11,.15);--due:#fbbf24;--ref-bg:rgba(139,92,246,.18);--ref:#c4b5fd;--shadow:rgba(0,0,0,.5);--input:#14171c}
+body{background:var(--bg);color:var(--text);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;overflow:hidden}
+.app{display:flex;height:100vh}
+.side{width:212px;background:var(--side);border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column}
+.logo{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;margin:0 6px 22px}
+.logo i{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#14b8a6,#0f766e);display:inline-block}
+.nav{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--muted);margin-bottom:2px;font-weight:500}
+.nav b{width:16px;height:16px;border-radius:4px;border:1.6px solid currentColor;opacity:.7}
+.nav.on{background:var(--brand-soft);color:var(--brand);font-weight:600}
+.org{margin-top:auto;display:flex;gap:10px;align-items:center;padding:10px;border-top:1px solid var(--line)}
+.av{width:28px;height:28px;border-radius:50%;background:#c7d2fe;color:#3730a3;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
+.main{flex:1;min-width:0;padding:22px 28px;position:relative}
+.top{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+.crumb{color:var(--faint);font-size:12px;margin-bottom:4px}
+h1{font-size:22px;letter-spacing:-.01em}
+.btn{border:1px solid var(--line);background:var(--input);border-radius:8px;padding:7px 12px;font-weight:600;font-size:12.5px;color:var(--text)}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.dark .btn.pri{color:#042f2e}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.stat p{color:var(--muted);font-size:11.5px}
+.stat strong{font-size:19px;display:block;margin-top:2px}
+.filters{display:flex;gap:8px;margin-bottom:10px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:12px;color:var(--muted)}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;color:var(--muted);font-weight:500;font-size:11.5px;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:11px 10px;border-bottom:1px solid var(--soft);font-size:13px}
+td.n{font-variant-numeric:tabular-nums}
+.pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--ok-bg);color:var(--ok)}
+.pill.due{background:var(--due-bg);color:var(--due)}
+.pill.ref{background:var(--ref-bg);color:var(--ref)}
+tr.sel td{background:var(--sel)}
+tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--muted)}
+.scrim{position:absolute;inset:0;background:rgba(15,23,42,.06)}
+.dark .scrim{background:rgba(0,0,0,.25)}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:380px;background:var(--bg);border-left:1px solid var(--line);box-shadow:-24px 0 50px var(--shadow);padding:22px 22px 18px;display:flex;flex-direction:column}
+.drawer h2{font-size:18px}
+.muted{color:var(--muted);font-size:12.5px}
+.lbl{font-size:12px;font-weight:600;color:var(--muted);margin:18px 0 7px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.opt.on{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.opt b{display:block;font-size:13px}
+.input{border:1px solid var(--line);border-radius:9px;padding:9px 12px;background:var(--input);font-size:13px}
+.input.amt{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-weight:600}
+.area{height:64px;color:var(--text)}
+.note{display:flex;gap:10px;align-items:flex-start;border-radius:10px;padding:10px 12px;background:var(--due-bg);color:var(--due);font-size:12.5px;margin-top:16px;line-height:1.4}
+.note i{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;flex:none;margin-top:1px}
+.actions{margin-top:auto;display:flex;gap:8px;justify-content:flex-end;padding-top:14px;border-top:1px solid var(--line)}
+.who{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px}
+.who .av{width:22px;height:22px;font-size:10px;background:#fbcfe8;color:#9d174d}
+/* phone */
+.steps{margin-top:18px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.steps p.t{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px}
+.step{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;padding:5px 0}
+.step span{width:20px;height:20px;border-radius:50%;background:var(--soft);color:var(--muted);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.phone .steps{display:none}
+.phone .side,.phone .stats,.phone .filters,.phone table,.phone .top .btn{display:none}
+.phone .main{padding:16px}
+.phone .list{display:block}
+.list{display:none}
+.row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--soft)}
+.phone .drawer{top:auto;left:0;width:auto;height:74%;border-left:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -20px 40px var(--shadow)}
+.grab{display:none;width:40px;height:4px;border-radius:4px;background:var(--line);margin:-8px auto 14px}
+.phone .grab{display:block}
+.phone .mbar{display:flex}
+.mbar{display:none;justify-content:space-between;align-items:center;margin-bottom:14px}
+</style></head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo"><i></i>Ledgerly</div>
+    <div class="nav"><b></b>Overview</div>
+    <div class="nav on"><b></b>Invoices</div>
+    <div class="nav"><b></b>Customers</div>
+    <div class="nav"><b></b>Refunds</div>
+    <div class="nav"><b></b>Xero sync</div>
+    <div class="nav"><b></b>Settings</div>
+    <div class="org"><span class="av">MC</span><div><div style="font-weight:600;font-size:12.5px">Maya Chen</div><div class="muted" style="font-size:11px">Northwind Fuel</div></div></div>
+  </aside>
+  <main class="main">
+    <div class="mbar"><div class="logo" style="margin:0"><i></i>Ledgerly</div><span class="av">MC</span></div>
+    <div class="top">
+      <div><p class="crumb">Northwind Fuel / Invoices</p><h1>Invoices</h1></div>
+      <span class="btn pri">New invoice</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><p>Outstanding</p><strong>$18,240.00</strong></div>
+      <div class="stat"><p>Paid this month</p><strong>$64,910.50</strong></div>
+      <div class="stat"><p>Refunds pending</p><strong>1</strong></div>
+      <div class="stat"><p>Synced to Xero</p><strong>100%</strong></div>
+    </div>
+    <div class="filters"><span class="chip on">All</span><span class="chip">Paid</span><span class="chip">Due</span><span class="chip">Refunded</span></div>
+    <table>
+      <tr><th>Invoice</th><th>Customer</th><th>Issued</th><th>Amount</th><th>Status</th></tr>
+      <tr><td class="mono">INV-1045</td><td>Harbour Logistics</td><td>Dec 1</td><td class="n">$3,180.00</td><td><span class="pill due">Due</span></td></tr>
+      <tr><td class="mono">INV-1044</td><td>Coastal Retail Group</td><td>Nov 29</td><td class="n">$1,940.00</td><td><span class="pill">Paid</span></td></tr>
+      <tr><td class="mono">INV-1043</td><td>Ridgeway Motors</td><td>Nov 28</td><td class="n">$620.00</td><td><span class="pill ref">Refunded</span></td></tr>
+      <tr class="sel"><td class="mono">INV-1042</td><td>Bayside Cafés</td><td>Nov 27</td><td class="n">$2,400.00</td><td><span class="pill">Paid</span></td></tr>
+      <tr><td class="mono">INV-1041</td><td>Summit Freight</td><td>Nov 25</td><td class="n">$5,075.50</td><td><span class="pill">Paid</span></td></tr>
+      <tr><td class="mono">INV-1040</td><td>Greenline Grocers</td><td>Nov 24</td><td class="n">$880.00</td><td><span class="pill due">Due</span></td></tr>
+      <tr><td class="mono">INV-1039</td><td>Harbour Logistics</td><td>Nov 21</td><td class="n">$2,915.00</td><td><span class="pill">Paid</span></td></tr>
+      <tr><td class="mono">INV-1038</td><td>Westside Pharmacy</td><td>Nov 20</td><td class="n">$1,260.00</td><td><span class="pill">Paid</span></td></tr>
+    </table>
+    <div class="list">
+      <div class="row"><div><div class="mono">INV-1045</div>Harbour Logistics</div><div style="text-align:right">$3,180.00<br><span class="pill due">Due</span></div></div>
+      <div class="row"><div><div class="mono">INV-1044</div>Coastal Retail Group</div><div style="text-align:right">$1,940.00<br><span class="pill">Paid</span></div></div>
+    </div>
+    <div class="scrim"></div>
+    <section class="drawer">
+      <div class="grab"></div>
+      <p class="muted">INV-1042 · Bayside Cafés · paid Nov 27</p>
+      <h2>Refund payment</h2>
+      <p class="lbl">Amount</p>
+      <div class="seg"><div class="opt"><b>Full</b><span class="muted">$2,400.00</span></div><div class="opt on"><b>Partial</b><span class="muted">Up to $2,400.00</span></div></div>
+      <div class="input amt" style="margin-top:8px"><span>$1,200.00</span><span class="muted">AUD</span></div>
+      <p class="lbl">Reason the customer sees</p>
+      <div class="input area">Duplicate charge on Nov 27. Refunding the second payment.</div>
+      <div class="note"><i></i><div>Refunds above <b>$1,000.00</b> need a finance manager's approval before they're sent.</div></div>
+      <div class="who"><span class="av">PS</span><span>Approver: <b>Priya Shah</b></span></div>
+      <div class="steps">
+        <p class="t">What happens next</p>
+        <div class="step"><span>1</span><div>Priya approves or declines from her email or the dashboard</div></div>
+        <div class="step"><span>2</span><div>The refund goes to Stripe once, with an idempotency key</div></div>
+        <div class="step"><span>3</span><div>Stripe's webhook marks the invoice and writes credit note CN-311</div></div>
+        <div class="step"><span>4</span><div>The credit note syncs to Xero, and the customer gets the reason by email</div></div>
+      </div>
+      <div class="actions"><span class="btn">Cancel</span><span class="btn pri">Send for approval</span></div>
+    </section>
+  </main>
+</div>
+<script>
+  var q = new URLSearchParams(location.search);
+  if (q.get('theme') === 'dark') document.documentElement.classList.add('dark');
+  if (Number(q.get('w')) && Number(q.get('w')) < 600) document.body.classList.add('phone');
+</script>
+</body></html>
