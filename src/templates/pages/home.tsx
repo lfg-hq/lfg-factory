@@ -2,6 +2,9 @@ import { html } from "hono/html";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
 import { SHOTS, appWindow, showcase } from "../components/app-shots.tsx";
+import { WalkthroughVideo, CredibilityStrip } from "../components/trust.tsx";
+import { portfolioCard } from "./portfolio-pages.tsx";
+import { getPortfolioProject } from "../../data/portfolio.ts";
 import type { BlogPost } from "../../utils/blog.ts";
 
 /**
@@ -17,7 +20,6 @@ import type { BlogPost } from "../../utils/blog.ts";
  * them; no invented metrics or fake speed; no fear-led framing.
  */
 
-const S = "/public/images/screenshots";
 
 
 /** The questions coding agents leave open, each paired with what LFG produces to answer it. */
@@ -69,10 +71,21 @@ const GOVERNANCE: Array<[icon: string, title: string, body: string]> = [
    "Self-host the whole factory, so code, data and keys never leave your environment."],
 ];
 
-const CASE_STUDIES: Array<[string, string, string, string]> = [
-  ["Mags Sandboxes", "mags-sandboxes", `${S}/mags.png`, "MicroVM sandboxes for AI agents, built end to end on the factory."],
-  ["Easylogs", "easylogs", `${S}/easylogs.png`, "Developer observability platform, requirements through production."],
-  ["Kitereach", "kitereach", `${S}/kitereach.png`, "Go-to-market product stack, shipped and running live."],
+/** Client work first, with how fast the factory delivered it; then one of our own platforms. */
+const PROOF = ["accounts-payable-automation", "ringdesk", "mags-sandboxes"].map((slug) => getPortfolioProject(slug)!);
+
+/** The two ways to work with LFG, side by side under the hero. */
+const TRACKS: Array<{ icon: string; title: string; audience: string; body: string; cta: [string, string]; link: [string, string]; dark?: boolean }> = [
+  {
+    icon: "factory", title: "Deploy the factory", audience: "Software services firms and engineering teams", dark: true,
+    body: "Run scoping, parallel sandboxes, live preview QA and audit trails on your existing Claude and ChatGPT plans.",
+    cta: ["Book a 2-week pilot", "/software-services/#pilot"], link: ["Self-host on GitHub", "/self-host/"],
+  },
+  {
+    icon: "hammer", title: "Have us build it", audience: "Startups, SMBs and operations teams",
+    body: "Give us the requirement. We scope it, build it on the factory, prove it works in live previews, and merge clean code into your repo.",
+    cta: ["Scope a project", "/services/"], link: ["See client work", "/portfolio/"],
+  },
 ];
 
 const chapter = (num: string, label: string) => html`
@@ -88,12 +101,14 @@ export const HomePage = ({ posts = [] }: { posts?: BlogPost[]; turnstileSiteKey?
 <html lang="en" class="scroll-smooth">
 <head>
 ${SiteHead({
-  title: "LFG | The Software Factory Agent: ship software with clarity",
+  title: "LFG | The AI software factory for production delivery",
   description: "LFG scopes the work, makes the architecture decisions, turns them into tickets and runs Claude Code, Codex and Pi across them in parallel. Every change comes back running in a live preview, tested against what you asked for.",
   path: "/",
   image: "/public/images/screenshots/app/chat-tickets-light.webp",
 })}
 <style>
+  html.dark .track-dark { background:#1c2333 !important; border:1px solid rgba(129,140,248,.35); }
+  html.dark .track-dark a.bg-white { background:#e6edf3 !important; color:#0d1117 !important; }
   .qa-item { opacity: 0; transform: translateY(10px); }
   .qa-check { opacity: 0; transform: scale(.4); }
   .qa-answer { opacity: 0; transform: translateX(-6px); }
@@ -115,47 +130,49 @@ ${SiteNav({ active: "home" })}
 <main>
 
   <!-- ═══════════ HERO ═══════════ -->
-  <section class="relative pt-32 sm:pt-40 pb-20 overflow-hidden mesh">
+  <section class="relative pt-28 sm:pt-32 pb-16 overflow-hidden mesh">
     <div class="absolute -top-10 right-[8%] w-72 h-72 rounded-full bg-brand-100 blur-3xl animate-drift"></div>
     <div class="absolute top-24 left-[4%] w-80 h-80 rounded-full bg-pink-100 blur-3xl animate-drift" style="animation-delay:1s"></div>
 
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 xl:gap-14 items-center">
-      <div class="lg:col-span-5">
-        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass shadow-sm mb-8 animate-fade-up">
-          <span class="w-2 h-2 rounded-full bg-brand-500 animate-pulse"></span>
-          <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">The software factory agent</span>
-        </div>
-        <h1 class="font-display font-semibold text-4xl sm:text-5xl xl:text-6xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up">
-          Ship software<br>
-          <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-500">with clarity.</span>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14 items-center">
+      <div class="lg:col-span-6">
+        <h1 class="font-display font-semibold text-4xl sm:text-5xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up">
+          The AI software factory
+          <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-500">for production delivery.</span>
         </h1>
-        <p class="text-lg text-slate-600 mt-7 leading-relaxed animate-fade-up">
-          LFG turns requirements into production-ready software. It runs the entire SDLC: it plans the work, builds the features, runs the tests, writes the documentation and prepares the release. Your engineers spend their time on what gets built, and on reviewing the results.
+        <p class="text-lg text-slate-600 mt-5 leading-relaxed animate-fade-up">
+          Deploy our agentic SDLC pipeline for your engineering team, or let us run the factory and ship verified software for you.
         </p>
-        <p class="text-base text-slate-500 mt-3 animate-fade-up">
-          Built for software services companies, startups and growing businesses.
-        </p>
-        <div class="mt-9 flex flex-col sm:flex-row gap-3 animate-fade-up">
-          <a href="/auth/register" class="px-7 py-3.5 rounded-full bg-slate-900 text-white font-semibold hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-2">
-            Try LFG free <i data-lucide="arrow-right" class="w-4 h-4"></i>
-          </a>
-          <a href="#start" class="px-7 py-3.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold hover:border-brand-400 hover:text-brand-700 transition-colors inline-flex items-center justify-center gap-2">
-            Talk to us
-          </a>
+
+        <!-- Two ways to work with LFG, both above the fold -->
+        <div class="grid gap-3 mt-7 animate-fade-up" id="tracks">
+          ${TRACKS.map((t) => html`
+          <div class="rounded-2xl p-5 ${t.dark ? "bg-slate-900 text-white track-dark" : "border border-slate-200 bg-white"}">
+            <div class="flex items-start gap-3">
+              <div class="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center ${t.dark ? "bg-brand-600" : "bg-indigo-100 text-brand-700"}"><i data-lucide="${t.icon}" class="w-[18px] h-[18px]"></i></div>
+              <div class="min-w-0">
+                <h2 class="font-display font-bold text-lg leading-tight ${t.dark ? "text-white" : "text-slate-900"}">${t.title} <span class="block sm:inline text-xs font-semibold sm:ml-1 ${t.dark ? "text-brand-300" : "text-brand-600"}">${t.audience}</span></h2>
+                <p class="text-sm leading-relaxed mt-1.5 ${t.dark ? "text-slate-300" : "text-slate-600"}">${t.body}</p>
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3.5">
+                  <a href="${t.cta[1]}" class="px-4 py-2 rounded-full font-semibold text-sm inline-flex items-center gap-2 transition-colors ${t.dark ? "bg-white text-slate-900 hover:bg-slate-100" : "bg-slate-900 text-white hover:bg-slate-800"}">${t.cta[0]} <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
+                  <a href="${t.link[1]}" class="text-sm font-semibold inline-flex items-center gap-1.5 ${t.dark ? "text-slate-300 hover:text-white" : "text-brand-700 hover:text-brand-800"}">${t.link[0]} <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
+                </div>
+              </div>
+            </div>
+          </div>`)}
         </div>
-        <p class="mt-4 text-sm text-slate-500 animate-fade-up">
-          Runs on your Claude or ChatGPT plan &middot; any model &middot; your repos &middot; self-hostable
-        </p>
       </div>
 
       <!-- The product itself, one real screen per chapter of the story -->
-      <div class="lg:col-span-7 min-w-0 animate-fade-up" style="animation-delay:.12s">
+      <div class="lg:col-span-6 min-w-0 animate-fade-up" style="animation-delay:.12s">
         ${showcase([SHOTS.prd, SHOTS.flows, SHOTS.tickets, SHOTS.execution], { mode: "stack", eager: true })}
       </div>
       </div>
     </div>
   </section>
+
+  ${WalkthroughVideo()}
 
   <!-- ═══════════ THE TENSION ═══════════ -->
   <section class="bg-slate-900 py-24">
@@ -185,7 +202,7 @@ ${SiteNav({ active: "home" })}
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
         <div class="lg:col-span-5">
-          ${chapter("01", "Decide what to build")}
+          ${chapter("01", "Decide · Scope")}
           <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 leading-tight mb-5">It starts with a conversation, not a prompt.</h2>
           <p class="text-slate-600 text-lg leading-relaxed mb-5">
             Tell LFG what you want the way you'd tell a senior engineer. It reads your codebase, your docs and the tools you connect, then asks the questions they would ask before writing anything.
@@ -205,7 +222,7 @@ ${SiteNav({ active: "home" })}
   <section id="architecture" class="band-tint py-24">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mb-14">
-        ${chapter("02", "Make the architecture decisions")}
+        ${chapter("02", "Decide · Plan and Document")}
         <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 leading-tight mb-5">Architecture gets decided before anyone writes code, not discovered in a pull request.</h2>
         <p class="text-slate-600 text-lg leading-relaxed">
           For every epic, LFG writes a technical analysis: what is being built, how it will be built in plain language, and the key flows drawn as sequence diagrams. Your architect reviews the decisions in one sitting, while changing them still costs a conversation instead of a rewrite.
@@ -228,7 +245,7 @@ ${SiteNav({ active: "home" })}
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
         <div class="lg:col-span-5">
-          ${chapter("03", "Build it, in parallel")}
+          ${chapter("03", "Decide · Ticket, then Build · Implement")}
           <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 leading-tight mb-5">The plan becomes tickets. The tickets become agents.</h2>
           <p class="text-slate-600 text-lg leading-relaxed mb-5">
             Each epic gets its own branch. Each ticket carries its acceptance criteria and knows what it depends on. LFG hands them to Claude Code, Codex or Pi, each session in its own sandbox, as many at once as the dependency graph allows.
@@ -251,7 +268,7 @@ ${SiteNav({ active: "home" })}
   <section id="verify" class="band-tint py-24">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mb-12">
-        ${chapter("04", "Prove it works")}
+        ${chapter("04", "Verify · Test and QA")}
         <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 leading-tight mb-5">&ldquo;All tests passed&rdquo; isn't proof. Seeing it run is.</h2>
         <p class="text-slate-600 text-lg leading-relaxed">
           An agent that has read its own diff will happily write tests that pass. So LFG doesn't take its word for it. Every change is stood up, exercised and checked against the acceptance criteria from chapter one, before a person spends a minute reviewing it.
@@ -376,25 +393,15 @@ ${SiteNav({ active: "home" })}
       <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-10">
         <div class="max-w-2xl">
           <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-4">Built on LFG</p>
-          <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900">We were our own first customer.</h2>
-          <p class="text-slate-600 text-lg mt-4">These products went from idea to production on the factory, and they're still running.</p>
+          <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900">Shipped for clients, and run by us.</h2>
+          <p class="text-slate-600 text-lg mt-4">Production systems that went from requirement to live on the factory, and how long it took.</p>
         </div>
         <a href="/portfolio/" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold text-sm hover:border-brand-400 hover:text-brand-700 transition-colors shrink-0">
           See all our work <i data-lucide="arrow-right" class="w-4 h-4"></i>
         </a>
       </div>
       <div class="grid md:grid-cols-3 gap-6">
-        ${CASE_STUDIES.map(([name, slug, img, blurb]) => html`
-          <a href="/portfolio/${slug}/" class="group rounded-2xl border border-slate-200 bg-white overflow-hidden flex flex-col hover:border-brand-300 transition-colors">
-            <img src="${img}" alt="${name}" loading="lazy" class="w-full aspect-[16/10] object-cover object-top border-b border-slate-100" />
-            <div class="p-6 flex flex-col flex-1">
-              <h3 class="font-display font-bold text-lg text-slate-900 group-hover:text-brand-700 transition-colors">${name}</h3>
-              <p class="text-sm text-slate-600 leading-relaxed mt-2 mb-5">${blurb}</p>
-              <span class="mt-auto text-sm font-semibold text-brand-700 inline-flex items-center gap-1.5 group-hover:gap-2.5 transition-all">
-                Read the story <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-              </span>
-            </div>
-          </a>`)}
+        ${PROOF.map(portfolioCard)}
       </div>
     </div>
   </section>
@@ -419,6 +426,8 @@ ${SiteNav({ active: "home" })}
   </section>`}
 
   <!-- ═══════════ CTA ═══════════ -->
+  ${CredibilityStrip()}
+
   <section id="start" class="band-tint py-24">
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="text-center mb-10">

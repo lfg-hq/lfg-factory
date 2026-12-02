@@ -10,6 +10,7 @@ import { AgentPage } from "../templates/pages/agent.tsx";
 import { SelfHostPage } from "../templates/pages/self-host.tsx";
 import { WhiteLabelPage } from "../templates/pages/white-label.tsx";
 import { VsCodingAgentsPage } from "../templates/pages/vs-coding-agents.tsx";
+import { AboutPage } from "../templates/pages/about.tsx";
 import { BlogPage } from "../templates/pages/blog.tsx";
 import { BlogPostPage } from "../templates/pages/blog-post.tsx";
 import { BuildLandingPage } from "../templates/pages/build-landing.tsx";
@@ -142,6 +143,9 @@ landing.get("/white-label", (c) => c.redirect("/white-label/"));
 landing.get("/white-label/", (c) => c.html(WhiteLabelPage()));
 
 // Positioning page: "why LFG if we already use Claude Code / Codex?"
+landing.get("/about", (c) => c.redirect("/about/"));
+landing.get("/about/", (c) => c.html(AboutPage()));
+
 landing.get("/vs-coding-agents", (c) => c.redirect("/vs-coding-agents/"));
 landing.get("/vs-coding-agents/", (c) => c.html(VsCodingAgentsPage()));
 landing.get("/why-lfg", (c) => c.redirect("/vs-coding-agents/", 301));
