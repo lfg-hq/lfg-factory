@@ -1,4 +1,5 @@
 import { html } from "hono/html";
+import { SHOTS, appWindow, showcase, type Shot } from "../components/app-shots.tsx";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
 import { LifecycleRail, PHASES } from "../components/lifecycle.tsx";
@@ -17,11 +18,10 @@ interface StageDetail {
   detail: string[];
   outputs: string[];
   human: string;
-  /** A real screenshot of this stage's output. [src, chrome label, alt] */
-  shot?: [string, string, string];
+  /** Real screens of this stage's output, captured from the app in light and dark. */
+  shot?: Shot[];
 }
 
-const S = "/public/images/screenshots";
 
 const DETAIL: Record<string, StageDetail> = {
   Scope: {
@@ -43,7 +43,7 @@ const DETAIL: Record<string, StageDetail> = {
     ],
     outputs: ["Technical analysis", "Sequence diagrams", "Architecture decisions"],
     human: "Your architect reviews the decisions in one sitting. Changing them here costs a conversation, not a rewrite.",
-    shot: [`${S}/lfg-analysis.webp`, "technical analysis", "An LFG technical analysis: what we are building and how, in plain language"],
+    shot: [SHOTS.analysis, SHOTS.flows],
   },
   Document: {
     lede: "Everything a good team writes before it builds, written and kept current.",
@@ -54,7 +54,7 @@ const DETAIL: Record<string, StageDetail> = {
     ],
     outputs: ["PRD", "Acceptance criteria", "Technical docs"],
     human: "Agree what done means now, so passing at the end is a fact rather than an opinion.",
-    shot: [`${S}/lfg-prd.webp`, "pilot requirements", "A requirements document in LFG: problem, goal and what will be built"],
+    shot: [SHOTS.prd],
   },
   Ticket: {
     lede: "The plan becomes a graph of work small enough to build and check on its own.",
@@ -65,7 +65,7 @@ const DETAIL: Record<string, StageDetail> = {
     ],
     outputs: ["Tickets", "Dependency graph", "Board"],
     human: "Reprioritise, split or cut tickets. The plan is yours to shape.",
-    shot: [`${S}/lfg-ticket-board.webp`, "tickets", "LFG tickets grouped by epic, each epic on its own branch"],
+    shot: [SHOTS.ticketsPanel, SHOTS.actions],
   },
   Implement: {
     lede: "Coding agents execute the tickets, many at once, each in its own sandbox.",
@@ -96,7 +96,7 @@ const DETAIL: Record<string, StageDetail> = {
     ],
     outputs: ["In-app preview", "Walkthrough recording", "QA verdict"],
     human: "Click through the change yourself before you read the diff.",
-    shot: [`${S}/lfg-preview-tab.webp`, "preview", "An app built by LFG running in the Preview tab at its own URL"],
+    shot: [SHOTS.preview],
   },
 };
 
@@ -175,14 +175,7 @@ ${SiteNav({ active: "how-it-works" })}
           </div>
         </div>
       </div>
-      ${s.shot ? html`
-      <div class="shot mt-10">
-        <div class="shot-bar">
-          <span class="shot-dot bg-red-400/70"></span><span class="shot-dot bg-amber-400/70"></span><span class="shot-dot bg-emerald-400/70"></span>
-          <span class="ml-2 text-xs font-mono text-slate-400">${s.shot[1]}</span>
-        </div>
-        <img src="${s.shot[0]}" alt="${s.shot[2]}" loading="lazy" class="w-full block" />
-      </div>` : ""}
+      ${s.shot ? html`<div class="mt-10">${s.shot.length > 1 ? showcase(s.shot, { mode: "stack" }) : html`<div class="showcase showcase-glow">${appWindow(s.shot[0]!)}</div>`}</div>` : ""}
     </div>
   </section>`)}
 
@@ -201,13 +194,7 @@ ${SiteNav({ active: "how-it-works" })}
           <p class="text-white font-semibold mt-6">This gate is always human. It is the part we are least interested in automating away.</p>
         </div>
         <div class="min-w-0 lg:col-span-6">
-          <div class="shot">
-            <div class="shot-bar">
-              <span class="shot-dot bg-red-400/70"></span><span class="shot-dot bg-amber-400/70"></span><span class="shot-dot bg-emerald-400/70"></span>
-              <span class="ml-2 text-xs font-mono text-slate-400">ticket review</span>
-            </div>
-            <img src="${S}/agent-ticket-execution.png" alt="A ticket in LFG with its execution log, diff and review state" loading="lazy" class="w-full block" />
-          </div>
+          ${appWindow(SHOTS.actions)}
         </div>
       </div>
     </div>
