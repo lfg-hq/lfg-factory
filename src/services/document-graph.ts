@@ -30,6 +30,36 @@ async function uploadHash(file: {id:string;filePath:string;fileSize:number;uploa
   try{return await value;}catch(error){uploadHashes.delete(key);throw error;}
 }
 
+// Extracted upload text, keyed by the upload's immutable identity. Parsing a .docx
+// unzips and walks the whole file (a 1 MB text-heavy file took Bun to ~1.7 GB), and
+// Bun keeps that peak, so a graph that kept retrying re-parsed every upload every few
+// minutes and ran production out of memory daily (Nov 27 - Dec 1, 2026). Only the
+// 12,000-character excerpt the graph uses is kept, so this stays small.
+const UPLOAD_TEXT_MAX_ENTRIES = 500;
+const GRAPH_READ_MAX_BYTES = 5 * 1024 * 1024;
+const uploadTexts = new Map<string,string>();
+export async function uploadExcerpt(file: {id:string;filePath:string;fileSize:number;uploadedAt:unknown;originalFilename:string;fileType:string|null}) {
+  const key=JSON.stringify([file.id,file.filePath,file.fileSize,file.uploadedAt]);
+  const cached=uploadTexts.get(key);
+  if(cached!==undefined){uploadTexts.delete(key);uploadTexts.set(key,cached);return cached;}
+  if (file.fileSize > GRAPH_READ_MAX_BYTES) throw Error('File exceeds reading limit');
+  const bytes = file.filePath.startsWith('s3:') ? (await downloadBinary(file.filePath.slice(3))).body : await readFile(resolve(file.filePath));
+  const text = (await extractDocumentText(Buffer.from(bytes),file.originalFilename,file.fileType || '')).slice(0,12000);
+  if(uploadTexts.size>=UPLOAD_TEXT_MAX_ENTRIES)uploadTexts.delete(uploadTexts.keys().next().value!);
+  uploadTexts.set(key,text);
+  return text;
+}
+
+// A provider that says the account is out of quota will say the same in four minutes;
+// wait an hour before trying (and re-reading the project) again.
+const QUOTA_RETRY_MS = 60 * 60_000;
+const ERROR_RETRY_MS = 240_000;
+export function isQuotaError(err: unknown) {
+  const e = err as { name?: string; message?: string; statusCode?: number; status?: number };
+  return e?.name === 'ChatGPTUsageLimit' || e?.statusCode === 429 || e?.status === 429
+    || /usage limit|quota|rate limit|insufficient (balance|credit)|credit balance/i.test(e?.message ?? '');
+}
+
 export const graphId = (projectId: string, userId: string) => graphHash(JSON.stringify([projectId,userId]));
 export async function ensureDocumentGraph(projectId: string, userId: string) {
   await db.insert(documentGraphs).values({ id: graphId(projectId,userId), projectId, userId, snapshot: emptyGraph() }).onConflictDoNothing();
@@ -64,10 +94,7 @@ export async function collectGraph(project: typeof projects.$inferSelect, userId
     if (readText || (identifyDuplicates && uploads.filter(u=>u.file.fileSize===f.fileSize).length>1)) try {
       if (f.fileSize > 20*1024*1024) throw Error('File exceeds reading limit');
       if (identifyDuplicates) duplicateKey=await uploadHash(f);
-      if (readText) {
-        const bytes = f.filePath.startsWith('s3:') ? (await downloadBinary(f.filePath.slice(3))).body : await readFile(resolve(f.filePath));
-        text = await extractDocumentText(Buffer.from(bytes),f.originalFilename,f.fileType || '');
-      }
+      if (readText) text = await uploadExcerpt(f);
     } catch { warning = 'Text unavailable: unsupported format, missing file, or reading limit.'; }
     add('upload:'+f.id,f.originalFilename,'upload',text.slice(0,12000),JSON.stringify([f.uploadedAt,f.fileSize,f.filePath]),{url:'/api/files/'+encodeURIComponent(f.id),warning,duplicateKey});
   }
@@ -143,8 +170,9 @@ export async function runDocumentGraphs(analyze = analyzeGraphNode) {
         const pending=changed.length>8;
         await db.update(documentGraphs).set({snapshot,status:pending?'pending':'ready',error:null,checkedAt:pending?0:Date.now()}).where(and(eq(documentGraphs.id,row.id),eq(documentGraphs.checkedAt,now+300_000)));
       } catch(err) {
-        console.warn('[document-graph] indexing failed',row.id,(err as Error).name);
-        await db.update(documentGraphs).set({status:'error',error:'Suggestions unavailable. Check model access, then retry.',checkedAt:Date.now()+240_000}).where(and(eq(documentGraphs.id,row.id),eq(documentGraphs.checkedAt,now+300_000)));
+        const quota=isQuotaError(err);
+        console.warn('[document-graph] indexing failed',row.id,(err as Error).name,quota?'(quota: retrying in 1h)':'');
+        await db.update(documentGraphs).set({status:'error',error:quota?'Suggestions paused: the model account is out of quota. Retrying in an hour.':'Suggestions unavailable. Check model access, then retry.',checkedAt:Date.now()+(quota?QUOTA_RETRY_MS:ERROR_RETRY_MS)}).where(and(eq(documentGraphs.id,row.id),eq(documentGraphs.checkedAt,now+300_000)));
       }
     }
   } finally { ticking=false; }
