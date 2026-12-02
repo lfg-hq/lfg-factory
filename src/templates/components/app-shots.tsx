@@ -90,15 +90,15 @@ export const livePreview = () => html`
  * behind, and fans them out on hover; "carousel" slides between them. Both have named tabs,
  * advance on their own until someone interacts, and stop for reduced motion.
  */
-export const showcase = (shots: Shot[], opts: { mode?: "stack" | "carousel"; eager?: boolean; interval?: number; glow?: boolean; start?: number } = {}) => {
+export const showcase = (shots: Shot[], opts: { mode?: "stack" | "carousel"; eager?: boolean; interval?: number; glow?: boolean; start?: number; flat?: boolean } = {}) => {
   const mode = opts.mode ?? "stack";
   const n = shots.length, start = opts.start ?? 0;
   const pos = (i: number) => (i - start + n) % n;
   return html`
-  <div class="showcase showcase-${mode} ${opts.glow === false ? "" : "showcase-glow"}" data-showcase="${mode}" data-interval="${opts.interval ?? 5200}" data-start="${start}">
+  <div class="showcase showcase-${mode} ${opts.flat ? "showcase-flat" : ""} ${opts.glow === false || opts.flat ? "" : "showcase-glow"}" data-showcase="${mode}" data-interval="${opts.interval ?? 5200}" data-start="${start}">
     <div class="showcase-tabs" role="tablist">
       ${shots.map((s, i) => html`<button type="button" role="tab" class="showcase-tab" data-showcase-tab="${i}" aria-selected="${i === start ? "true" : "false"}"><span class="showcase-tab-n">${i + 1}</span>${s.tab ?? s.label}<span class="showcase-tab-bar"></span></button>`)}
-      ${mode === "carousel" ? html`<span class="showcase-arrows"><button type="button" data-showcase-prev aria-label="Previous screen"><i data-lucide="chevron-left" class="w-4 h-4"></i></button><button type="button" data-showcase-next aria-label="Next screen"><i data-lucide="chevron-right" class="w-4 h-4"></i></button></span>` : ""}
+      ${mode === "carousel" && !opts.flat ? html`<span class="showcase-arrows"><button type="button" data-showcase-prev aria-label="Previous screen"><i data-lucide="chevron-left" class="w-4 h-4"></i></button><button type="button" data-showcase-next aria-label="Next screen"><i data-lucide="chevron-right" class="w-4 h-4"></i></button></span>` : ""}
     </div>
     <div class="showcase-deck">
       ${shots.map((s, i) => html`<div class="showcase-card" data-showcase-card="${i}" data-pos="${pos(i)}" ${pos(i) ? raw('aria-hidden="true"') : ""}>${appWindow(s, { eager: opts.eager && i === start })}</div>`)}
@@ -167,6 +167,11 @@ export const AppShotAssets = () => html`
   .showcase-carousel .showcase-deck { overflow:hidden; padding:0 2px 70px; margin-bottom:-70px; }
   .showcase-carousel .showcase-card { opacity:0; transform:translateX(6%) scale(.98); pointer-events:none; }
   .showcase-carousel .showcase-card[data-pos="0"] { opacity:1; transform:none; pointer-events:auto; z-index:2; }
+  /* flat: one window, tabs centred above it, a crossfade between screens, no fan or glow */
+  .showcase-flat .showcase-tabs { justify-content:center; }
+  .showcase-flat .showcase-card, .showcase-flat .showcase-card[data-dir="back"] { transform:none; transition:opacity .45s ease; }
+  .showcase-flat .appwin { border-color:#E5E7EB; box-shadow:0 1px 2px rgba(10,10,10,.04), 0 20px 40px -24px rgba(10,10,10,.18); }
+  html.dark .showcase-flat .appwin { border-color:rgba(255,255,255,.1); box-shadow:0 20px 40px -24px rgba(0,0,0,.7); }
   .showcase-carousel .showcase-card[data-dir="back"] { transform:translateX(-6%) scale(.98); }
 
   .lp { position:relative; margin:0; padding:0 0 56px; }
