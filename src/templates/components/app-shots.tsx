@@ -12,7 +12,7 @@ const A = "/public/images/screenshots/app";
 const S = "/public/images/screenshots";
 
 /** `body` replaces the plain app window, for a screen that is interactive on the site. */
-export type Shot = { light: string; dark: string; label: string; alt: string; tab?: string; body?: unknown };
+export type Shot = { light: string; dark: string; label: string; alt: string; tab?: string; body?: unknown; stage?: string };
 
 /** One captured screen, by scene name, in both themes. */
 export const appShot = (scene: string, label: string, alt: string, tab?: string): Shot => ({
@@ -137,14 +137,20 @@ export const branchPreview = (opts: { start?: number } = {}): Shot => {
  * behind, and fans them out on hover; "carousel" slides between them. Both have named tabs,
  * advance on their own until someone interacts, and stop for reduced motion.
  */
-export const showcase = (shots: Shot[], opts: { mode?: "stack" | "carousel"; eager?: boolean; interval?: number; glow?: boolean; start?: number; flat?: boolean } = {}) => {
+export const showcase = (shots: Shot[], opts: { mode?: "stack" | "carousel"; eager?: boolean; interval?: number; glow?: boolean; start?: number; flat?: boolean; stages?: string[] } = {}) => {
   const mode = opts.mode ?? "stack";
   const n = shots.length, start = opts.start ?? 0;
   const pos = (i: number) => (i - start + n) % n;
   return html`
   <div class="showcase showcase-${mode} ${opts.flat ? "showcase-flat" : ""} ${opts.glow === false || opts.flat ? "" : "showcase-glow"}" data-showcase="${mode}" data-interval="${opts.interval ?? 5200}" data-start="${start}">
-    <div class="showcase-tabs" role="tablist">
-      ${shots.map((s, i) => html`<button type="button" role="tab" class="showcase-tab" data-showcase-tab="${i}" aria-selected="${i === start ? "true" : "false"}"><span class="showcase-tab-n">${i + 1}</span>${s.tab ?? s.label}<span class="showcase-tab-bar"></span></button>`)}
+    <div class="showcase-tabs ${opts.stages ? "showcase-staged" : ""}" role="tablist">
+      ${opts.stages
+        // Grouped under the stage each screen belongs to, numbered by stage.
+        ? opts.stages.map((stage, si) => {
+            const items = shots.map((s, i) => [s, i] as const).filter(([s]) => s.stage === stage);
+            return items.length ? html`<div class="showcase-group"><span class="showcase-stage"><span class="showcase-stage-n">0${si + 1}</span>${stage}</span><div class="showcase-group-tabs">${items.map(([s, i]) => tabButton(s, i, i === start, false))}</div></div>` : "";
+          })
+        : shots.map((s, i) => tabButton(s, i, i === start, true))}
       ${mode === "carousel" && !opts.flat ? html`<span class="showcase-arrows"><button type="button" data-showcase-prev aria-label="Previous screen"><i data-lucide="chevron-left" class="w-4 h-4"></i></button><button type="button" data-showcase-next aria-label="Next screen"><i data-lucide="chevron-right" class="w-4 h-4"></i></button></span>` : ""}
     </div>
     <div class="showcase-deck">
@@ -152,6 +158,8 @@ export const showcase = (shots: Shot[], opts: { mode?: "stack" | "carousel"; eag
     </div>
   </div>`;
 };
+
+const tabButton = (s: Shot, i: number, on: boolean, numbered: boolean) => html`<button type="button" role="tab" class="showcase-tab" data-showcase-tab="${i}" aria-selected="${on ? "true" : "false"}">${numbered ? html`<span class="showcase-tab-n">${i + 1}</span>` : ""}${s.tab ?? s.label}<span class="showcase-tab-bar"></span></button>`;
 
 /** Styles and behaviour for the above; SiteHead includes them on every page. */
 export const AppShotAssets = () => html`
@@ -249,6 +257,21 @@ export const AppShotAssets = () => html`
   html.dark .bp-base { background:rgba(255,255,255,.08); color:#A1A1AA; }
   @media (max-width: 767px) { .bp-name, .bp-run, .bp-label { display:none; } .bp-bar { gap:8px; } }
 
+  /* staged: tabs grouped under the pipeline stage they belong to */
+  .showcase-staged { gap:14px 18px; align-items:flex-end; justify-content:center; }
+  .showcase-group { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .showcase-stage { font-size:10.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#A1A1AA; transition:color .2s; }
+  .showcase-stage-n { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; margin-right:5px; }
+  .showcase-group:has([aria-selected="true"]) .showcase-stage { color:#4F46E5; }
+  html.dark .showcase-group:has([aria-selected="true"]) .showcase-stage { color:#A5B4FC; }
+  .showcase-group-tabs { display:flex; gap:5px; }
+  @media (min-width: 1200px) { .showcase-flat .showcase-staged { margin-left:-5rem; margin-right:-5rem; } }
+  @media (max-width: 767px) {
+    .showcase-flat .showcase-staged { flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; margin:0 -16px 14px; padding:0 16px 6px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+    .showcase-flat .showcase-staged::-webkit-scrollbar { display:none; }
+    .showcase-group, .showcase-group-tabs { flex:none; }
+  }
+
   /* flat: one window, tabs centred above it, a crossfade between screens, no fan or glow */
   .showcase-flat .showcase-tabs { justify-content:center; }
   .showcase-flat .showcase-card, .showcase-flat .showcase-card[data-dir="back"] { transform:none; transition:opacity .45s ease; }
@@ -319,6 +342,12 @@ export const AppShotAssets = () => html`
       for (var t = 0; t < tabs.length; t++) {
         tabs[t].setAttribute('aria-selected', t === current ? 'true' : 'false');
         tabs[t].querySelector('.showcase-tab-bar').style.transform = 'scaleX(0)';
+      }
+      // A tab row that scrolls sideways (phones) keeps the current tab in view.
+      var row = tabs[current] && tabs[current].closest('.showcase-tabs');
+      if (row && row.scrollWidth > row.clientWidth + 1) {
+        var left = row.scrollLeft + tabs[current].getBoundingClientRect().left - row.getBoundingClientRect().left - 24;
+        row.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
       }
       started = performance.now();
     }
