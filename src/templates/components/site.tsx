@@ -157,7 +157,7 @@ export const SiteHead = ({ title, description, path, image = "/public/images/scr
 
 type NavItem = [href: string, icon: string, label: string, sub: string];
 
-/** Where "Book a pilot" and "Talk to us" land: the scoping form on the homepage. */
+/** Where "Start a project" and "Talk to us" land: the scoping form on the homepage. */
 export const CONTACT_HREF = "/#start";
 
 const NAV_PRODUCT: NavItem[] = [
@@ -266,7 +266,7 @@ export const SiteNav = ({ active = "none", venture = false, signedIn = false }: 
           <i data-lucide="moon" class="w-5 h-5"></i>
         </button>
         <span class="w-px h-5 bg-slate-200 nav-divider" aria-hidden="true"></span>
-        <a href="${CONTACT_HREF}" class="bg-slate-900 hover:bg-brand-700 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all whitespace-nowrap">Book a pilot</a>
+        <a href="${CONTACT_HREF}" class="bg-slate-900 hover:bg-brand-700 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all whitespace-nowrap">Start a project</a>
       </div>
     </div>
 
@@ -288,7 +288,7 @@ export const SiteNav = ({ active = "none", venture = false, signedIn = false }: 
     <a href="/blog/" class="block py-2 text-base font-medium text-slate-700 m-link">Blog</a>
     <a href="https://github.com/lfg-hq/lfg" target="_blank" rel="noopener noreferrer" class="block py-2 text-base font-medium text-slate-700 m-link">GitHub</a>
     <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-2">
-      <a href="${CONTACT_HREF}" class="bg-slate-900 text-white w-full py-3 rounded-lg font-semibold text-center block m-link">Book a pilot</a>
+      <a href="${CONTACT_HREF}" class="bg-slate-900 text-white w-full py-3 rounded-lg font-semibold text-center block m-link">Start a project</a>
       <a href="/auth/register" class="block py-2 text-center text-base font-medium text-slate-700 m-link">Try LFG free</a>
     </div>
   </div>

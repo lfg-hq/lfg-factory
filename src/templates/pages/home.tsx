@@ -3,7 +3,6 @@ import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
 import { SHOTS, livePreview, appWindow, showcase } from "../components/app-shots.tsx";
 import { WalkthroughVideo, CredibilityStrip } from "../components/trust.tsx";
-import { portfolioCard } from "./portfolio-pages.tsx";
 import { getPortfolioProject } from "../../data/portfolio.ts";
 import type { BlogPost } from "../../utils/blog.ts";
 
@@ -71,22 +70,26 @@ const GOVERNANCE: Array<[icon: string, title: string, body: string]> = [
    "Self-host the whole factory, so code, data and keys never leave your environment."],
 ];
 
-/** Client work first, with how fast the factory delivered it; then one of our own platforms. */
-const PROOF = ["accounts-payable-automation", "ringdesk", "mags-sandboxes"].map((slug) => getPortfolioProject(slug)!);
-
-/** The two ways to work with LFG: each card is one link, so choosing is choosing a lane. */
-const TRACKS: Array<{ href: string; eyebrow: string; title: string; body: string; cue: string; dark?: boolean }> = [
-  {
-    href: "/software-services/#pilot", eyebrow: "For software services firms & engineering teams", title: "Deploy the factory", dark: true,
-    body: "Run scoping, parallel sandboxes, live preview QA and audit trails on your existing Claude and ChatGPT plans.",
-    cue: "Book a 2-week pilot",
-  },
-  {
-    href: "/services/", eyebrow: "For startups, SMBs & operations teams", title: "Have us build it",
-    body: "Give us the requirement. We scope it, build it on the factory, prove it works in live previews, and merge clean code into your repo.",
-    cue: "Scope a project",
-  },
+/** Client work, each with how long the factory took to deliver it. */
+const PROOF: Array<{ slug: string; time: string }> = [
+  { slug: "accounts-payable-automation", time: "3 weeks" },
+  { slug: "ringdesk", time: "5 days" },
+  { slug: "screenline", time: "12 days" },
 ];
+
+const proofCard = ({ slug, time }: { slug: string; time: string }) => {
+  const p = getPortfolioProject(slug)!;
+  return html`
+  <a href="/portfolio/${p.slug}/" class="h-card group flex flex-col rounded-2xl p-6">
+    <p class="h-muted text-xs font-medium">${p.client}</p>
+    <p class="h-ink font-display font-semibold text-4xl tracking-tight mt-5">${time}</p>
+    <p class="h-muted text-sm mt-1">${p.proof}</p>
+    <div class="h-rule my-5"></div>
+    <h3 class="h-ink font-display font-semibold text-lg">${p.name}</h3>
+    <p class="h-muted text-sm leading-relaxed mt-1">${p.tagline}</p>
+    <span class="h-ink mt-auto pt-6 text-sm font-semibold inline-flex items-center gap-1.5">Read the case study <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></span>
+  </a>`;
+};
 
 const chapter = (num: string, label: string) => html`
   <p class="flex items-center gap-3 mb-5">
@@ -101,20 +104,39 @@ export const HomePage = ({ posts = [] }: { posts?: BlogPost[]; turnstileSiteKey?
 <html lang="en" class="scroll-smooth">
 <head>
 ${SiteHead({
-  title: "LFG | The AI software factory for production delivery",
+  title: "LFG | Production software, shipped in weeks",
   description: "LFG scopes the work, makes the architecture decisions, turns them into tickets and runs Claude Code, Codex and Pi across them in parallel. Every change comes back running in a live preview, tested against what you asked for.",
   path: "/",
   image: "/public/images/screenshots/app/chat-tickets-light.webp",
 })}
 <style>
-  html.dark .track-dark { background:#1c2333 !important; border:1px solid rgba(129,140,248,.35); }
-  .track { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
-  .track:hover { transform: translateY(-2px); box-shadow: 0 18px 40px -20px rgba(15,23,42,.35); border-color: #a5b4fc; }
-  .track-dark:hover { box-shadow: 0 18px 40px -16px rgba(79,70,229,.55); }
-  .track .track-arrow, .track .track-cue { transition: transform .2s ease, color .2s ease; }
-  .track:hover .track-arrow { transform: translate(3px,-3px); color: #818cf8; }
-  .track:hover .track-cue { transform: translateX(4px); }
-  html.dark .track:not(.track-dark):hover { border-color: rgba(129,140,248,.55) !important; }
+  /* Homepage top: white, near-black type, 1px grey rules */
+  .h-top { background:#FAFAFA; }
+  .h-top + .h-top { border-top:1px solid #E5E7EB; }
+  .h-top.h-flush { border-top:0 !important; }
+  .h-ink { color:#0A0A0A; }
+  .h-muted { color:#52525B; }
+  .h-rule { height:1px; background:#E5E7EB; }
+  .h-btn-primary { background:#0A0A0A; color:#fff; border:1px solid #0A0A0A; }
+  .h-btn-primary:hover { background:#27272A; }
+  .h-btn-secondary { background:#fff; color:#0A0A0A; border:1px solid #E5E7EB; }
+  .h-btn-secondary:hover { border-color:#A1A1AA; }
+  .h-card { background:#fff; border:1px solid #E5E7EB; transition:border-color .2s ease, transform .2s ease; }
+  .h-card:hover { border-color:#A1A1AA; transform:translateY(-2px); }
+  .h-chip { background:#fff; color:#0A0A0A; transition:background .2s ease; }
+  .group:hover .h-chip { background:#E4E4E7; }
+  .h-nudge { transition:transform .2s ease; }
+  .group:hover .h-nudge { transform:translateX(4px); }
+  html.dark .h-top { background:#0d1117; }
+  html.dark .h-top + .h-top { border-top-color:rgba(255,255,255,.08); }
+  html.dark .h-ink { color:#F4F4F5 !important; }
+  html.dark .h-muted { color:#A1A1AA !important; }
+  html.dark .h-rule { background:rgba(255,255,255,.08); }
+  html.dark .h-btn-primary { background:#F4F4F5; color:#0A0A0A; border-color:#F4F4F5; }
+  html.dark .h-btn-primary:hover { background:#D4D4D8; }
+  html.dark .h-btn-secondary { background:#161b22; color:#F4F4F5; border-color:rgba(255,255,255,.14); }
+  html.dark .h-card { background:#161b22; border-color:rgba(255,255,255,.08); }
+  html.dark .h-card:hover { border-color:rgba(255,255,255,.24); }
   .qa-item { opacity: 0; transform: translateY(10px); }
   .qa-check { opacity: 0; transform: scale(.4); }
   .qa-answer { opacity: 0; transform: translateX(-6px); }
@@ -136,39 +158,64 @@ ${SiteNav({ active: "home" })}
 <main>
 
   <!-- ═══════════ HERO ═══════════ -->
-  <section class="relative pt-28 sm:pt-32 pb-16 overflow-hidden mesh">
-    <div class="absolute -top-10 right-[8%] w-72 h-72 rounded-full bg-brand-100 blur-3xl animate-drift"></div>
-    <div class="absolute top-24 left-[4%] w-80 h-80 rounded-full bg-pink-100 blur-3xl animate-drift" style="animation-delay:1s"></div>
-
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14 items-start">
-      <div class="lg:col-span-6">
-        <h1 class="font-display font-semibold text-4xl sm:text-5xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up">
-          The AI software factory
-          <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-500">for production delivery.</span>
+  <section class="h-top pt-32 sm:pt-40 pb-20">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mx-auto text-center">
+        <h1 class="h-ink font-display font-semibold text-4xl sm:text-6xl leading-[1.05] tracking-tight animate-fade-up">
+          Production software, shipped in weeks.
         </h1>
-        <p class="text-lg text-slate-600 mt-5 leading-relaxed animate-fade-up">
-          Deploy our agentic SDLC pipeline for your engineering team, or let us run the factory and ship verified software for you.
+        <p class="h-muted text-lg sm:text-xl mt-6 leading-relaxed animate-fade-up">
+          We scope, build, test, and deploy production software using our own AI software factory. Approve the spec, click through live previews as features land, and own the repo from day one.
         </p>
-
-        <!-- Two ways to work with LFG, both above the fold -->
-        <div class="grid gap-3 mt-7 animate-fade-up" id="tracks">
-          ${TRACKS.map((t) => html`
-          <a href="${t.href}" class="track group relative block rounded-2xl p-5 pr-12 ${t.dark ? "bg-slate-900 text-white track-dark" : "border border-slate-200 bg-white"}">
-            <i data-lucide="arrow-up-right" class="track-arrow absolute top-5 right-5 w-5 h-5 ${t.dark ? "text-slate-400" : "text-slate-400"}"></i>
-            <p class="text-[11px] font-bold uppercase tracking-[0.1em] ${t.dark ? "text-brand-300" : "text-brand-600"}">${t.eyebrow}</p>
-            <h2 class="font-display font-bold text-xl mt-1.5 ${t.dark ? "text-white" : "text-slate-900"}">${t.title}</h2>
-            <p class="text-sm leading-relaxed mt-1.5 ${t.dark ? "text-slate-300" : "text-slate-600"}">${t.body}</p>
-            <p class="mt-3 text-sm font-semibold inline-flex items-center gap-1.5 ${t.dark ? "text-white" : "text-brand-700"}">${t.cue} <i data-lucide="arrow-right" class="track-cue w-4 h-4"></i></p>
-          </a>`)}
+        <div class="flex flex-col sm:flex-row gap-3 justify-center mt-9 animate-fade-up">
+          <a href="/services/" class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+            Start a project <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
+          </a>
+          <a href="/agent/" class="h-btn-secondary px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center transition-colors">
+            Deploy the factory for your team
+          </a>
         </div>
       </div>
 
-      <!-- The product itself, one real screen per chapter of the story -->
-      <div class="lg:col-span-6 min-w-0 animate-fade-up" style="animation-delay:.12s">
-        ${showcase([SHOTS.prd, SHOTS.flows, SHOTS.tickets, SHOTS.preview], { mode: "stack", eager: true, start: 3 })}
+      <!-- The glass box: what a client sees while we build -->
+      <div class="mt-20 animate-fade-up" style="animation-delay:.12s">
+        <p class="h-muted text-center text-sm sm:text-base mb-6 max-w-2xl mx-auto">
+          <span class="h-ink font-semibold">No weekly status calls.</span> Watch your software get scoped, built, and verified in real time.
+        </p>
+        ${showcase([SHOTS.prd, SHOTS.flows, SHOTS.tickets, SHOTS.preview], { mode: "carousel", flat: true, eager: true })}
       </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ CLIENT PROOF ═══════════ -->
+  <section class="h-top py-20">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-10">
+        <div>
+          <h2 class="h-ink font-display font-semibold text-3xl tracking-tight">Shipped for clients.</h2>
+          <p class="h-muted mt-2">Requirement to production, and how long it took.</p>
+        </div>
+        <a href="/portfolio/" class="h-ink group text-sm font-semibold inline-flex items-center gap-1.5 shrink-0">All our work <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
       </div>
+      <div class="grid md:grid-cols-3 gap-5">
+        ${PROOF.map(proofCard)}
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ FACTORY BRIDGE ═══════════ -->
+  <section class="h-top h-flush pb-20">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <a href="/agent/" class="group block rounded-2xl px-7 py-9 sm:px-10 sm:py-10 border border-white/10" style="background:#0A0A0A">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+          <div class="max-w-xl">
+            <p class="text-xs font-medium uppercase tracking-[0.12em]" style="color:#A1A1AA">For engineering teams</p>
+            <h2 class="font-display font-semibold text-2xl sm:text-3xl tracking-tight text-white mt-2">Run our software factory on your own repos.</h2>
+            <p class="mt-3 leading-relaxed" style="color:#A1A1AA">The same pipeline we deliver with: scoping, parallel agents in isolated sandboxes, live previews and QA, on your Claude and ChatGPT plans.</p>
+          </div>
+          <span class="h-chip shrink-0 inline-flex items-center gap-2 rounded-full px-6 py-3 font-semibold">Explore the LFG Agent <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></span>
+        </div>
+      </a>
     </div>
   </section>
 
@@ -383,25 +430,6 @@ ${SiteNav({ active: "home" })}
           <p class="text-slate-600 leading-relaxed mb-6">Agree the acceptance criteria up front. Watch every stage happen. Accept verified pull requests in your own repository.</p>
           <span class="inline-flex items-center gap-2 font-semibold text-brand-700 group-hover:gap-3 transition-all">Have it delivered <i data-lucide="arrow-right" class="w-4 h-4"></i></span>
         </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══════════ PROOF ═══════════ -->
-  <section class="band-tint py-24">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-10">
-        <div class="max-w-2xl">
-          <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-4">Built on LFG</p>
-          <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900">Shipped for clients, and run by us.</h2>
-          <p class="text-slate-600 text-lg mt-4">Production systems that went from requirement to live on the factory, and how long it took.</p>
-        </div>
-        <a href="/portfolio/" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold text-sm hover:border-brand-400 hover:text-brand-700 transition-colors shrink-0">
-          See all our work <i data-lucide="arrow-right" class="w-4 h-4"></i>
-        </a>
-      </div>
-      <div class="grid md:grid-cols-3 gap-6">
-        ${PROOF.map(portfolioCard)}
       </div>
     </div>
   </section>
