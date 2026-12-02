@@ -1,14 +1,14 @@
 import { html } from "hono/html";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
-import { LifecycleRail } from "../components/lifecycle.tsx";
 import { SHOTS, appWindow, showcase } from "../components/app-shots.tsx";
 
 /**
- * /agent/ — the platform page.
+ * /agent/ — the platform architecture page.
  *
- * The homepage says what LFG does for a team; this page shows the machinery
- * that makes those claims true. The core lifecycle leads (PRDs and docs,
+ * The homepage says what LFG does for a team and /how-it-works/ walks the seven
+ * stages; this page is the machinery and the specs: sandbox backends, models and
+ * access control, integrations and the audit trail, then each capability in the product. The core lifecycle leads (PRDs and docs,
  * tickets, ticket execution, live preview, QA); the newer tools (whiteboards,
  * design previews before the build, evals) follow under "New in LFG", framed
  * as feeding that same lifecycle. Every capability named here exists in the
@@ -65,19 +65,41 @@ const EVAL_POINTS = [
   "Ask the chat why a model failed, and it suggests changes to the instructions. Then run it again.",
 ];
 
-const INTEGRATIONS: Array<[icon: string, title: string, body: string]> = [
-  ["git-branch", "GitHub and GitLab", "Reads your repositories, works on branches and opens pull requests under your protection rules."],
-  ["kanban", "Jira and Linear", "Link a project to your tracker and keep tickets and their status in sync."],
-  ["blocks", "MCP servers", "Give the agent the same internal tools and data sources your engineers use."],
-  ["plug", "App connectors", "Connect the docs, chat and business systems that hold the context behind a request."],
+/** The specs a technical buyer asks for, each true of the product today. */
+const SPECS: Array<[icon: string, title: string, rows: Array<[string, string]>]> = [
+  ["box", "Execution and isolation", [
+    ["Sandbox per ticket", "Every coding session and preview runs in its own sandbox, on its own branch, never against main"],
+    ["Backends", "Docker containers on your own server, or hosted Firecracker microVMs; one setting switches between them"],
+    ["Coding agents", "Claude Code, Codex and Pi, run in parallel wherever the ticket dependencies allow"],
+    ["Previews", "Each change boots with its databases, migrations and seed data at its own URL"],
+  ]],
+  ["key-round", "Models and access control", [
+    ["Model routing", "Claude, OpenAI, Gemini and open models, chosen per project, task or client policy"],
+    ["Billing", "Your team's Claude or ChatGPT subscriptions, or API keys"],
+    ["Model policy", "Admins decide which models and subscriptions each team and project may use"],
+    ["Roles", "Owner, admin, member, viewer and guest, with separate rights to edit files, manage tickets, chat and invite"],
+  ]],
+  ["plug", "Integrations", [
+    ["Source control", "GitHub and GitLab: branches and pull requests under your protection rules"],
+    ["Trackers", "Jira and Linear, with tickets and status kept in sync"],
+    ["Agent tools", "MCP servers and app connectors for your internal tools and data"],
+    ["Deployment", "Hosted, self-hosted on your infrastructure, or run for you; open-source core under MIT"],
+  ]],
+  ["history", "Audit trail", [
+    ["Decisions", "PRDs, technical analyses and approved designs, versioned and linked to their tickets"],
+    ["Execution", "Every agent step on a ticket: files read and written, commands run with their output, commits"],
+    ["Verification", "Test runs proven red before and green after, with walkthrough recordings"],
+    ["Approvals", "Who approved the plan and the change, kept after the work ships"],
+  ]],
 ];
+
 
 export const AgentPage = () => html`
 <!DOCTYPE html>
 <html lang="en" class="scroll-smooth">
 <head>
 ${SiteHead({
-  title: "The LFG Platform | PRDs, tickets, agent execution, live preview and QA",
+  title: "LFG Platform Architecture | Sandboxes, models, access control, integrations and audit trail",
   description: "How LFG works: PRDs and technical docs written with your team, tickets with dependencies, Claude Code, Codex and Pi executing them in parallel sandboxes, a live preview of every change and QA that proves its tests. New: whiteboards, design previews before the build, and evals.",
   path: "/agent/",
   image: "/public/images/screenshots/app/chat-tickets-light.webp",
@@ -97,7 +119,7 @@ ${SiteNav({ active: "agent" })}
         <div class="lg:col-span-5">
           <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass shadow-sm mb-7 animate-fade-up">
             <span class="w-2 h-2 rounded-full bg-brand-500 animate-pulse"></span>
-            <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">The platform</span>
+            <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">Platform architecture</span>
           </div>
           <h1 class="font-display font-semibold text-4xl sm:text-5xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up">
             From PRD to shipped tickets.
@@ -123,7 +145,6 @@ ${SiteNav({ active: "agent" })}
           ${showcase([SHOTS.prd, SHOTS.tickets, SHOTS.execution, SHOTS.home], { mode: "stack", eager: true })}
         </div>
       </div>
-      <div class="mt-20 animate-fade-up">${LifecycleRail()}</div>
     </div>
   </section>
 
@@ -149,8 +170,31 @@ ${SiteNav({ active: "agent" })}
     </div>
   </section>
 
+  <!-- ARCHITECTURE AND SPECS -->
+  <section id="architecture" class="band-tint py-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-10">
+        <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Architecture and specs</p>
+        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-4">What runs where, who can do what, and what gets recorded.</h2>
+        <p class="text-slate-600 text-lg leading-relaxed">For the stage-by-stage walkthrough, see <a href="/how-it-works/" class="font-semibold text-brand-700 hover:underline">how LFG works</a>. This is the machinery underneath it.</p>
+      </div>
+      <div class="grid md:grid-cols-2 gap-6">
+        ${SPECS.map(([icon, title, rows]) => html`
+        <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+          <div class="flex items-center gap-3 px-6 py-4 border-b border-slate-100">
+            <div class="w-9 h-9 rounded-lg bg-indigo-100 text-brand-700 flex items-center justify-center"><i data-lucide="${icon}" class="w-[18px] h-[18px]"></i></div>
+            <h3 class="font-display font-bold text-slate-900">${title}</h3>
+          </div>
+          <dl class="divide-y divide-slate-100 spec-rows">
+            ${rows.map(([k, v]) => html`<div class="grid grid-cols-3 gap-4 px-6 py-3"><dt class="text-sm font-semibold text-slate-700">${k}</dt><dd class="col-span-2 text-sm text-slate-600 leading-relaxed">${v}</dd></div>`)}
+          </dl>
+        </div>`)}
+      </div>
+    </div>
+  </section>
+
   <!-- DOCS -->
-  <section id="docs" class="band-tint py-20">
+  <section id="docs" class="band py-20">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mb-10">
         <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">PRDs and documentation</p>
@@ -164,7 +208,7 @@ ${SiteNav({ active: "agent" })}
   </section>
 
   <!-- TICKETS -->
-  <section id="tickets" class="band py-20">
+  <section id="tickets" class="band-tint py-20">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="grid lg:grid-cols-12 gap-12 items-center">
         <div class="lg:col-span-5">
@@ -185,7 +229,7 @@ ${SiteNav({ active: "agent" })}
   </section>
 
   <!-- ORCHESTRATION -->
-  <section id="orchestration" class="band-tint py-20">
+  <section id="orchestration" class="band py-20">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="grid lg:grid-cols-2 gap-12 items-center">
         <div>
@@ -210,7 +254,7 @@ ${SiteNav({ active: "agent" })}
   </section>
 
   <!-- PREVIEW -->
-  <section id="preview" class="band py-20">
+  <section id="preview" class="band-tint py-20">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mb-12">
         <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Live preview</p>
@@ -232,7 +276,7 @@ ${SiteNav({ active: "agent" })}
   </section>
 
   <!-- QA -->
-  <section id="qa" class="band-tint py-20">
+  <section id="qa" class="band py-20">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mb-12">
         <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Verification</p>
@@ -369,27 +413,6 @@ ${SiteNav({ active: "agent" })}
           <div class="rounded-2xl border border-slate-200 bg-white p-5">
             <p class="font-display font-bold text-slate-900">${n}</p>
             <p class="text-sm text-slate-600 mt-1">${b}</p>
-          </div>`)}
-      </div>
-    </div>
-  </section>
-
-  <!-- INTEGRATIONS -->
-  <section id="integrations" class="band py-20">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="max-w-3xl mb-12">
-        <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Your tooling</p>
-        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900">Works with what your company already runs.</h2>
-        <p class="text-slate-600 text-lg mt-4 leading-relaxed">
-          The factory fits into your existing workflow rather than replacing it, and we customise the pipeline (templates, definition of done, review rules, stack conventions) to how your business delivers.
-        </p>
-      </div>
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        ${INTEGRATIONS.map(([icon, title, body]) => html`
-          <div class="rounded-2xl border border-slate-200 bg-white p-7">
-            <div class="w-10 h-10 rounded-xl bg-indigo-100 text-brand-700 flex items-center justify-center mb-4"><i data-lucide="${icon}" class="w-5 h-5"></i></div>
-            <h3 class="font-display font-bold text-base mb-2">${title}</h3>
-            <p class="text-sm text-slate-600 leading-relaxed">${body}</p>
           </div>`)}
       </div>
     </div>

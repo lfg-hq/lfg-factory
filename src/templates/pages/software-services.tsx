@@ -235,11 +235,24 @@ ${SiteNav({ active: "software-services" })}
   <section id="pilot" class="band py-20">
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="mb-10">
-        <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">The offer</p>
-        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-4">Run one project through LFG.</h2>
-        <p class="text-slate-600 text-lg leading-relaxed mb-6">
-          Pick a real project or backlog item — ideally one you have already scoped and priced the traditional way. We put it through the pipeline, and you compare it against your own baseline:
+        <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">The 2-week factory pilot</p>
+        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-4">One project and two weeks.</h2>
+        <p class="text-slate-600 text-lg leading-relaxed mb-8">
+          Pick a real project or backlog, ideally one you have already scoped and priced the traditional way. We put it through the pipeline with your team, and you end up with your own numbers instead of ours.
         </p>
+        <div class="grid sm:grid-cols-3 gap-4 mb-8">
+          ${[
+            ["plug", "Week 1: connected", "Your repositories, tracker and model plans connected, with your review rules and definition of done configured."],
+            ["list-checks", "Weeks 1–2: one real backlog", "A real backlog scoped, ticketed and executed in sandboxes, every change verified and reviewed by your engineers."],
+            ["bar-chart-3", "End of week 2: the comparison", "Delivery time, rework and review hours measured against your own baseline for the same kind of work."],
+          ].map(([icon, title, body]) => html`
+          <div class="rounded-2xl border border-slate-200 bg-white p-5">
+            <i data-lucide="${icon}" class="w-5 h-5 text-brand-600 mb-3"></i>
+            <p class="font-display font-bold text-slate-900 mb-1.5">${title}</p>
+            <p class="text-sm text-slate-600 leading-relaxed">${body}</p>
+          </div>`)}
+        </div>
+        <p class="text-slate-600 leading-relaxed mb-4">What you compare against your baseline:</p>
         <div class="flex flex-wrap gap-2 mb-6">
           ${["Delivery time", "Engineering involvement", "Cost", "Code quality", "Defects", "Review workload"]
             .map((m) => html`<span class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700">${m}</span>`)}

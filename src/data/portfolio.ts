@@ -33,6 +33,11 @@ export interface PortfolioProject {
   eyebrow?: string;
   /** One real, measured line on how the factory delivered it. Never an unmeasured outcome. */
   proof?: string;
+  /**
+   * The client's own words, or the business outcome they measured, for the card and case study.
+   * Only ever a real quote or a measured figure, given by the client; leave it out until then.
+   */
+  quote?: { text: string; who: string };
   /** One or two sentences for the card. */
   summary: string;
   /** The one-paragraph version that opens the case study. */
@@ -531,6 +536,7 @@ export const PORTFOLIO: PortfolioProject[] = [
   },
   {
     slug: "accounts-payable-automation",
+    // TODO(founder): add `quote` (client quote or measured business outcome) once the client has given one.
     name: "AI-Assisted Accounts Payable",
     client: "Multi-site retail operator, Australia",
     tagline: "Invoices, inbox to accounting system",
@@ -651,6 +657,7 @@ export const PORTFOLIO: PortfolioProject[] = [
   },
   {
     slug: "ringdesk",
+    // TODO(founder): add `quote` (client quote or measured business outcome) once the client has given one.
     name: "RingDesk",
     client: "Dental practice, United States",
     tagline: "AI front desk for clinics",
@@ -755,6 +762,7 @@ export const PORTFOLIO: PortfolioProject[] = [
   },
   {
     slug: "screenline",
+    // TODO(founder): add `quote` (client quote or measured business outcome) once the client has given one.
     name: "Screenline",
     client: "Recruiting firm, India",
     tagline: "AI first-round phone screening",

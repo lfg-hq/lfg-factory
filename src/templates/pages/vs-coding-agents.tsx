@@ -1,6 +1,7 @@
 import { html } from "hono/html";
 import { Nav, Footer } from "../components/nav.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
+import { PHASES } from "../components/lifecycle.tsx";
 
 /**
  * Positioning page — answers one question, above the fold:
@@ -221,9 +222,7 @@ export const VsCodingAgentsPage = () => html`
 
             <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Project / requirement</span></div>
             <div class="fx-link"></div>
-            <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Understand context</span></div>
-            <div class="fx-link"></div>
-            <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Plan and decompose</span></div>
+            <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Decide: scope, plan, document, ticket</span></div>
             <div class="fx-link"></div>
             <div class="fx-node fx-node-accent">
               <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-sm font-semibold text-brand-700">
@@ -232,10 +231,10 @@ export const VsCodingAgentsPage = () => html`
                 <span>Gemini</span><span class="text-brand-300">&middot;</span>
                 <span>Open models</span>
               </div>
-              <p class="text-[11px] text-brand-600 mt-1">Executing in parallel, in sandboxes</p>
+              <p class="text-[11px] text-brand-600 mt-1">Build: implementing in parallel, in sandboxes</p>
             </div>
             <div class="fx-link"></div>
-            <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Review, test, verify</span></div>
+            <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Verify: test and QA</span></div>
             <div class="fx-link"></div>
             <div class="fx-node fx-node-fail"><span class="text-sm font-semibold text-rose-700">Failures loop back for a fix</span></div>
             <div class="fx-link"></div>
@@ -376,53 +375,25 @@ export const VsCodingAgentsPage = () => html`
           <p class="text-xs font-bold text-brand-500 uppercase tracking-[0.18em] mb-3">The orchestration layer</p>
           <h2 class="font-display font-bold text-3xl text-slate-900 mb-4">From requirement to verified software</h2>
           <p class="text-slate-600 text-lg leading-relaxed">
-            Six stages. Coding agents do their best work inside stage four; the other five are the part nobody has been running for you.
+            Seven stages in three phases. Coding agents do their best work inside stage five, Implement; the other six are the part nobody has been running for you.
           </p>
         </div>
 
-        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <div class="fx-card p-7">
-            <div class="flex items-center gap-3 mb-4">
-              <div class="fx-tile w-10 h-10 rounded-lg flex items-center justify-center"><i data-lucide="scan-search" class="w-5 h-5"></i></div>
-              <span class="text-xs font-bold text-brand-500 uppercase tracking-wider">01 Understand</span>
+        <div class="space-y-8">
+          ${PHASES.map((phase) => html`
+          <div>
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-[0.14em] mb-3">${phase.label} <span class="normal-case tracking-normal font-medium text-slate-400">&middot; ${phase.who}</span></p>
+            <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+              ${phase.stages.map((st) => html`
+              <div class="fx-card p-7 ${st.name === "Implement" ? "ring-1 ring-brand-300" : ""}">
+                <div class="flex items-center gap-3 mb-4">
+                  <div class="fx-tile w-10 h-10 rounded-lg flex items-center justify-center"><i data-lucide="${st.icon}" class="w-5 h-5"></i></div>
+                  <span class="text-xs font-bold text-brand-500 uppercase tracking-wider">0${st.num} ${st.name}</span>
+                </div>
+                <p class="text-sm text-slate-600 leading-relaxed">${st.short}</p>
+              </div>`)}
             </div>
-            <p class="text-sm text-slate-600 leading-relaxed">LFG reads the requirement, the repository, the architecture, and the project context that already exists around them.</p>
-          </div>
-          <div class="fx-card p-7">
-            <div class="flex items-center gap-3 mb-4">
-              <div class="fx-tile w-10 h-10 rounded-lg flex items-center justify-center"><i data-lucide="map" class="w-5 h-5"></i></div>
-              <span class="text-xs font-bold text-brand-500 uppercase tracking-wider">02 Plan</span>
-            </div>
-            <p class="text-sm text-slate-600 leading-relaxed">It settles the implementation strategy, the dependencies, and which systems the change is going to touch.</p>
-          </div>
-          <div class="fx-card p-7">
-            <div class="flex items-center gap-3 mb-4">
-              <div class="fx-tile w-10 h-10 rounded-lg flex items-center justify-center"><i data-lucide="git-branch" class="w-5 h-5"></i></div>
-              <span class="text-xs font-bold text-brand-500 uppercase tracking-wider">03 Decompose</span>
-            </div>
-            <p class="text-sm text-slate-600 leading-relaxed">A large requirement becomes an executable graph of smaller tasks, each with acceptance criteria a reviewer can check.</p>
-          </div>
-          <div class="fx-card p-7">
-            <div class="flex items-center gap-3 mb-4">
-              <div class="fx-tile w-10 h-10 rounded-lg flex items-center justify-center"><i data-lucide="terminal" class="w-5 h-5"></i></div>
-              <span class="text-xs font-bold text-brand-500 uppercase tracking-wider">04 Execute</span>
-            </div>
-            <p class="text-sm text-slate-600 leading-relaxed">Specialized coding agents pick up tasks and work them in isolated sandboxes, concurrently wherever the graph allows.</p>
-          </div>
-          <div class="fx-card p-7">
-            <div class="flex items-center gap-3 mb-4">
-              <div class="fx-tile w-10 h-10 rounded-lg flex items-center justify-center"><i data-lucide="shield-check" class="w-5 h-5"></i></div>
-              <span class="text-xs font-bold text-brand-500 uppercase tracking-wider">05 Verify</span>
-            </div>
-            <p class="text-sm text-slate-600 leading-relaxed">Separate agents and deterministic tooling review the code, run the tests, and validate the behavior actually changed.</p>
-          </div>
-          <div class="fx-card p-7 ring-1 ring-brand-300">
-            <div class="flex items-center gap-3 mb-4">
-              <div class="fx-tile w-10 h-10 rounded-lg flex items-center justify-center"><i data-lucide="check-check" class="w-5 h-5"></i></div>
-              <span class="text-xs font-bold text-brand-500 uppercase tracking-wider">06 Deliver</span>
-            </div>
-            <p class="text-sm text-slate-600 leading-relaxed">Your engineers review one complete, verified change instead of supervising every agent step that produced it.</p>
-          </div>
+          </div>`)}
         </div>
       </div>
     </section>

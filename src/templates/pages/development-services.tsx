@@ -1,5 +1,6 @@
 import { html } from "hono/html";
 import { SHOTS, showcase } from "../components/app-shots.tsx";
+import { CredibilityStrip } from "../components/trust.tsx";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 
 /**
@@ -184,24 +185,30 @@ ${SiteNav({ active: "services" })}
       </div>
       <div class="grid md:grid-cols-3 gap-6">
         <div class="rounded-2xl border border-slate-200 bg-white p-7">
+          <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">About 1 week</p>
           <h3 class="font-display font-bold text-xl mb-2">Pilot</h3>
-          <p class="text-sm text-slate-600 leading-relaxed mb-4">One scoped feature or a contained piece of work. You judge the result before committing to anything larger.</p>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">A 1-week scoped feature or contained build. You judge the result before committing to anything larger.</p>
           <p class="text-xs text-slate-500">Best for testing whether this actually works on your codebase.</p>
         </div>
         <div class="rounded-2xl border border-brand-200 bg-white p-7 ring-1 ring-brand-100">
+          <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">2 to 6 weeks</p>
           <h3 class="font-display font-bold text-xl mb-2">Project</h3>
-          <p class="text-sm text-slate-600 leading-relaxed mb-4">Fixed-scope delivery against an agreed specification, with acceptance criteria written down before we start.</p>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">A 2 to 6 week fixed-scope production build against an agreed specification, with acceptance criteria written down before we start.</p>
           <p class="text-xs text-slate-500">Best for a defined build with a defined end.</p>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-white p-7">
+          <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Monthly</p>
           <h3 class="font-display font-bold text-xl mb-2">Ongoing delivery</h3>
-          <p class="text-sm text-slate-600 leading-relaxed mb-4">A continuing stream of work — a backlog, a roadmap, or a product that keeps evolving after launch.</p>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">Continuous monthly execution of a backlog or roadmap, for a product that keeps evolving after launch.</p>
           <p class="text-xs text-slate-500">Best for teams without their own engineering capacity.</p>
         </div>
       </div>
+      <!-- TODO(founder): add starting price ranges per tier (e.g. "Pilots from $X"), then soften the line below. -->
       <p class="text-sm text-slate-500 mt-6">Pricing depends on scope, so we quote after we understand the work. <a href="/#start" class="font-semibold text-brand-700 hover:underline">Send us the requirement</a> and you will get a plan and a number.</p>
     </div>
   </section>
+
+  ${CredibilityStrip()}
 
   <!-- WHAT'S UNDERNEATH -->
   <section class="band py-16">

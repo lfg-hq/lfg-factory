@@ -29,9 +29,8 @@ const MAP: Record<LegacyPage, SitePage> = {
   "how-it-works": "how-it-works",
   "software-services": "software-services",
   startups: "startups",
-  // No nav entry of their own — nothing should highlight.
-  compare: "none",
-  "white-label": "none",
+  compare: "vs-coding-agents",
+  "white-label": "white-label",
 };
 
 interface NavOptions {

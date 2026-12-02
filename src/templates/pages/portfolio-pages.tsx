@@ -5,9 +5,8 @@ import { PORTFOLIO, type PortfolioProject } from "../../data/portfolio.ts";
 /**
  * /portfolio/ and /portfolio/:slug/.
  *
- * The portfolio leads with the Software Factory (the core product) and shows
- * every project as something the factory shipped, for clients and for our own
- * products. Every claim is concrete and comes from the real build. Outcome numbers only appear once measured (see
+ * The portfolio leads with shipped work: client systems first, then our own
+ * products, then the Software Factory that built them all as the closing pitch. Every claim is concrete and comes from the real build. Outcome numbers only appear once measured (see
  * src/data/portfolio.ts).
  */
 
@@ -28,13 +27,18 @@ const CLIENT_WORK = PORTFOLIO.filter((p) => p.group === "client");
 const OWN_PRODUCTS = PORTFOLIO.filter((p) => p.group === "own");
 
 /** One card per project: eyebrow (who it is for), name, what it does, how the factory delivered it. */
-const card = (p: PortfolioProject) => html`
+export const portfolioCard = (p: PortfolioProject) => html`
   <a href="/portfolio/${p.slug}/" class="group flex flex-col rounded-2xl border border-slate-200 bg-white overflow-hidden hover:border-brand-300 hover:-translate-y-0.5 transition-all">
     <div class="h-48 border-b border-slate-100 bg-slate-50">${visual(p, "card")}</div>
     <div class="p-6 flex flex-col flex-1">
       <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">${p.eyebrow ?? p.client}</p>
       <h3 class="font-display font-bold text-xl sm:text-2xl text-slate-900 group-hover:text-brand-700 transition-colors mb-2">${p.name}</h3>
       <p class="text-slate-600 leading-relaxed mb-5">${p.summary}</p>
+      ${p.quote ? html`
+      <blockquote class="border-l-2 border-brand-300 pl-4 mb-5">
+        <p class="text-sm text-slate-700 italic leading-relaxed">&ldquo;${p.quote.text}&rdquo;</p>
+        <footer class="text-xs text-slate-500 mt-1.5">${p.quote.who}</footer>
+      </blockquote>` : ""}
       ${p.proof ? html`
       <div class="flex items-start gap-3 rounded-xl bg-brand-50 border border-brand-100 px-4 py-3 mb-5">
         <i data-lucide="factory" class="w-4 h-4 text-brand-600 mt-0.5 shrink-0"></i>
@@ -167,7 +171,7 @@ const group = (id: string, label: string, intro: string, list: PortfolioProject[
       <h3 class="font-display font-bold text-2xl text-slate-900">${label}</h3>
       <p class="text-slate-500 sm:text-right sm:max-w-md">${intro}</p>
     </div>
-    <div class="grid ${cols} gap-6">${list.map(card)}</div>
+    <div class="grid ${cols} gap-6">${list.map(portfolioCard)}</div>
   </div>`;
 
 const PILLARS: [string, string, string][] = [
@@ -200,31 +204,26 @@ ${SiteNav({ active: "portfolio" })}
         <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">Portfolio · Built on the Software Factory</span>
       </div>
       <h1 class="font-display font-semibold text-4xl sm:text-5xl lg:text-6xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up max-w-4xl">
-        Proof the factory
-        <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-500">ships production software.</span>
+        Production software,
+        <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-500">shipped on the factory.</span>
       </h1>
       <p class="text-lg text-slate-600 mt-6 max-w-2xl leading-relaxed animate-fade-up">
-        Our core product is the Software Factory: an agentic delivery pipeline that gives your engineering team far more delivery capacity, on the AI plans you already pay for. Every product on this page was built on it, from an accounts team's invoice platform to the developer platforms we run ourselves.
+        Systems we built for clients, and the products we run ourselves. Every one went from requirement to production through the same pipeline.
       </p>
       <div class="flex flex-wrap gap-2 mt-8">
-        ${[["#factory", "factory", "The Software Factory"], ["#clients", "briefcase", "Built for clients"], ["#own", "boxes", "Our own products"]].map(([href, icon, label]) => html`<a href="${href}" class="inline-flex items-center gap-1.5 text-sm font-medium px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:border-brand-300 hover:text-brand-700 transition-colors"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${label}</a>`)}
+        ${[["#clients", "briefcase", "Built for clients"], ["#own", "boxes", "Our own products"], ["#factory", "factory", "The Software Factory"]].map(([href, icon, label]) => html`<a href="${href}" class="inline-flex items-center gap-1.5 text-sm font-medium px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:border-brand-300 hover:text-brand-700 transition-colors"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${label}</a>`)}
       </div>
     </div>
   </section>
 
-  ${factorySection()}
-
-  <section class="band-tint py-16">
+  <section class="band-tint pt-12 pb-16">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
-      <div class="max-w-3xl">
-        <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Built on the Software Factory</p>
-        <h2 class="font-display font-bold text-3xl sm:text-4xl text-slate-900 mb-3">Seven production systems, one factory.</h2>
-        <p class="text-slate-600 text-lg leading-relaxed">Every project below went through the same pipeline: scoped with the people who use it, built by agents in isolated sandboxes, verified before review and shipped to production.</p>
-      </div>
       ${group("clients", "Built for clients", "Operations teams that needed a system in production, not a prototype.", CLIENT_WORK, "md:grid-cols-2 lg:grid-cols-3")}
       ${group("own", "Our own products", "We run our own developer platforms and SaaS products on the factory every day.", OWN_PRODUCTS, "md:grid-cols-2")}
     </div>
   </section>
+
+  ${factorySection()}
 
   <section class="band py-16">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -303,6 +302,11 @@ ${SiteNav({ active: "portfolio" })}
       <h1 class="font-display font-semibold text-4xl sm:text-5xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up">${p.name}</h1>
       <p class="text-base font-medium text-slate-500 mt-3">${p.client}</p>
       <p class="text-lg text-slate-600 mt-6 leading-relaxed animate-fade-up">${p.overview}</p>
+      ${p.quote ? html`
+      <blockquote class="mt-6 border-l-4 border-brand-400 pl-5 max-w-3xl">
+        <p class="text-lg text-slate-800 italic leading-relaxed">&ldquo;${p.quote.text}&rdquo;</p>
+        <footer class="text-sm text-slate-500 mt-2">${p.quote.who}</footer>
+      </blockquote>` : ""}
       ${p.url ? html`
         <a href="${p.url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 mt-6 font-semibold text-brand-700 hover:gap-3 transition-all">
           Visit the live product <i data-lucide="arrow-up-right" class="w-4 h-4"></i>

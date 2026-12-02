@@ -1,5 +1,6 @@
 import { html } from "hono/html";
 import { SHOTS, appWindow, showcase, type Shot } from "../components/app-shots.tsx";
+import { WalkthroughVideo } from "../components/trust.tsx";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
 import { LifecycleRail, PHASES } from "../components/lifecycle.tsx";
@@ -138,6 +139,8 @@ ${SiteNav({ active: "how-it-works" })}
       </div>
     </div>
   </section>
+
+  ${WalkthroughVideo()}
 
   <!-- STAGES -->
   ${STAGES.map((s, i) => html`
