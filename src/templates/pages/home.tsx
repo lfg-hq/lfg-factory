@@ -82,7 +82,7 @@ const proofCard = ({ slug, time }: { slug: string; time: string }) => {
   return html`
   <a href="/portfolio/${p.slug}/" class="h-card group flex flex-col rounded-2xl p-6">
     <p class="h-muted text-xs font-medium">${p.client}</p>
-    <p class="h-ink font-display font-semibold text-4xl tracking-tight mt-5">${time}</p>
+    <p class="h-accent font-display font-semibold text-4xl tracking-tight mt-5">${time}</p>
     <p class="h-muted text-sm mt-1">${p.proof}</p>
     <div class="h-rule my-5"></div>
     <h3 class="h-ink font-display font-semibold text-lg">${p.name}</h3>
@@ -122,7 +122,25 @@ ${SiteHead({
   .h-btn-secondary { background:#fff; color:#0A0A0A; border:1px solid #E5E7EB; }
   .h-btn-secondary:hover { border-color:#A1A1AA; }
   .h-card { background:#fff; border:1px solid #E5E7EB; transition:border-color .2s ease, transform .2s ease; }
-  .h-card:hover { border-color:#A1A1AA; transform:translateY(-2px); }
+  .h-card:hover { border-color:#A5B4FC; transform:translateY(-2px); box-shadow:0 14px 30px -18px rgba(79,70,229,.35); }
+  /* A few touches of the brand indigo, nothing more */
+  .h-accent { color:#4F46E5; }
+  .h-pill { background:#EEF2FF; color:#4338CA; border:1px solid #E0E7FF; }
+  .h-pill-dot { width:6px; height:6px; border-radius:50%; background:#6366F1; box-shadow:0 0 0 3px rgba(99,102,241,.18); }
+  .h-wash::before { content:""; position:absolute; inset:18% -4% -6% -4%; z-index:0; pointer-events:none; border-radius:48px; filter:blur(48px);
+    background:radial-gradient(45% 55% at 20% 40%, rgba(99,102,241,.14), transparent 70%), radial-gradient(40% 50% at 82% 65%, rgba(20,184,166,.10), transparent 70%); }
+  .h-wash > * { position:relative; z-index:1; }
+  .h-wash .showcase-tab[aria-selected="true"] { background:#4F46E5; border-color:#4F46E5; box-shadow:0 6px 16px -8px rgba(79,70,229,.7); }
+  .h-wash .showcase-tab-n { color:#818CF8; }
+  .h-wash .showcase-tab[aria-selected="true"] .showcase-tab-n { color:#C7D2FE; }
+  .h-banner { background:#0A0A0A; }
+  .h-banner::before { content:""; position:absolute; top:-40%; right:-10%; width:60%; height:180%; pointer-events:none;
+    background:radial-gradient(closest-side, rgba(99,102,241,.35), transparent); filter:blur(10px); }
+  html.dark .h-accent { color:#818CF8 !important; }
+  html.dark .h-pill { background:rgba(99,102,241,.12); color:#A5B4FC; border-color:rgba(99,102,241,.28); }
+  html.dark .h-wash::before { opacity:.8; }
+  html.dark .h-wash .showcase-tab[aria-selected="true"] { background:#6366F1; border-color:#6366F1; color:#fff; }
+  html.dark .h-banner { background:#11131a; }
   .h-chip { background:#fff; color:#0A0A0A; transition:background .2s ease; }
   .group:hover .h-chip { background:#E4E4E7; }
   .h-nudge { transition:transform .2s ease; }
@@ -161,8 +179,9 @@ ${SiteNav({ active: "home" })}
   <section class="h-top pt-32 sm:pt-40 pb-20">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mx-auto text-center">
+        <p class="h-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold mb-7 animate-fade-up"><span class="h-pill-dot"></span>Built on the LFG software factory</p>
         <h1 class="h-ink font-display font-semibold text-4xl sm:text-6xl leading-[1.05] tracking-tight animate-fade-up">
-          Production software, shipped in weeks.
+          Production software, shipped <span class="h-accent">in weeks.</span>
         </h1>
         <p class="h-muted text-lg sm:text-xl mt-6 leading-relaxed animate-fade-up">
           We scope, build, test, and deploy production software using our own AI software factory. Approve the spec, click through live previews as features land, and own the repo from day one.
@@ -178,7 +197,7 @@ ${SiteNav({ active: "home" })}
       </div>
 
       <!-- The glass box: what a client sees while we build -->
-      <div class="mt-20 animate-fade-up" style="animation-delay:.12s">
+      <div class="h-wash relative mt-20 animate-fade-up" style="animation-delay:.12s">
         <p class="h-muted text-center text-sm sm:text-base mb-6 max-w-2xl mx-auto">
           <span class="h-ink font-semibold">No weekly status calls.</span> Watch your software get scoped, built, and verified in real time.
         </p>
@@ -206,10 +225,10 @@ ${SiteNav({ active: "home" })}
   <!-- ═══════════ FACTORY BRIDGE ═══════════ -->
   <section class="h-top h-flush pb-20">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <a href="/agent/" class="group block rounded-2xl px-7 py-9 sm:px-10 sm:py-10 border border-white/10" style="background:#0A0A0A">
-        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+      <a href="/agent/" class="h-banner group relative overflow-hidden block rounded-2xl px-7 py-9 sm:px-10 sm:py-10 border border-white/10">
+        <div class="relative flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div class="max-w-xl">
-            <p class="text-xs font-medium uppercase tracking-[0.12em]" style="color:#A1A1AA">For engineering teams</p>
+            <p class="text-xs font-semibold uppercase tracking-[0.12em]" style="color:#A5B4FC">For engineering teams</p>
             <h2 class="font-display font-semibold text-2xl sm:text-3xl tracking-tight text-white mt-2">Run our software factory on your own repos.</h2>
             <p class="mt-3 leading-relaxed" style="color:#A1A1AA">The same pipeline we deliver with: scoping, parallel agents in isolated sandboxes, live previews and QA, on your Claude and ChatGPT plans.</p>
           </div>
