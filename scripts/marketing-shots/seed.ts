@@ -140,6 +140,13 @@ for (const [key, epic, name, status, priority, criteria] of TICKETS) {
     [randomUUID(), projectRowId, key, epicIds[epic], name, status, `${name}. Part of ${EPICS.find(e => e[0] === epic)![1]}.`, priority, "agent", JSON.stringify(criteria), order++, now - (14 - order) * 3600, now]);
 }
 db.run("UPDATE project SET ticket_counter = ?, epic_counter = ? WHERE id = ?", [TICKETS.length, EPICS.length, projectRowId]);
+// Put each ticket in the board column that matches its status (the project's stages exist once
+// the project is created in the app). The not-yet-started tickets of the epic being built go in Todo.
+const STAGE_FOR: Record<string, string> = { open: "Backlog", in_progress: "In Progress", review: "In Review", done: "Done" };
+for (const [key, epic, , status] of TICKETS) {
+  const stage = status === "open" && epic === "LED-E1" ? "Todo" : STAGE_FOR[status];
+  db.run(`UPDATE project_ticket SET stage_id = (SELECT id FROM ticket_stage WHERE project_id = ? AND name = ?) WHERE project_id = ? AND ticket_key = ?`, [projectRowId, stage, projectRowId, key]);
+}
 db.run("COMMIT");
 console.log(`seeded ${EPICS.length} epics, ${docs.length} docs, ${TICKETS.length} tickets`);
 

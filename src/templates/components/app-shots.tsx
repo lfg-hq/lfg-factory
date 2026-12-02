@@ -11,7 +11,8 @@ import { html, raw } from "hono/html";
 const A = "/public/images/screenshots/app";
 const S = "/public/images/screenshots";
 
-export type Shot = { light: string; dark: string; label: string; alt: string; tab?: string };
+/** `body` replaces the plain app window, for a screen that is interactive on the site. */
+export type Shot = { light: string; dark: string; label: string; alt: string; tab?: string; body?: unknown };
 
 /** One captured screen, by scene name, in both themes. */
 export const appShot = (scene: string, label: string, alt: string, tab?: string): Shot => ({
@@ -39,6 +40,11 @@ export const SHOTS = {
   boardDrawing: singleShot(`${S}/lfg-whiteboard-drawing.webp`, "the agent draws, too", "An illustration drawn by the board agent from shapes people can edit", "Agent draws"),
   preview: appShot("preview-app", "led-7.preview.lfg.run", "Ledgerly running in LFG's live preview after LED-7: the invoices page with the new refund drawer open", "Live preview"),
   previewPhone: appShot("preview-phone", "led-7.preview.lfg.run", "The same preview at phone width: the refund drawer as a bottom sheet"),
+  ticketBoard: appShot("ticket-board", "ledgerly / tickets · board", "The tickets board: Backlog, Todo, In Progress, In Review and Done, one card per ticket with its key and priority", "Board"),
+  git: appShot("git-branches", "ledgerly / chat · git", "The Git tab: each epic on its own branch, each ticket on a branch under it, whether it is in main yet, and the open pull request", "Git branches"),
+  previewMain: appShot("preview-app-main", "main.preview.lfg.run", "Ledgerly on the main branch, before the refunds epic: the invoices page with no refunds"),
+  previewLed3: appShot("preview-app-led-3", "led-3.preview.lfg.run", "Ledgerly's customer portal on LED-3's branch: an invoice's detail with a Download PDF button"),
+  previewLed8: appShot("preview-app-led-8", "led-8.preview.lfg.run", "Ledgerly on LED-8's branch: the finance manager's view of a refund waiting for approval, with Approve and Decline"),
   design: singleShot(`${S}/lfg-design-preview.webp`, "ledgerly / chat · design", "A design preview of a refund drawer, drawn inside the app's real sidebar and invoices page", "Design preview"),
 } satisfies Record<string, Shot>;
 
@@ -86,6 +92,47 @@ export const livePreview = () => html`
   </figure>`;
 
 /**
+ * The live preview with its branch picker, as in the Preview tab: choose the default branch or
+ * any ticket's branch and see that build of the app running at its own URL.
+ */
+const BRANCHES: Array<{ branch: string; name: string; url: string; status: string; tone: "ok" | "review" | "base"; shot: () => Shot }> = [
+  { branch: "main", name: "Default branch", url: "main.preview.lfg.run", status: "Default", tone: "base", shot: () => SHOTS.previewMain },
+  { branch: "feature/led-3", name: "LED-3 · Invoice detail with PDF download", url: "led-3.preview.lfg.run", status: "In review", tone: "review", shot: () => SHOTS.previewLed3 },
+  { branch: "feature/led-7", name: "LED-7 · Refund drawer on the invoices page", url: "led-7.preview.lfg.run", status: "QA passed", tone: "ok", shot: () => SHOTS.preview },
+  { branch: "feature/led-8", name: "LED-8 · Approver notification and one-click approve", url: "led-8.preview.lfg.run", status: "In review", tone: "review", shot: () => SHOTS.previewLed8 },
+];
+export const branchPreview = (opts: { start?: number } = {}): Shot => {
+  const start = opts.start ?? 2, cur = BRANCHES[start]!;
+  return {
+    ...SHOTS.preview, tab: "Live preview",
+    body: html`
+  <figure class="appwin bp" data-bp>
+    <div class="appwin-bar">
+      <span class="appwin-dot" style="background:#ff5f57"></span><span class="appwin-dot" style="background:#febc2e"></span><span class="appwin-dot" style="background:#28c840"></span>
+      <span class="appwin-url"><span class="lp-live"></span><span data-bp-url>${cur.url}</span></span>
+    </div>
+    <div class="bp-bar">
+      <span class="bp-label">Preview</span>
+      <div class="bp-pick">
+        <button type="button" class="bp-btn" data-bp-toggle aria-haspopup="listbox" aria-expanded="false" aria-label="Choose which branch to preview">
+          <i data-lucide="git-branch" class="w-3.5 h-3.5 shrink-0"></i><span class="bp-branch" data-bp-branch>${cur.branch}</span><span class="bp-name" data-bp-name>${cur.name}</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 shrink-0 bp-chev"></i>
+        </button>
+        <ul class="bp-menu" role="listbox" aria-label="Branches with a preview">
+          ${BRANCHES.map((b, i) => html`<li><button type="button" role="option" class="bp-opt" data-bp-opt="${i}" data-url="${b.url}" data-branch="${b.branch}" data-name="${b.name}" data-status="${b.status}" data-tone="${b.tone}" aria-selected="${i === start ? "true" : "false"}">
+            <span class="bp-opt-main"><span class="bp-opt-branch">${b.branch}</span><span class="bp-opt-name">${b.name}</span></span><span class="bp-tag bp-${b.tone}">${b.status}</span></button></li>`)}
+        </ul>
+      </div>
+      <span class="bp-run"><span class="lp-live"></span>Running</span>
+      <span class="bp-tag bp-${cur.tone} bp-cur" data-bp-status>${cur.status}</span>
+    </div>
+    <div class="appwin-body bp-body">
+      ${BRANCHES.map((b, i) => html`<div class="bp-view" data-bp-view="${i}" ${i === start ? "" : raw('aria-hidden="true"')}>${themed(b.shot())}</div>`)}
+    </div>
+  </figure>`,
+  };
+};
+
+/**
  * Several screens, one in front. "stack" piles them like cards, the next ones peeking out
  * behind, and fans them out on hover; "carousel" slides between them. Both have named tabs,
  * advance on their own until someone interacts, and stop for reduced motion.
@@ -101,7 +148,7 @@ export const showcase = (shots: Shot[], opts: { mode?: "stack" | "carousel"; eag
       ${mode === "carousel" && !opts.flat ? html`<span class="showcase-arrows"><button type="button" data-showcase-prev aria-label="Previous screen"><i data-lucide="chevron-left" class="w-4 h-4"></i></button><button type="button" data-showcase-next aria-label="Next screen"><i data-lucide="chevron-right" class="w-4 h-4"></i></button></span>` : ""}
     </div>
     <div class="showcase-deck">
-      ${shots.map((s, i) => html`<div class="showcase-card" data-showcase-card="${i}" data-pos="${pos(i)}" ${pos(i) ? raw('aria-hidden="true"') : ""}>${appWindow(s, { eager: opts.eager && i === start })}</div>`)}
+      ${shots.map((s, i) => html`<div class="showcase-card" data-showcase-card="${i}" data-pos="${pos(i)}" ${pos(i) ? raw('aria-hidden="true"') : ""}>${s.body ?? appWindow(s, { eager: opts.eager && i === start })}</div>`)}
     </div>
   </div>`;
 };
@@ -167,6 +214,41 @@ export const AppShotAssets = () => html`
   .showcase-carousel .showcase-deck { overflow:hidden; padding:0 2px 70px; margin-bottom:-70px; }
   .showcase-carousel .showcase-card { opacity:0; transform:translateX(6%) scale(.98); pointer-events:none; }
   .showcase-carousel .showcase-card[data-pos="0"] { opacity:1; transform:none; pointer-events:auto; z-index:2; }
+  /* branch preview */
+  .bp-bar { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid #E5E7EB; background:#fff; position:relative; z-index:3; font-size:12.5px; }
+  .bp-label { font-weight:600; color:#0A0A0A; }
+  .bp-pick { position:relative; min-width:0; }
+  .bp-btn { display:inline-flex; align-items:center; gap:7px; max-width:100%; padding:6px 10px; border:1px solid #E5E7EB; border-radius:8px; background:#fff; color:#0A0A0A; cursor:pointer; transition:border-color .15s, box-shadow .15s; }
+  .bp-btn:hover, .bp-btn[aria-expanded="true"] { border-color:#A1A1AA; box-shadow:0 0 0 3px rgba(10,10,10,.05); }
+  .bp-branch { font:600 12px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:nowrap; }
+  .bp-name { color:#52525B; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:340px; }
+  .bp-chev { color:#71717A; transition:transform .15s; }
+  .bp-btn[aria-expanded="true"] .bp-chev { transform:rotate(180deg); }
+  .bp-menu { position:absolute; top:calc(100% + 6px); left:0; width:min(460px,80vw); margin:0; padding:6px; list-style:none; background:#fff; border:1px solid #E5E7EB; border-radius:12px; box-shadow:0 18px 40px -16px rgba(10,10,10,.25); opacity:0; transform:translateY(-4px); pointer-events:none; transition:opacity .15s, transform .15s; }
+  .bp-pick.open .bp-menu { opacity:1; transform:none; pointer-events:auto; }
+  .bp-opt { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 10px; border-radius:8px; text-align:left; background:none; border:0; cursor:pointer; color:#0A0A0A; }
+  .bp-opt:hover, .bp-opt[aria-selected="true"] { background:#F4F4F5; }
+  .bp-opt-main { display:flex; flex-direction:column; min-width:0; }
+  .bp-opt-branch { font:600 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .bp-opt-name { font-size:12px; color:#52525B; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bp-tag { flex:none; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+  .bp-ok { background:#DCFCE7; color:#166534; }
+  .bp-review { background:#EDE9FE; color:#5B21B6; }
+  .bp-base { background:#F4F4F5; color:#52525B; }
+  .bp-run { display:inline-flex; align-items:center; gap:6px; color:#52525B; margin-left:auto; white-space:nowrap; }
+  .bp-body { display:grid; }
+  .bp-view { grid-area:1/1; opacity:0; transition:opacity .3s ease; }
+  .bp-view:not([aria-hidden]) { opacity:1; }
+  html.dark .bp-bar { background:#0f1115; border-bottom-color:rgba(255,255,255,.08); }
+  html.dark .bp-label, html.dark .bp-btn, html.dark .bp-opt { color:#F4F4F5; }
+  html.dark .bp-btn, html.dark .bp-menu { background:#161b22; border-color:rgba(255,255,255,.12); }
+  html.dark .bp-name, html.dark .bp-opt-name, html.dark .bp-run { color:#A1A1AA; }
+  html.dark .bp-opt:hover, html.dark .bp-opt[aria-selected="true"] { background:rgba(255,255,255,.06); }
+  html.dark .bp-ok { background:rgba(34,197,94,.15); color:#4ade80; }
+  html.dark .bp-review { background:rgba(139,92,246,.18); color:#c4b5fd; }
+  html.dark .bp-base { background:rgba(255,255,255,.08); color:#A1A1AA; }
+  @media (max-width: 767px) { .bp-name, .bp-run, .bp-label { display:none; } .bp-bar { gap:8px; } }
+
   /* flat: one window, tabs centred above it, a crossfade between screens, no fan or glow */
   .showcase-flat .showcase-tabs { justify-content:center; }
   .showcase-flat .showcase-card, .showcase-flat .showcase-card[data-dir="back"] { transform:none; transition:opacity .45s ease; }
@@ -257,6 +339,7 @@ export const AppShotAssets = () => html`
     var prevBtn = root.querySelector('[data-showcase-prev]'), nextBtn = root.querySelector('[data-showcase-next]');
     if (prevBtn) prevBtn.addEventListener('click', function () { stop(); show(current - 1); });
     if (nextBtn) nextBtn.addEventListener('click', function () { stop(); show(current + 1); });
+    root.addEventListener('showcase:stop', stop);
     show(Number(root.getAttribute('data-start')) || 0);
     if (still || n < 2) return;
     var paused = false;
@@ -271,7 +354,34 @@ export const AppShotAssets = () => html`
       }, { threshold: 0.35 }).observe(root);
     } else { raf = requestAnimationFrame(tick); }
   }
-  function init() { document.querySelectorAll('[data-showcase]').forEach(setup); }
+  function setupPicker(fig) {
+    var pick = fig.querySelector('.bp-pick'), toggle = fig.querySelector('[data-bp-toggle]');
+    var opts = fig.querySelectorAll('[data-bp-opt]'), views = fig.querySelectorAll('[data-bp-view]');
+    function open(on) { pick.classList.toggle('open', on); toggle.setAttribute('aria-expanded', on ? 'true' : 'false'); }
+    toggle.addEventListener('click', function (e) {
+      e.stopPropagation();
+      fig.dispatchEvent(new CustomEvent('showcase:stop', { bubbles: true }));
+      open(!pick.classList.contains('open'));
+    });
+    opts.forEach(function (o) {
+      o.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var i = o.getAttribute('data-bp-opt');
+        opts.forEach(function (x) { x.setAttribute('aria-selected', x === o ? 'true' : 'false'); });
+        views.forEach(function (v) { if (v.getAttribute('data-bp-view') === i) v.removeAttribute('aria-hidden'); else v.setAttribute('aria-hidden', 'true'); });
+        fig.querySelector('[data-bp-url]').textContent = o.getAttribute('data-url');
+        fig.querySelector('[data-bp-branch]').textContent = o.getAttribute('data-branch');
+        fig.querySelector('[data-bp-name]').textContent = o.getAttribute('data-name');
+        var st = fig.querySelector('[data-bp-status]');
+        st.textContent = o.getAttribute('data-status');
+        st.className = 'bp-tag bp-cur bp-' + o.getAttribute('data-tone');
+        open(false);
+      });
+    });
+    document.addEventListener('click', function (e) { if (!pick.contains(e.target)) open(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') open(false); });
+  }
+  function init() { document.querySelectorAll('[data-showcase]').forEach(setup); document.querySelectorAll('[data-bp]').forEach(setupPicker); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 </script>`;

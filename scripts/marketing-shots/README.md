@@ -30,6 +30,26 @@ the image that matches the site's theme.
    node scripts/marketing-shots/capture.mjs jar.txt /tmp/shots/out <project-id> <conversation-id>
    ```
 
+## Ticket board and Git branches
+
+The seed puts each ticket in the board column that matches its status. The scratch app has no
+repository, so the Git tab is served Ledgerly's branches from `git-fixture.mjs` (an epic branch per
+epic, a branch per ticket, the refunds pull request and the commit graph):
+
+```bash
+node scripts/marketing-shots/capture-git-board.mjs jar.txt /tmp/shots/out <project-id> <conversation-id>
+```
+
+## Live preview and its branches
+
+`preview-scene.html` is Ledgerly as it runs in the preview. `?state=` picks the branch: `led-7`
+(the refund drawer, default), `main`, `led-3` (the customer portal's invoice detail) and `led-8`
+(the approver's view). The homepage's branch picker switches between them.
+
+```bash
+node scripts/marketing-shots/capture-preview.mjs /tmp/shots/out
+```
+
 ## Evals and whiteboard
 
 Both come from the UI test harnesses in `--serve` mode, which run the real code over stand-in models:
