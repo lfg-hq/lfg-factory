@@ -15,7 +15,7 @@ import { requireAuth } from "../../auth/middleware.ts";
 import { db } from "../../config/db.ts";
 import { env } from "../../config/env.ts";
 import { runnerDevices, runnerJobs } from "../../db/schema/runners.ts";
-import { createRunnerDevice, isDeviceConnected, revokeRunnerDevice } from "../../services/runner/hub.ts";
+import { computersSignIn, createRunnerDevice, isDeviceConnected, requestSignIn, revokeRunnerDevice } from "../../services/runner/hub.ts";
 import { installedAgents, localAiSettings, setLocalAiSettings } from "../../services/runner/opt-in.ts";
 import { AGENT_KINDS, AGENT_LABELS, isAgentKind } from "../../services/runner/protocol.ts";
 import type { auth } from "../../auth/index.ts";
@@ -33,7 +33,17 @@ runnerApi.get("/devices", async (c) => {
   }).from(runnerDevices)
     .where(and(eq(runnerDevices.userId, user.id), isNull(runnerDevices.revokedAt)))
     .orderBy(desc(runnerDevices.createdAt));
-  return c.json({ devices: rows.map(d => ({ ...d, connected: isDeviceConnected(d.id) })) });
+  const live = new Map(computersSignIn(user.id).map(c => [c.deviceId, c.agents]));
+  return c.json({ devices: rows.map(d => ({ ...d, connected: isDeviceConnected(d.id), agents: live.get(d.id) ?? [] })) });
+});
+
+/** Open an agent's own sign-in on one of this person's computers (a Terminal running `claude auth login`). */
+runnerApi.post("/devices/:id/sign-in", async (c) => {
+  const body = await c.req.json<{ agent?: string }>().catch(() => ({} as { agent?: string }));
+  const agent = isAgentKind(body.agent) ? body.agent : "claude";
+  return requestSignIn(c.get("user").id, c.req.param("id"), agent)
+    ? c.json({ ok: true })
+    : c.json({ error: "That computer isn't connected, or its LFG Desktop is too old to open the sign-in. Run `claude auth login` in a terminal there." }, 409);
 });
 
 runnerApi.post("/devices", async (c) => {

@@ -896,6 +896,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (window.PreviewTab && window.PreviewTab.onServices) window.PreviewTab.onServices(data);
                 return;
             }
+            // A coding agent on the person's computer signed out or back in.
+            if (data.type === 'runner_agents') { window.ComputerSignIn?.onAgents(data); return; }
             // "Chat with ticket" live updates (native left panel).
             if (data.type === 'ticket_log' || data.type === 'ticket_log_output' || data.type === 'ticket_status' || data.type === 'ticket_chat_state' || data.type === 'tasks_updated') {
                 if (window.TicketAgentChat && window.TicketAgentChat.onWs) window.TicketAgentChat.onWs(data);
@@ -1297,6 +1299,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isFinal) {
             const reason = data.end_reason;
             if (data.check_chatgpt_connection) window.ChatGPTConnection?.check(document.querySelector('#chat-form'));
+            if (data.computer_sign_in) window.ComputerSignIn?.show(data.computer_sign_in, document.querySelector('#chat-form'));
             finalizeTrail(reason === 'error' ? 'Failed'
                 : reason === 'stop' || reason === 'user_stop' || reason === 'stopped' ? 'Stopped'
                 : reason && reason !== 'complete' ? 'Interrupted — ' + reason

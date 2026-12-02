@@ -20,7 +20,7 @@ import { addLog, attachLogOutput, formatToolUse } from "../ticket-logs.ts";
 import { broadcastToUser } from "../../ws/connection-manager.ts";
 import { emit } from "../../events/bus.ts";
 import { localAgentUsage, recordLocalAgentUsage } from "./opt-in.ts";
-import { AGENT_LABELS, RUNNER_PROTOCOL_VERSION, isAgentKind, type AgentEvent, type BuildCheck, type ChatTurnPayload, type ClaudeTaskPayload, type PreviewPayload, type PreviewDataPayload, type RunnerToServer, type ServerToRunner } from "./protocol.ts";
+import { AGENT_LABELS, RUNNER_PROTOCOL_VERSION, SIGNED_OUT_RE, isAgentKind, type AgentEvent, type AgentInfo, type AgentKind, type BuildCheck, type ChatTurnPayload, type ClaudeTaskPayload, type PreviewPayload, type PreviewDataPayload, type RunnerToServer, type ServerToRunner } from "./protocol.ts";
 
 export interface RunnerConn {
   deviceId: string;
@@ -44,6 +44,8 @@ export type JobUpdate =
   | { type: "offered"; deviceName: string }
   | { type: "accepted"; deviceName: string }
   | { type: "rejected"; reason?: string }
+  /** The computer's agent is signed out: the job waits until they sign in again. */
+  | { type: "signed_out"; deviceId: string; deviceName: string; agent: AgentKind }
   | { type: "event"; event: AgentEvent }
   | { type: "finished"; ok: boolean; summary?: string; error?: string; sessionId?: string };
 const watchers = new Map<string, Set<(update: JobUpdate) => void>>();
@@ -58,6 +60,68 @@ function notify(jobId: string, update: JobUpdate) {
   for (const fn of watchers.get(jobId) ?? []) { try { fn(update); } catch (e) { console.error("[runner] watcher failed:", e); } }
 }
 const agentLabel = (job: { agent: string | null }) => (isAgentKind(job.agent) ? AGENT_LABELS[job.agent] : "Claude Code");
+
+// ── Agent sign-in ────────────────────────────────────────────────────
+// A computer says whether each agent's CLI is signed in (LFG Desktop checks its login).
+// While one is signed out, work for it waits instead of failing with the CLI's own error,
+// and the person is told once, plainly, with a way to sign in. Signing in sends it on.
+
+const agentState = new Map<string, AgentInfo[]>();
+/** Jobs already told they're waiting for a sign-in (one notice each). */
+const heldForSignIn = new Set<string>();
+
+const cleanAgents = (list: unknown): AgentInfo[] => (Array.isArray(list) ? list : [])
+  .filter(a => isAgentKind(a?.kind))
+  .map(a => ({ kind: a.kind as AgentKind, version: String(a.version ?? "").slice(0, 80), ...(typeof a.signedIn === "boolean" ? { signedIn: a.signedIn } : {}) }));
+
+/** Plain words for the person: which agent, on which computer, and that work is waiting. */
+export function signedOutOn(agent: AgentKind, deviceName: string): string {
+  return `${AGENT_LABELS[agent]} on ${deviceName} is signed out.`;
+}
+
+function agentSignedOut(deviceId: string, agent: AgentKind): boolean {
+  return agentState.get(deviceId)?.find(a => a.kind === agent)?.signedIn === false;
+}
+
+/** The person's connected computer, when the given agent is signed out on it. */
+export function signedOutComputer(userId: string, agent: AgentKind): { deviceId: string; deviceName: string } | null {
+  const conn = connectedRunnerFor(userId);
+  return conn && agentSignedOut(conn.deviceId, agent) ? { deviceId: conn.deviceId, deviceName: conn.deviceName } : null;
+}
+
+/** Each of this person's connected computers with its agents' sign-in, for the web page. */
+export function computersSignIn(userId: string): Array<{ deviceId: string; deviceName: string; agents: AgentInfo[] }> {
+  return [...conns.values()].filter(c => c.userId === userId).map(c => ({ deviceId: c.deviceId, deviceName: c.deviceName, agents: agentState.get(c.deviceId) ?? [] }));
+}
+
+/** Open the agent's sign-in on the computer. False when it isn't connected or can't. */
+export function requestSignIn(userId: string, deviceId: string, agent: AgentKind): boolean {
+  const conn = conns.get(deviceId);
+  if (!conn || conn.userId !== userId) return false;
+  const info = agentState.get(deviceId)?.find(a => a.kind === agent);
+  if (!info || !("signedIn" in info)) return false; // an older LFG Desktop can't open it
+  conn.send({ type: "agent.sign_in", agent });
+  return true;
+}
+
+async function setAgents(conn: RunnerConn, agents: AgentInfo[]): Promise<void> {
+  const before = agentState.get(conn.deviceId);
+  agentState.set(conn.deviceId, agents);
+  const key = (list?: AgentInfo[]) => JSON.stringify((list ?? []).map(a => [a.kind, a.signedIn]));
+  if (key(before) === key(agents)) return;
+  await db.update(runnerDevices).set({ agents: JSON.stringify(agents) }).where(eq(runnerDevices.id, conn.deviceId));
+  broadcastToUser(conn.userId, { type: "runner_agents", deviceId: conn.deviceId, deviceName: conn.deviceName, agents });
+  const signedBackIn = agents.some(a => a.signedIn === true && before?.find(b => b.kind === a.kind)?.signedIn === false);
+  if (signedBackIn) await dispatchQueued(conn.userId);
+}
+
+/** A job that has to wait for the person to sign in: tell whoever follows it, once. */
+async function holdForSignIn(job: typeof runnerJobs.$inferSelect, conn: RunnerConn, agent: AgentKind): Promise<void> {
+  if (heldForSignIn.has(job.id)) return;
+  heldForSignIn.add(job.id);
+  notify(job.id, { type: "signed_out", deviceId: conn.deviceId, deviceName: conn.deviceName, agent });
+  await logToTicket(job, `On hold: ${signedOutOn(agent, conn.deviceName)} Sign in to ${AGENT_LABELS[agent]} there (LFG Desktop's menu → Sign in to ${AGENT_LABELS[agent]}, or Settings → Computers) and this build starts again by itself.`, "agent_progress");
+}
 
 // ── Device tokens ────────────────────────────────────────────────────
 
@@ -149,6 +213,7 @@ export async function runnerOpened(conn: RunnerConn): Promise<void> {
 export function runnerClosed(conn: RunnerConn): void {
   if (conns.get(conn.deviceId) !== conn) return; // an older, replaced connection
   conns.delete(conn.deviceId);
+  agentState.delete(conn.deviceId);
   broadcastToUser(conn.userId, { type: "runner_status", deviceId: conn.deviceId, connected: false });
   void (async () => {
     // Not yet accepted: hand it back so another of this person's computers can take it.
@@ -187,6 +252,7 @@ async function handleRunnerMessage(conn: RunnerConn, raw: string | Buffer): Prom
   catch { conn.send({ type: "error", message: "Invalid JSON" }); return; }
 
   if (msg.type === "pong") return;
+  if (msg.type === "agents") { await setAgents(conn, cleanAgents(msg.agents)); return; }
   if (msg.type === "hello") {
     if (typeof msg.protocol === "number") connProtocol.set(conn, msg.protocol);
     await db.update(runnerDevices).set({
@@ -194,8 +260,9 @@ async function handleRunnerMessage(conn: RunnerConn, raw: string | Buffer): Prom
       platform: msg.platform?.slice(0, 40) ?? null,
       appVersion: msg.appVersion?.slice(0, 40) ?? null,
       claudeVersion: msg.claudeVersion?.slice(0, 80) ?? null,
-      agents: Array.isArray(msg.agents) ? JSON.stringify(msg.agents.filter(a => isAgentKind(a?.kind)).map(a => ({ kind: a.kind, version: String(a.version).slice(0, 80) }))) : null,
+      agents: Array.isArray(msg.agents) ? JSON.stringify(cleanAgents(msg.agents)) : null,
     }).where(eq(runnerDevices.id, conn.deviceId));
+    if (Array.isArray(msg.agents)) await setAgents(conn, cleanAgents(msg.agents));
     // Anything this device was running that it no longer knows about died with it.
     const active = new Set(msg.activeJobIds ?? []);
     // A preview given up for dead while the computer was away (older servers did that), which
@@ -321,6 +388,9 @@ export async function dispatchQueued(userId: string): Promise<void> {
     if (job.deviceId && pinned?.userId !== userId) continue;
     const conn = pinned ?? connectedRunnerFor(userId, NEEDS_PROTOCOL[job.type] ?? 0);
     if (!conn || !canRun(conn, job.type)) continue;
+    const agent = job.type === "claude_task" || job.type === "chat_turn" ? (isAgentKind(job.agent) ? job.agent : "claude") : null;
+    if (agent && agentSignedOut(conn.deviceId, agent)) { await holdForSignIn(job, conn, agent); continue; }
+    heldForSignIn.delete(job.id);
     const claimed = await db.update(runnerJobs).set({ status: "offered", deviceId: conn.deviceId })
       .where(and(eq(runnerJobs.id, job.id), eq(runnerJobs.status, "queued")))
       .returning({ id: runnerJobs.id });
@@ -382,6 +452,27 @@ export async function resumeLostJobs(conn: Pick<RunnerConn, "deviceId" | "device
 async function finishJob(jobId: string, deviceId: string,
   result: { ok: boolean; branch?: string; commitSha?: string | null; summary?: string; error?: string; sessionId?: string; mergeSha?: string; mergeError?: string; checks?: BuildCheck[] }): Promise<void> {
   clearTimeout(lostTimers.get(jobId)); lostTimers.delete(jobId);
+  // The agent's login ran out (an older LFG Desktop, or it ran out mid-run): not the
+  // ticket's failure. A build goes back to wait for the sign-in; a chat says so plainly.
+  if (!result.ok && result.error && SIGNED_OUT_RE.test(result.error) && result.error.length < 1500) {
+    const conn = conns.get(deviceId);
+    const [current] = await db.select().from(runnerJobs)
+      .where(and(eq(runnerJobs.id, jobId), eq(runnerJobs.deviceId, deviceId), inArray(runnerJobs.status, [...ACTIVE]))).limit(1);
+    if (conn && current && (current.type === "claude_task" || current.type === "chat_turn")) {
+      const agent: AgentKind = isAgentKind(current.agent) ? current.agent : "claude";
+      const known = agentState.get(deviceId) ?? [];
+      agentState.set(deviceId, known.some(a => a.kind === agent) ? known.map(a => a.kind === agent ? { ...a, signedIn: false } : a) : [...known, { kind: agent, version: "", signedIn: false }]);
+      broadcastToUser(conn.userId, { type: "runner_agents", deviceId, deviceName: conn.deviceName, agents: agentState.get(deviceId) });
+      if (current.type === "claude_task") {
+        const held = await db.update(runnerJobs).set({ status: "queued", deviceId: null, error: null })
+          .where(and(eq(runnerJobs.id, jobId), inArray(runnerJobs.status, [...ACTIVE]))).returning();
+        if (held[0]) { await holdForSignIn(held[0], conn, agent); return; }
+      } else {
+        notify(jobId, { type: "signed_out", deviceId, deviceName: conn.deviceName, agent });
+        result = { ...result, error: signedOutOn(agent, conn.deviceName) };
+      }
+    }
+  }
   const updated = await db.update(runnerJobs).set({
     status: result.ok ? "succeeded" : "failed",
     commitSha: result.commitSha?.slice(0, 64) ?? null,
@@ -569,4 +660,6 @@ export function _resetRunnerHubForTests() {
   for (const t of lostTimers.values()) clearTimeout(t);
   lostTimers.clear();
   toolRows.clear();
+  agentState.clear();
+  heldForSignIn.clear();
 }

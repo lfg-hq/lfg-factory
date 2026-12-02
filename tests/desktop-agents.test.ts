@@ -3,7 +3,7 @@ import { test, expect } from "bun:test";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AGENTS, detectAgents, runAgent } from "../desktop/src/agents.ts";
+import { AGENTS, agentSignedIn, detectAgents, isSignedOutError, runAgent } from "../desktop/src/agents.ts";
 import type { AgentEvent } from "../desktop/src/protocol.ts";
 
 const parseAll = (kind: keyof typeof AGENTS, lines: unknown[]) => {
@@ -136,4 +136,34 @@ test("model, effort and how LFG's instructions are given reach each CLI", () => 
   expect(build.args).not.toContain("--model");
   const codex = AGENTS.codex.invocation({ prompt: "hi", cwd: "/tmp", effort: "max" });
   expect(codex.args).toContain('model_reasoning_effort="high"'); // Codex tops out at high
+});
+
+test("Claude Code signed out: the run fails with one plain message, and none of its auth error reaches the chat", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lfg-signed-out-"));
+  const fake = join(dir, "claude");
+  const said = "Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs";
+  // What Claude Code 2.1 prints when its login has run out (captured from a real run).
+  // The output is printed from a file: in a shell string, its backticks would run as commands.
+  writeFileSync(join(dir, "out.jsonl"), [
+    { type: "system", subtype: "init", session_id: "s-9" },
+    { type: "assistant", message: { content: [{ type: "text", text: said }] }, error: "authentication_failed" },
+    { type: "result", subtype: "success", is_error: true, result: said },
+  ].map(l => JSON.stringify(l)).join("\n") + "\n");
+  writeFileSync(fake, `#!/bin/bash
+if [ "$1" = "--version" ]; then echo "2.1.328 (Claude Code)"; exit 0; fi
+if [ "$1" = "auth" ]; then echo "{\\"loggedIn\\": $SIGNED_IN}"; exit 0; fi
+cat "${join(dir, "out.jsonl")}"
+`);
+  chmodSync(fake, 0o755);
+  const events: AgentEvent[] = [];
+  const error = await runAgent("claude", { prompt: "hi", cwd: dir, env: process.env, bin: fake, onEvent: e => events.push(e) }).catch(e => e);
+  expect(isSignedOutError(error)).toBe(true);
+  expect(error.message).toBe("Claude Code is signed out on this computer.");
+  expect(events.some(e => (e.type === "text" || e.type === "result") && /authenticate/.test(e.text ?? ""))).toBe(false);
+
+  expect(await agentSignedIn("claude", { ...process.env, SIGNED_IN: "false" }, fake)).toBe(false);
+  expect(await agentSignedIn("claude", { ...process.env, SIGNED_IN: "true" }, fake)).toBe(true);
+  expect(await agentSignedIn("codex", process.env, fake)).toBeUndefined();
+  const found = await detectAgents({ ...process.env, SIGNED_IN: "false" }, { claude: fake, codex: join(dir, "none"), copilot: join(dir, "none") });
+  expect(found).toEqual([{ kind: "claude", version: "2.1.328 (Claude Code)", signedIn: false }]);
 });

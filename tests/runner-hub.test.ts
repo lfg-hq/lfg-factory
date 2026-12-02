@@ -311,3 +311,54 @@ test("a result sent after the server gave the build up still lands, with its che
   expect(logs).toContain("[Validation] Validation check: ✓ Tests: passed — 12 of 12");
   expect(logs.some(l => l.startsWith("[Validation] ✅ Validation passed on Alice's Mac"))).toBe(true);
 });
+
+test("while Claude Code is signed out on the computer, a build waits with one plain notice, and starts when they sign in", async () => {
+  const mac = fakeConn("signed-out-mac", "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [], agents: [{ kind: "claude", version: "2.1", signedIn: false }] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  expect(offers(mac)).toHaveLength(0);
+  expect((await jobRow(job.id)).status).toBe("queued");
+  const logs = async () => (await db.select().from(ticketLogs).where(eq(ticketLogs.ticketId, ticketId))).map(l => l.command);
+  expect((await logs()).filter(m => m.startsWith("On hold: Claude Code on Alice's Mac is signed out."))).toHaveLength(1);
+
+  // Asking to sign in opens it on that computer.
+  expect(hub.requestSignIn("alice", "signed-out-mac", "claude")).toBe(true);
+  expect(hub.requestSignIn("bob", "signed-out-mac", "claude")).toBe(false);
+  expect(mac.sent.some(m => m.type === "agent.sign_in")).toBe(true);
+
+  await say(mac, { type: "agents", agents: [{ kind: "claude", version: "2.1", signedIn: true }] });
+  expect(offers(mac).map(o => o.job.id)).toEqual([job.id]);
+  expect((await logs()).filter(m => m.startsWith("On hold:"))).toHaveLength(1);
+});
+
+test("a build whose login runs out on the computer goes back to wait for the sign-in, not to failed", async () => {
+  const mac = fakeConn("expiring-mac", "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [], agents: [{ kind: "claude", version: "2.1" }] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  await say(mac, { type: "job.accepted", jobId: job.id });
+  // An older LFG Desktop passes Claude Code's own words on.
+  await say(mac, { type: "job.finished", jobId: job.id, ok: false, error: "Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again." });
+  const row = await jobRow(job.id);
+  expect(row.status).toBe("queued");
+  expect(row.error).toBeNull();
+  expect((await ticketRow(ticketId)).status).toBe("in_progress");
+  expect(hub.signedOutComputer("alice", "claude")).toEqual({ deviceId: "expiring-mac", deviceName: "Alice's Mac" });
+  await say(mac, { type: "agents", agents: [{ kind: "claude", version: "2.1", signedIn: true }] });
+  expect(offers(mac).map(o => o.job.id).filter(id => id === job.id)).toHaveLength(2);
+});
+
+test("a chat turn on a signed-out computer says so plainly instead of sending the turn", async () => {
+  const mac = fakeConn("chat-mac", "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [], agents: [{ kind: "claude", version: "2.1", signedIn: false }] });
+  const { startLocalChatTurn, ComputerSignInNeeded } = await import("../src/services/runner/chat-turn.ts");
+  const error = await startLocalChatTurn({ userId: "alice", conversationId: "c1", projectId: null, agent: "claude", instructions: "", userMessage: "Hello", history: [], signal: new AbortController().signal, onStatus: () => {} } as never).catch(e => e);
+  expect(error).toBeInstanceOf(ComputerSignInNeeded);
+  expect(error.message).toBe("Claude Code on Alice's Mac is signed out. Sign in there, then send your message again.");
+  expect(error.signIn).toEqual({ deviceId: "chat-mac", deviceName: "Alice's Mac", agent: "claude" });
+  expect((await db.select().from(runnerJobs).where(eq(runnerJobs.conversationId, "c1")))).toHaveLength(0);
+});

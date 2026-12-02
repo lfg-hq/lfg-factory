@@ -933,6 +933,8 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
   let chunkBuffer = "";
   let lastFlush = Date.now();
   let streamError: Error | null = null;
+  // The agent on the person's computer is signed out: the chat shows a Sign in card.
+  let computerSignIn: { deviceId: string; deviceName: string; agent: string } | null = null;
   // Hoisted so we can read .response after the stream completes (for
   // tool-step persistence).
   // The server model's stream, or a turn on the person's computer: only .response is read.
@@ -1768,6 +1770,7 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
       chatDiagnostic('stream_error', {outcome:'error', reason: safeErrorReason(err)});
       // A turn on the person's computer explains itself ("Claude Code isn't installed…").
       streamError = useLocal ? new Error(err instanceof Error ? err.message : String(err)) : new Error(providerErrorMessage(err, getProviderName(modelKey)));
+      if (useLocal && err?.signIn && typeof err.signIn.deviceId === "string") computerSignIn = err.signIn;
     }
   } finally {
     // Do not overlap a steered follow-up with a tool still changing app state.
@@ -1860,6 +1863,7 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
     end_reason: endReason,
     error_message: streamError?.message,
     check_chatgpt_connection: !!streamError && modelKey.startsWith("chatgpt/"),
+    ...(computerSignIn ? { computer_sign_in: computerSignIn } : {}),
     projectId: projectId ?? null,
   }));
 

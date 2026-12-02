@@ -73,6 +73,8 @@ function loginShellEnv(): NodeJS.ProcessEnv {
 let config: Config = {};
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+/** Agents whose login on this computer has run out. */
+let signedOutAgents: string[] = [];
 let runner: Runner | null = null;
 let runnerStatus: { state: RunnerState; detail?: string } = { state: "disconnected" };
 let shellEnv: NodeJS.ProcessEnv = process.env;
@@ -346,6 +348,18 @@ function startRunner() {
       if (busy && awakeBlocker === null) awakeBlocker = powerSaveBlocker.start("prevent-app-suspension");
       else if (!busy && awakeBlocker !== null) { powerSaveBlocker.stop(awakeBlocker); awakeBlocker = null; }
     },
+    // A coding agent's own login ran out (or came back): say so once, with a way to fix it.
+    onAgents: (agents) => {
+      const out = agents.filter(a => a.signedIn === false).map(a => a.kind);
+      const newlyOut = out.filter(k => !signedOutAgents.includes(k));
+      signedOutAgents = out;
+      refreshTray();
+      if (newlyOut.includes("claude") && Notification.isSupported()) {
+        const note = new Notification({ title: "Claude Code is signed out", body: "LFG is holding your builds and chats on this computer. Click to sign in again." });
+        note.on("click", () => { runner?.openSignIn("claude"); });
+        note.show();
+      }
+    },
     log: (line) => console.log(line),
   });
   runner.start();
@@ -369,10 +383,14 @@ function refreshTray() {
   const busy = runner?.active.size ?? 0;
   const signedIn = !!readToken();
   tray.setToolTip(`LFG: ${statusLabel()}`);
-  if (process.platform === "darwin") tray.setTitle(busy ? `LFG ●${busy}` : runnerStatus.state === "connected" ? "LFG" : "LFG ○");
+  if (process.platform === "darwin") tray.setTitle(signedOutAgents.includes("claude") ? "LFG ⚠" : busy ? `LFG ●${busy}` : runnerStatus.state === "connected" ? "LFG" : "LFG ○");
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: statusLabel(), enabled: false },
     ...(busy ? [{ label: `${busy} running (builds and previews)`, enabled: false }] : []),
+    ...(signedOutAgents.includes("claude") ? [
+      { label: "Claude Code is signed out: work is on hold", enabled: false },
+      ...(process.platform === "darwin" ? [{ label: "Sign in to Claude Code…", click: () => { runner?.openSignIn("claude"); } }] : [{ label: "Run `claude auth login` in a terminal to sign in", enabled: false }]),
+    ] : []),
     { type: "separator" },
     { label: "Open LFG", click: () => showWorkspace() },
     ...(signedIn ? [{ label: "Open LFG in your browser", click: () => { void shell.openExternal(`${origin()}/projects`); } }] : []),

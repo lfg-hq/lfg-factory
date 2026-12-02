@@ -16,6 +16,16 @@ export const RUNNER_PROTOCOL_VERSION = 4;
 export const AGENT_KINDS = ["claude", "codex", "copilot"] as const;
 export type AgentKind = (typeof AGENT_KINDS)[number];
 export const AGENT_LABELS: Record<AgentKind, string> = { claude: "Claude Code", codex: "OpenAI Codex", copilot: "GitHub Copilot" };
+/**
+ * One installed agent. `signedIn` is whether its CLI has a working login on that computer
+ * (absent: the computer couldn't tell, e.g. an older LFG Desktop or a CLI without a status command).
+ */
+export interface AgentInfo { kind: AgentKind; version: string; signedIn?: boolean }
+
+/** How a computer says an agent's login has run out (the server and the chat recognise it). */
+export const SIGNED_OUT_RE = /Failed to authenticate|login reached its time limit|cannot be renewed|Invalid API key|Please run \/login|OAuth token (?:has )?expired|claude auth login|is signed out on this computer/i;
+export const signedOutMessage = (kind: AgentKind) => `${AGENT_LABELS[kind]} is signed out on this computer.`;
+
 export const isAgentKind = (v: unknown): v is AgentKind => typeof v === "string" && (AGENT_KINDS as readonly string[]).includes(v);
 
 /**
@@ -177,12 +187,14 @@ export type ServerToRunner =
   | { type: "job.offer"; job: RunnerJobOffer }
   | { type: "job.cancel"; jobId: string }
   | { type: "ping" }
+  /** Open the agent's own sign-in on the computer (a Terminal running `claude auth login`). */
+  | { type: "agent.sign_in"; agent: AgentKind }
   | { type: "error"; message: string };
 
 export type RunnerToServer =
   | { type: "hello"; appVersion?: string; platform?: string; claudeVersion?: string | null; activeJobIds?: string[];
       /** Agents installed on this computer, with their versions (protocol 2). */
-      agents?: Array<{ kind: AgentKind; version: string }>;
+      agents?: AgentInfo[];
       /** The protocol this runner speaks (protocol 3 and later; absent means 2). */
       protocol?: number }
   | { type: "job.accepted"; jobId: string }
@@ -196,4 +208,6 @@ export type RunnerToServer =
   /** A preview's progress, log lines and local address (protocol 3). */
   | { type: "job.preview"; jobId: string; update: PreviewUpdate }
   | { type: "job.finished"; jobId: string; ok: boolean; branch?: string; commitSha?: string | null; summary?: string; error?: string; sessionId?: string; mergeSha?: string; mergeError?: string; checks?: BuildCheck[] }
-  | { type: "pong" };
+  | { type: "pong" }
+  /** The agents' sign-in changed (someone signed in again, or a login ran out). */
+  | { type: "agents"; agents: AgentInfo[] };

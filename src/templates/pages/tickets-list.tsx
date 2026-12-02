@@ -933,6 +933,7 @@ export function TicketsListPage({ user, project, stages, tickets, epics = [], ex
 <!-- Shared preview component — the SAME one the main chat Preview panel uses. -->
 <link rel="stylesheet" href="/public/css/ticket-action-phases.css?v=20261126-not-checked2" />
 <script src="/public/js/ticket-action-phases.js?v=20261126-not-checked2"></script>
+<script src="/public/js/computer-signin.js?v=20261202"></script>
 <script src="/public/js/preview-tab.js?v=20261121-one-link"></script>
 <script>
   const PROJECT_ID = document.body.dataset.projectId;
@@ -2675,6 +2676,8 @@ export function TicketsListPage({ user, project, stages, tickets, epics = [], ex
             setChatBusyUI();
           } else if (msg.type === 'ticket_status') {
             handleTicketStatus(msg);
+          } else if (msg.type === 'runner_agents') {
+            if (window.ComputerSignIn) window.ComputerSignIn.onAgents(msg);
           } else if (msg.type === 'preview_status') {
             if (window.PreviewTab && window.PreviewTab.onStatus) window.PreviewTab.onStatus(msg);
           } else if (msg.type === 'preview_log') {

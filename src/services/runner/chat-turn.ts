@@ -14,9 +14,9 @@ import { db } from "../../config/db.ts";
 import { env } from "../../config/env.ts";
 import { runnerJobs } from "../../db/schema/runners.ts";
 import { projects } from "../../db/schema/projects.ts";
-import { cancelJob, enqueueJob, userHasConnectedRunner, watchJob, type JobUpdate } from "./hub.ts";
+import { cancelJob, enqueueJob, signedOutComputer, signedOutOn, userHasConnectedRunner, watchJob, type JobUpdate } from "./hub.ts";
 import { mintTurnToken, revokeTurnToken } from "./turn-tokens.ts";
-import { AGENT_LABELS, RUNNER_PROTOCOL_VERSION, type AgentEffort, type AgentEvent, type AgentKind } from "./protocol.ts";
+import { AGENT_LABELS, RUNNER_PROTOCOL_VERSION, SIGNED_OUT_RE, type AgentEffort, type AgentEvent, type AgentKind } from "./protocol.ts";
 
 export interface LocalChatTurnInput {
   userId: string;
@@ -83,6 +83,16 @@ export function transcript(history: LocalChatTurnInput["history"], limit = 24_00
 }
 
 /** A tiny async queue: the job's watcher pushes, the chat handler's for-await pulls. */
+/**
+ * The agent on the person's computer is signed out. The chat shows one card with a way to
+ * sign in there (computer_sign_in in the turn's final message), not the CLI's own error.
+ */
+export class ComputerSignInNeeded extends Error {
+  constructor(readonly signIn: { deviceId: string; deviceName: string; agent: AgentKind }) {
+    super(`${signedOutOn(signIn.agent, signIn.deviceName)} Sign in there, then send your message again.`);
+  }
+}
+
 function eventQueue() {
   const items: any[] = [];
   let wake: (() => void) | null = null;
@@ -103,6 +113,9 @@ function eventQueue() {
 
 export async function startLocalChatTurn(input: LocalChatTurnInput): Promise<LocalChatStream> {
   const label = AGENT_LABELS[input.agent];
+  // Known to be signed out: say so now rather than send a turn that can only fail.
+  const signedOut = signedOutComputer(input.userId, input.agent);
+  if (signedOut) throw new ComputerSignInNeeded({ ...signedOut, agent: input.agent });
   const [previous] = await db.select({ session: runnerJobs.agentSession }).from(runnerJobs)
     .where(and(eq(runnerJobs.conversationId, input.conversationId), eq(runnerJobs.userId, input.userId),
       eq(runnerJobs.agent, input.agent), isNotNull(runnerJobs.agentSession)))
@@ -143,7 +156,10 @@ export async function startLocalChatTurn(input: LocalChatTurnInput): Promise<Loc
   let settle!: () => void;
   const response = new Promise<{ messages: any[] }>((resolve) => { settle = () => resolve({ messages: [] }); });
 
+  let finished = false;
   const finish = (error?: Error) => {
+    if (finished) return;
+    finished = true;
     if (error) { console.warn(`[local-chat] turn ${job.id} failed: ${error.message.slice(0, 300)}`); queue.push({ type: "error", error }); }
     queue.close();
     clearTimeout(startTimer);
@@ -163,6 +179,8 @@ export async function startLocalChatTurn(input: LocalChatTurnInput): Promise<Loc
     input.onActivity?.();
     switch (event.type) {
       case "text": {
+        // An older LFG Desktop passes Claude Code's "Failed to authenticate…" on as its answer.
+        if (event.text.length < 600 && SIGNED_OUT_RE.test(event.text)) return;
         const id = `local-text-${textBlock++}`;
         queue.push({ type: "text-start", id });
         queue.push({ type: "text-delta", id, text: event.text });
@@ -198,6 +216,7 @@ export async function startLocalChatTurn(input: LocalChatTurnInput): Promise<Loc
       case "offered": input.onStatus(`Sent to your computer…`); return;
       case "accepted": started = true; input.onStatus(`${label} is working…`); return;
       case "rejected": finish(new Error(`Your computer declined this: ${update.reason ?? "no reason given"}`)); return;
+      case "signed_out": void cancelJob(job.id); finish(new ComputerSignInNeeded({ deviceId: update.deviceId, deviceName: update.deviceName, agent: update.agent })); return;
       case "event": onEvent(update.event); return;
       case "finished": finish(update.ok ? undefined : new Error(update.error || `${label} on your computer stopped with an error.`)); return;
     }

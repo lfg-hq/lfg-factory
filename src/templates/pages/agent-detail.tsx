@@ -519,7 +519,8 @@ export function AgentDetailPage({
   <link rel="stylesheet" href="/public/css/chat-artifacts.css?v=20261124-ticket-set" />
   <script src="/public/js/chat-artifacts.js?v=20261124-ticket-set"></script>
   <script src="/public/js/chatgpt-connection.js?v=20261018"></script>
-  <script src="/public/js/chat.js?v=20261124-screen-strip"></script>
+  <script src="/public/js/computer-signin.js?v=20261202"></script>
+  <script src="/public/js/chat.js?v=20261202-signin"></script>
   <script src="/public/js/agents.js"></script>
 
   <script>

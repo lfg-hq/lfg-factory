@@ -84,7 +84,13 @@
         load();
       });
       row.appendChild(revoke);
-      return row;
+      // An agent whose login ran out on this computer: say so, with a way to sign in.
+      const out = (d.agents || []).filter((a) => a.signedIn === false);
+      if (!d.connected || !out.length || !window.ComputerSignIn) return row;
+      const wrap = el("div", "display:flex;flex-direction:column;gap:.5rem;padding:.25rem 0;");
+      wrap.appendChild(row);
+      for (const a of out) wrap.appendChild(window.ComputerSignIn.card({ deviceId: d.id, deviceName: d.name, agent: a.kind }));
+      return wrap;
     }));
   }
 

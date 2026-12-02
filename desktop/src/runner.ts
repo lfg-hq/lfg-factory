@@ -19,10 +19,11 @@ import { existsSync, mkdirSync, rmSync, writeFileSync, renameSync, readdirSync, 
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import os from "node:os";
-import type { AgentEvent, AgentKind, BuildCheck, ClaudeTaskPayload, PreviewUrl, RunnerJobOffer, RunnerToServer, ServerToRunner } from "./protocol.ts";
-import { RUNNER_PROTOCOL_VERSION, isAgentEffort, isAgentModel } from "./protocol.ts";
+import type { AgentEvent, AgentInfo, AgentKind, BuildCheck, ClaudeTaskPayload, PreviewUrl, RunnerJobOffer, RunnerToServer, ServerToRunner } from "./protocol.ts";
+import { RUNNER_PROTOCOL_VERSION, isAgentEffort, isAgentModel, signedOutMessage } from "./protocol.ts";
 import { LocalPreview, PreviewStopped, dependencyFingerprint, previewCommands, previewFolderName, validatePreviewPayload } from "./preview.ts";
-import { AGENTS, detectAgents, runAgent } from "./agents.ts";
+import { AGENTS, agentSignedIn, detectAgents, isSignedOutError, runAgent } from "./agents.ts";
+import { spawn } from "node:child_process";
 import { mustRun, run } from "./proc.ts";
 import { PREVIEW_DATA_PROGRAM } from "./preview-data-program.ts";
 import { previewBrowserStateFile, type PreviewState } from "./preview-browser.ts";
@@ -87,6 +88,8 @@ export interface RunnerOptions {
   onJob?(event: { jobId: string; title: string; phase: "started" | "finished" | "failed" | "declined" | "cancelled"; detail?: string }): void;
   /** An agent started or stopped working here (builds and chat turns, not previews): the app keeps the computer awake meanwhile. */
   onBusy?(busy: boolean): void;
+  /** The agents and whether each is signed in, whenever that changes (the tray offers Sign in). */
+  onAgents?(agents: AgentInfo[]): void;
   log?(line: string): void;
 }
 
@@ -100,7 +103,11 @@ export class Runner {
   private backoff = 1000;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private queue: BuildJobOffer[] = [];
-  private agents: Array<{ kind: AgentKind; version: string }> | undefined;
+  private agents: AgentInfo[] | undefined;
+  private signInTimer: ReturnType<typeof setInterval> | null = null;
+  private signInTicks = 0;
+  /** Until then, check every few seconds: someone is signing in right now. */
+  private signingInUntil = 0;
   /** When the server was last heard from, and whether it pings (older servers don't). */
   private lastHeard = 0;
   private serverPings = false;
@@ -150,6 +157,66 @@ export class Runner {
       const watched = this.serverPings || this.state !== "connected";
       if (this.socket && watched && Date.now() - this.lastHeard > liveness) this.reconnectNow("no word from the server");
     }, Math.min(15_000, Math.max(50, liveness / 3)));
+    // A login can run out at any time, and someone can sign in again at any time: notice
+    // both, so LFG holds work while it's signed out and sends it once it's back.
+    this.signInTimer ??= setInterval(() => {
+      this.signInTicks++;
+      const out = this.agents?.some(a => a.signedIn === false);
+      if (Date.now() < this.signingInUntil || (out && this.signInTicks % 12 === 0) || this.signInTicks % 120 === 0) void this.checkSignIn();
+    }, 5_000);
+  }
+
+  /** Re-check each agent's login; tell LFG (and the tray) when any changed. Returns the agents. */
+  async checkSignIn(): Promise<AgentInfo[]> {
+    if (!this.agents) return [];
+    const env = this.opts.env ?? process.env;
+    let changed = false;
+    const next = await Promise.all(this.agents.map(async a => {
+      const signedIn = await agentSignedIn(a.kind, env, this.bins()[a.kind]);
+      if (signedIn === a.signedIn) return a;
+      changed = true;
+      if (signedIn) this.log(`${AGENTS[a.kind].label} is signed in again`);
+      return signedIn === undefined ? { kind: a.kind, version: a.version } : { ...a, signedIn };
+    }));
+    if (changed) {
+      this.agents = next;
+      if (next.every(a => a.signedIn !== false)) this.signingInUntil = 0;
+      this.send({ type: "agents", agents: next });
+      this.opts.onAgents?.(next);
+    }
+    return this.agents;
+  }
+
+  /** A run failed because the login ran out: record it now rather than at the next check. */
+  private markSignedOut(kind: AgentKind) {
+    if (!this.agents) return;
+    const a = this.agents.find(x => x.kind === kind);
+    if (!a || a.signedIn === false) return;
+    this.agents = this.agents.map(x => x.kind === kind ? { ...x, signedIn: false } : x);
+    this.send({ type: "agents", agents: this.agents });
+    this.opts.onAgents?.(this.agents);
+  }
+
+  /** Signed out right now? Checked again first, in case they signed in since. */
+  private async signedOut(kind: AgentKind): Promise<boolean> {
+    if (this.agents?.find(a => a.kind === kind)?.signedIn !== false) return false;
+    return (await this.checkSignIn()).find(a => a.kind === kind)?.signedIn === false;
+  }
+
+  /**
+   * Open the agent's own sign-in where the person can finish it: a Terminal window running
+   * `claude auth login`, which opens their browser. Nothing here sees their credentials.
+   */
+  openSignIn(kind: AgentKind): boolean {
+    if (kind !== "claude" || process.platform !== "darwin") return false;
+    const command = `${(this.bins()[kind] ?? "claude").replace(/["\\$`]/g, "")} auth login`;
+    try {
+      const child = spawn("osascript", ["-e", 'tell application "Terminal" to activate', "-e", `tell application "Terminal" to do script "${command}"`], { stdio: "ignore", detached: true });
+      child.on("error", () => {});
+      child.unref();
+    } catch { return false; }
+    this.signingInUntil = Date.now() + 10 * 60_000;
+    return true;
   }
 
   /** Drop the current connection (it may be dead) and connect again now: on wake, a network change, or silence. */
@@ -171,6 +238,7 @@ export class Runner {
   stop(): void {
     this.stopped = true;
     if (this.watchdog) { clearInterval(this.watchdog); this.watchdog = null; }
+    if (this.signInTimer) { clearInterval(this.signInTimer); this.signInTimer = null; }
     if (this.retry) clearTimeout(this.retry);
     for (const job of this.active.values()) { job.cancelled = true; job.child?.kill("SIGTERM"); }
     for (const p of this.previews.values()) { p.stopping ??= p.preview.stop(); }
@@ -202,7 +270,7 @@ export class Runner {
     this.lastHeard = Date.now();
     this.serverPings = false;
     socket.onopen = async () => {
-      this.agents ??= await detectAgents(this.opts.env ?? process.env, this.bins());
+      if (!this.agents) { this.agents = await detectAgents(this.opts.env ?? process.env, this.bins()); this.opts.onAgents?.(this.agents); }
       const claude = this.agents.find(a => a.kind === "claude");
       this.send({ type: "hello", appVersion: this.opts.appVersion, platform: `${process.platform}-${process.arch}`, claudeVersion: claude?.version ?? null, agents: this.agents, activeJobIds: [...this.active.keys(), ...this.outbox.flatMap(m => "jobId" in m ? [m.jobId] : [])], protocol: RUNNER_PROTOCOL_VERSION });
       // Outcomes from while it was away: listed as still running above, so the server takes
@@ -238,6 +306,9 @@ export class Runner {
           if (!e.urls?.length || e.stopping) continue;
           this.send({ type: "job.preview", jobId: e.jobId, update: { status: "running", urls: e.urls, error: "", steps: e.preview.currentSteps(), lines: ["Reconnected to LFG; the app kept running on this computer."] } });
         }
+        return;
+      case "agent.sign_in":
+        if (this.openSignIn(msg.agent)) this.log(`opened the ${AGENTS[msg.agent]?.label ?? msg.agent} sign-in`);
         return;
       case "ping":
         this.serverPings = true;
@@ -297,6 +368,12 @@ export class Runner {
     const problem = !AGENTS[agent] ? `This computer doesn't know the agent "${agent}". Update LFG Desktop.`
       : this.agents && !this.agents.some(a => a.kind === agent) ? `${AGENTS[agent].label} isn't installed on this computer. Install it and run \`${AGENTS[agent].bin}\` once to sign in.`
       : validatePayload(job.payload, !!this.opts.allowLocalRepos);
+    // Signed out: say so plainly and start nothing. LFG holds the build until they sign in.
+    if (!problem && await this.signedOut(agent)) {
+      this.send({ type: "job.finished", jobId: job.id, ok: false, error: signedOutMessage(agent) });
+      this.opts.onJob?.({ jobId: job.id, title, phase: "failed", detail: signedOutMessage(agent) });
+      return;
+    }
     if (problem) {
       this.send({ type: "job.rejected", jobId: job.id, reason: problem });
       this.opts.onJob?.({ jobId: job.id, title, phase: "declined", detail: problem });
@@ -330,6 +407,7 @@ export class Runner {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (active.cancelled) { this.opts.onJob?.({ jobId: job.id, title, phase: "cancelled" }); return; }
+      if (isSignedOutError(error)) this.markSignedOut(agent);
       this.send({ type: "job.finished", jobId: job.id, ok: false, error: message.slice(0, 2000) });
       this.opts.onJob?.({ jobId: job.id, title, phase: "failed", detail: message });
     } finally {
@@ -355,6 +433,7 @@ export class Runner {
       if (this.agents && !this.agents.some(a => a.kind === agent)) {
         return fail(`${AGENTS[agent].label} isn't installed on this computer. Install it and run \`${AGENTS[agent].bin}\` once to sign in, or pick another agent in Settings.`);
       }
+      if (await this.signedOut(agent)) return fail(signedOutMessage(agent));
       const cwd = join(this.opts.workRoot, "chats", p.conversationId.replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 80));
       mkdirSync(cwd, { recursive: true });
       const model = isAgentModel(p.model) ? p.model : undefined;
@@ -371,11 +450,12 @@ export class Runner {
         onSpawn: child => { active.child = child; },
       }).finally(() => { active.child = undefined; });
       const result = await attempt(p.sessionId).catch((error: Error) => {
-        if (active.cancelled || !p.sessionId) throw error;
+        if (active.cancelled || !p.sessionId || isSignedOutError(error)) throw error;
         return attempt(undefined); // the session lives elsewhere or expired: answer fresh
       });
       if (!active.cancelled) this.send({ type: "job.finished", jobId: job.id, ok: true, summary: result.summary, sessionId: result.sessionId });
     } catch (error) {
+      if (isSignedOutError(error)) this.markSignedOut(agent);
       if (!active.cancelled) fail(error instanceof Error ? error.message : String(error));
     } finally {
       this.active.delete(job.id);

@@ -469,7 +469,8 @@ export function SettingsPage({ workspaceContext, teamAccess, teamContent, user, 
             </div>
           </div>
         </div>
-        <script src="/public/js/runner-computers.js?v=20261103-local-ai" defer></script>
+        <script src="/public/js/computer-signin.js?v=20261202" defer></script>
+        <script src="/public/js/runner-computers.js?v=20261202-signin" defer></script>
 
         <!-- Coding agent account connections -->
         <div class="llm-keys-table" style="margin-bottom:1.5rem;">
