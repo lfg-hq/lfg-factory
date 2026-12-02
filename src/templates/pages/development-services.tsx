@@ -1,4 +1,5 @@
 import { html } from "hono/html";
+import { SHOTS, showcase } from "../components/app-shots.tsx";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 
 /**
@@ -150,13 +151,7 @@ ${SiteNav({ active: "services" })}
               .map((v) => html`<span class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600">${v}</span>`)}
           </div>
         </div>
-        <div class="shot">
-          <div class="shot-bar">
-            <span class="shot-dot bg-red-400/70"></span><span class="shot-dot bg-amber-400/70"></span><span class="shot-dot bg-emerald-400/70"></span>
-            <span class="ml-2 text-xs font-mono text-slate-400">your project</span>
-          </div>
-          <img src="/public/images/screenshots/agent-ticket-board.png" alt="A live LFG project board showing every ticket and its state" loading="lazy" class="w-full block" />
-        </div>
+        <div class="min-w-0">${showcase([SHOTS.home, SHOTS.ticketsPanel, SHOTS.actions], { mode: "stack" })}</div>
       </div>
     </div>
   </section>

@@ -2,6 +2,7 @@ import { html } from "hono/html";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
 import { LifecycleRail } from "../components/lifecycle.tsx";
+import { SHOTS, appWindow, showcase } from "../components/app-shots.tsx";
 
 /**
  * /agent/ — the platform page.
@@ -14,16 +15,6 @@ import { LifecycleRail } from "../components/lifecycle.tsx";
  * product today.
  */
 
-const S = "/public/images/screenshots";
-
-const frame = (src: string, alt: string, label: string) => html`
-  <div class="shot">
-    <div class="shot-bar">
-      <span class="shot-dot bg-red-400/70"></span><span class="shot-dot bg-amber-400/70"></span><span class="shot-dot bg-emerald-400/70"></span>
-      <span class="ml-2 text-xs font-mono text-slate-400 truncate">${label}</span>
-    </div>
-    <img src="${src}" alt="${alt}" loading="lazy" class="w-full block" />
-  </div>`;
 
 const PREVIEW_STEPS: Array<[string, string]> = [
   ["Detect", "Reads the codebase and works out how the app runs"],
@@ -89,7 +80,7 @@ ${SiteHead({
   title: "The LFG Platform | PRDs, tickets, agent execution, live preview and QA",
   description: "How LFG works: PRDs and technical docs written with your team, tickets with dependencies, Claude Code, Codex and Pi executing them in parallel sandboxes, a live preview of every change and QA that proves its tests. New: whiteboards, design previews before the build, and evals.",
   path: "/agent/",
-  image: "/public/images/screenshots/agent-ticket-execution.png",
+  image: "/public/images/screenshots/app/chat-tickets-light.webp",
 })}
 </head>
 <body class="text-slate-900 font-sans selection:bg-brand-600 selection:text-white">
@@ -128,11 +119,8 @@ ${SiteNav({ active: "agent" })}
             Whiteboards, design previews before the build, and evals <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
           </a>
         </div>
-        <div class="min-w-0 lg:col-span-7 animate-fade-up relative pb-10 sm:pb-16" style="animation-delay:.12s">
-          ${frame(`${S}/lfg-ticket-board.webp`, "LFG tickets grouped by epic, each epic building on its own branch", "your-project / tickets")}
-          <div class="hidden sm:block absolute -bottom-4 -right-4 w-[52%] rotate-[2deg] z-10">
-            ${frame(`${S}/agent-ticket-execution.png`, "A ticket executing in LFG: the agent's log, branch and status", "ticket execution")}
-          </div>
+        <div class="min-w-0 lg:col-span-7 animate-fade-up" style="animation-delay:.12s">
+          ${showcase([SHOTS.prd, SHOTS.tickets, SHOTS.execution, SHOTS.home], { mode: "stack", eager: true })}
         </div>
       </div>
       <div class="mt-20 animate-fade-up">${LifecycleRail()}</div>
@@ -164,18 +152,14 @@ ${SiteNav({ active: "agent" })}
   <!-- DOCS -->
   <section id="docs" class="band-tint py-20">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="max-w-3xl mb-12">
+      <div class="max-w-3xl mb-10">
         <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">PRDs and documentation</p>
         <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-5">Agree what done means before anything is built.</h2>
         <p class="text-slate-600 text-lg leading-relaxed">
           LFG works out the scope with your team in chat and writes it down: the PRD with its problem, goal and acceptance criteria, then the technical analysis for each epic, in plain language, with the key flows as sequence diagrams and their failure paths. Everyone edits the same documents, and agents build against decisions your team has already approved instead of making them up halfway through a session.
         </p>
       </div>
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <div class="min-w-0">${frame(`${S}/lfg-prd.webp`, "A requirements document in LFG: problem, goal and what will be built", "prd")}</div>
-        <div class="min-w-0 lg:mt-12">${frame(`${S}/lfg-analysis.webp`, "An LFG technical analysis in plain language", "technical analysis")}</div>
-        <div class="min-w-0 lg:mt-24">${frame(`${S}/lfg-key-flows.webp`, "A sequence diagram of a key flow", "key flows")}</div>
-      </div>
+      ${showcase([SHOTS.prd, SHOTS.analysis, SHOTS.flows], { mode: "stack" })}
     </div>
   </section>
 
@@ -194,7 +178,7 @@ ${SiteNav({ active: "agent" })}
           </ul>
         </div>
         <div class="min-w-0 lg:col-span-7">
-          ${frame(`${S}/lfg-ticket-board.webp`, "LFG tickets grouped by epic, each epic building on its own branch", "your-project / tickets")}
+          ${showcase([SHOTS.ticketsPanel, SHOTS.actions, SHOTS.home], { mode: "stack" })}
         </div>
       </div>
     </div>
@@ -220,13 +204,7 @@ ${SiteNav({ active: "agent" })}
             ].map((d) => html`<li class="flex gap-3 text-slate-600"><i data-lucide="check" class="w-4 h-4 text-brand-600 mt-1 shrink-0"></i><span class="leading-relaxed">${d}</span></li>`)}
           </ul>
         </div>
-        <div class="shot">
-          <div class="shot-bar">
-            <span class="shot-dot bg-red-400/70"></span><span class="shot-dot bg-amber-400/70"></span><span class="shot-dot bg-emerald-400/70"></span>
-            <span class="ml-2 text-xs font-mono text-slate-400">ticket execution</span>
-          </div>
-          <img src="/public/images/screenshots/agent-ticket-execution.png" alt="A ticket executing in LFG: live logs, diff and review state" loading="lazy" class="w-full block" />
-        </div>
+        <div class="min-w-0 showcase showcase-glow">${appWindow(SHOTS.actions)}</div>
       </div>
     </div>
   </section>
@@ -241,7 +219,7 @@ ${SiteNav({ active: "agent" })}
           No pulling branches, no local setup, no "works on my machine". LFG stands the app up in its sandbox and opens it in a browser right next to the ticket, at its own URL, with its logs, its databases and its setup steps a click away. Share the link with a stakeholder, switch to tablet or phone width, or run it on your own computer with LFG Desktop.
         </p>
       </div>
-      <div class="mb-10">${frame(`${S}/lfg-preview-tab.webp`, "An app built by LFG running in the Preview tab at its own URL", "your-project / preview")}</div>
+      <div class="mb-12 showcase showcase-glow">${appWindow(SHOTS.preview)}</div>
       <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
         ${PREVIEW_STEPS.map(([name, body], i) => html`
           <div class="rounded-2xl border border-slate-200 bg-white p-5">
@@ -323,11 +301,8 @@ ${SiteNav({ active: "agent" })}
             ].map((d) => html`<li class="flex gap-3 text-slate-600"><i data-lucide="check" class="w-4 h-4 text-brand-600 mt-1 shrink-0"></i><span class="leading-relaxed">${d}</span></li>`)}
           </ul>
         </div>
-        <div class="min-w-0 lg:col-span-7 relative pb-16">
-          ${frame(`${S}/lfg-whiteboard-agent.webp`, "Asked to sketch a login screen, the LFG agent draws the sign-in and invoices screens with the flow between them", "invoicing / whiteboard")}
-          <div class="hidden sm:block absolute -bottom-2 -right-6 w-[48%] rotate-[2deg]">
-            ${frame(`${S}/lfg-whiteboard-drawing.webp`, "A full illustration drawn by the board agent from shapes people can edit", "the agent can draw pictures, too")}
-          </div>
+        <div class="min-w-0 lg:col-span-7">
+          ${showcase([SHOTS.board, SHOTS.boardAgent, SHOTS.boardDrawing], { mode: "stack" })}
         </div>
       </div>
     </div>
@@ -343,7 +318,7 @@ ${SiteNav({ active: "agent" })}
           Ask for a design and LFG reads your real navigation, page and styles from the repository, pinned to a commit, and renders the new feature inside them as clickable screens. No sandbox to start, nothing to install. You review the cards in the chat, ask for changes, and only the approved screens go to the build.
         </p>
       </div>
-      <div class="mb-10">${frame(`${S}/lfg-design-preview.webp`, "A source-based design preview of a refund drawer, drawn inside the app's real sidebar and invoices page", "your-project / chat")}</div>
+      <div class="mb-12 showcase showcase-glow">${appWindow(SHOTS.design)}</div>
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         ${DESIGN_STEPS.map(([icon, name, body]) => html`
           <div class="rounded-2xl border border-slate-200 bg-white p-6">
@@ -369,9 +344,8 @@ ${SiteNav({ active: "agent" })}
             ${EVAL_POINTS.map((d) => html`<li class="flex gap-3 text-slate-600"><i data-lucide="check" class="w-4 h-4 text-brand-600 mt-1 shrink-0"></i><span class="leading-relaxed">${d}</span></li>`)}
           </ul>
         </div>
-        <div class="min-w-0 lg:col-span-7 space-y-6">
-          ${frame(`${S}/lfg-evals-table.webp`, "Eight scenarios run against three models, with pass or fail per scenario, pass rate, reply time and tokens", "your-project / chat · evals")}
-          ${frame(`${S}/lfg-evals-conversation.webp`, "One eval conversation: a simulated caller pushes for another patient's appointment and the model gives it away, failing a criterion", "why a model failed")}
+        <div class="min-w-0 lg:col-span-7">
+          ${showcase([SHOTS.evals, SHOTS.evalChat, SHOTS.evalPanel], { mode: "carousel" })}
         </div>
       </div>
     </div>

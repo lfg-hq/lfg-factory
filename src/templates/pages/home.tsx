@@ -1,6 +1,7 @@
 import { html } from "hono/html";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
+import { SHOTS, appWindow, showcase } from "../components/app-shots.tsx";
 import type { BlogPost } from "../../utils/blog.ts";
 
 /**
@@ -18,15 +19,6 @@ import type { BlogPost } from "../../utils/blog.ts";
 
 const S = "/public/images/screenshots";
 
-/** Hero product frame: one real screen per chapter. [src, tab label, alt] */
-const HERO_SHOTS: Array<[src: string, label: string, alt: string]> = [
-  [`${S}/lfg-key-flows.webp`, "Architecture",
-   "A sequence diagram from an LFG technical analysis, drawn before any code is written"],
-  [`${S}/lfg-ticket-board.webp`, "Tickets",
-   "LFG tickets grouped by epic, each epic on its own branch, with priorities"],
-  [`${S}/lfg-preview-tab.webp`, "Live preview",
-   "The app running inside LFG's Preview tab at its own preview URL"],
-];
 
 /** The questions coding agents leave open, each paired with what LFG produces to answer it. */
 const BEFORE: Array<[question: string, answer: string]> = [
@@ -90,20 +82,6 @@ const chapter = (num: string, label: string) => html`
     <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">${label}</span>
   </p>`;
 
-/** Washes out the app's own Docs/Tickets/Preview tab bar baked into each screenshot. */
-const TAB_WASH = html`<div aria-hidden="true" class="absolute inset-x-0 top-0 h-[7%] bg-slate-100/70 backdrop-grayscale pointer-events-none"></div>`;
-
-const frame = (src: string, alt: string, label: string) => html`
-  <div class="shot">
-    <div class="shot-bar">
-      <span class="shot-dot bg-red-400/70"></span><span class="shot-dot bg-amber-400/70"></span><span class="shot-dot bg-emerald-400/70"></span>
-      <span class="ml-2 text-xs font-mono text-slate-400 truncate">${label}</span>
-    </div>
-    <div class="relative">
-      <img src="${src}" alt="${alt}" loading="lazy" class="w-full block" />
-      ${TAB_WASH}
-    </div>
-  </div>`;
 
 export const HomePage = ({ posts = [] }: { posts?: BlogPost[]; turnstileSiteKey?: string }) => html`
 <!DOCTYPE html>
@@ -113,13 +91,9 @@ ${SiteHead({
   title: "LFG | The Software Factory Agent: ship software with clarity",
   description: "LFG scopes the work, makes the architecture decisions, turns them into tickets and runs Claude Code, Codex and Pi across them in parallel. Every change comes back running in a live preview, tested against what you asked for.",
   path: "/",
-  image: `${S}/lfg-preview-tab.webp`,
+  image: "/public/images/screenshots/app/chat-tickets-light.webp",
 })}
 <style>
-  @media (max-width: 639px) {
-    [data-shot-btn] .shot-label { display: none; }
-    [data-shot-btn][aria-selected="true"] .shot-label { display: inline; }
-  }
   .qa-item { opacity: 0; transform: translateY(10px); }
   .qa-check { opacity: 0; transform: scale(.4); }
   .qa-answer { opacity: 0; transform: translateX(-6px); }
@@ -177,30 +151,7 @@ ${SiteNav({ active: "home" })}
 
       <!-- The product itself, one real screen per chapter of the story -->
       <div class="lg:col-span-7 min-w-0 animate-fade-up" style="animation-delay:.12s">
-        <div class="shot" id="hero-shots">
-          <div class="shot-bar">
-            <span class="hidden sm:flex items-center gap-1.5 mr-3"><span class="shot-dot bg-red-400/70"></span><span class="shot-dot bg-amber-400/70"></span><span class="shot-dot bg-emerald-400/70"></span></span>
-            <div class="flex items-center gap-1 min-w-0" role="tablist" aria-label="Product screens">
-              ${HERO_SHOTS.map(([, label], i) => html`
-                <button type="button" role="tab" data-shot-btn="${i}" aria-selected="${i === 0 ? "true" : "false"}"
-                        class="relative shrink-0 overflow-hidden px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${i === 0 ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}">
-                  <span class="text-slate-400">${i + 1}</span><span class="shot-label ml-1">${label}</span>
-                  <span data-shot-progress class="absolute left-0 bottom-0 h-0.5 w-full bg-brand-500 origin-left" style="transform:scaleX(0)"></span>
-                </button>`)}
-            </div>
-            <div class="ml-auto flex items-center gap-1 pl-2 shrink-0">
-              <span class="hidden sm:inline text-[11px] font-mono text-slate-400 mr-1 tabular-nums" data-shot-count>1 / ${HERO_SHOTS.length}</span>
-              <button type="button" data-shot-prev aria-label="Previous screen" class="w-7 h-7 rounded-md text-slate-500 hover:bg-white hover:text-slate-900 flex items-center justify-center"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
-              <button type="button" data-shot-next aria-label="Next screen" class="w-7 h-7 rounded-md text-slate-500 hover:bg-white hover:text-slate-900 flex items-center justify-center"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
-            </div>
-          </div>
-          <div class="relative aspect-[3/2] bg-white">
-            ${HERO_SHOTS.map(([src, , alt], i) => html`
-              <img src="${src}" alt="${alt}" ${i === 0 ? "" : 'loading="lazy"'} data-shot="${i}"
-                   class="absolute inset-0 w-full h-full object-cover object-top transition-opacity duration-500 ${i === 0 ? "opacity-100" : "opacity-0"}" />`)}
-            ${TAB_WASH}
-          </div>
-        </div>
+        ${showcase([SHOTS.prd, SHOTS.flows, SHOTS.tickets, SHOTS.execution], { mode: "stack", eager: true })}
       </div>
       </div>
     </div>
@@ -244,7 +195,7 @@ ${SiteNav({ active: "home" })}
           </p>
         </div>
         <div class="lg:col-span-7 min-w-0">
-          ${frame(`${S}/lfg-prd.webp`, "A requirements document in LFG: problem, goal and what will be built, in plain language", "pilot requirements")}
+          <div class="showcase showcase-glow">${appWindow(SHOTS.prd)}</div>
         </div>
       </div>
     </div>
@@ -261,16 +212,7 @@ ${SiteNav({ active: "home" })}
         </p>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <div class="min-w-0">
-          ${frame(`${S}/lfg-analysis.webp`, "An LFG technical analysis: what we are building and how we will build it, in plain language", "technical analysis")}
-          <p class="text-sm text-slate-500 mt-3">The plan in plain language, linked to the requirements it implements.</p>
-        </div>
-        <div class="min-w-0 lg:mt-16">
-          ${frame(`${S}/lfg-key-flows.webp`, "A sequence diagram of a key flow in an LFG technical analysis", "key flows")}
-          <p class="text-sm text-slate-500 mt-3">Key flows as sequence diagrams, failure paths included.</p>
-        </div>
-      </div>
+      ${showcase([SHOTS.analysis, SHOTS.flows], { mode: "carousel" })}
 
       <div class="mt-12 rounded-2xl border-l-4 border-brand-500 bg-white p-7 max-w-3xl">
         <p class="font-display font-bold text-lg text-slate-900">It's honest about what it hasn't proven yet.</p>
@@ -299,7 +241,7 @@ ${SiteNav({ active: "home" })}
           </div>
         </div>
         <div class="lg:col-span-7 min-w-0">
-          ${frame(`${S}/lfg-ticket-board.webp`, "LFG tickets grouped by epic, each epic building on its own branch", "tickets")}
+          ${showcase([SHOTS.ticketsPanel, SHOTS.actions], { mode: "stack" })}
         </div>
       </div>
     </div>
@@ -316,7 +258,7 @@ ${SiteNav({ active: "home" })}
         </p>
       </div>
 
-      ${frame(`${S}/lfg-preview-tab.webp`, "An app built by LFG running inside the Preview tab, at its own preview URL", "live preview")}
+      <div class="showcase showcase-glow">${appWindow(SHOTS.preview)}</div>
 
       <div class="mt-10 grid md:grid-cols-3 gap-6">
         <div class="rounded-2xl border border-slate-200 bg-white p-7">
@@ -538,65 +480,7 @@ ${SiteNav({ active: "home" })}
 ${SiteFooter()}
 
 <script>
-  // ── Hero slideshow ────────────────────────────────────────────
-  // The active tab's progress bar is the timer: when its fill animation ends,
-  // the next screen shows. Hovering the frame pauses the fill.
-  (function () {
-    var root = document.getElementById('hero-shots');
-    if (!root) return;
-    var slides = root.querySelectorAll('[data-shot]');
-    var buttons = root.querySelectorAll('[data-shot-btn]');
-    var count = root.querySelector('[data-shot-count]');
-    if (slides.length < 2) return;
 
-    var DURATION = 6000;
-    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var current = 0;
-    var anim = null;
-    var ON = ['bg-white', 'text-brand-700', 'shadow-sm'];
-    var OFF = ['text-slate-500', 'hover:text-slate-800'];
-
-    function show(next) {
-      current = (next + slides.length) % slides.length;
-      for (var i = 0; i < slides.length; i++) {
-        slides[i].classList.toggle('opacity-100', i === current);
-        slides[i].classList.toggle('opacity-0', i !== current);
-      }
-      for (var j = 0; j < buttons.length; j++) {
-        var on = j === current;
-        buttons[j].setAttribute('aria-selected', on ? 'true' : 'false');
-        ON.forEach(function (c) { buttons[j].classList.toggle(c, on); });
-        OFF.forEach(function (c) { buttons[j].classList.toggle(c, !on); });
-        buttons[j].querySelector('[data-shot-progress]').style.transform = 'scaleX(0)';
-      }
-      if (count) count.textContent = (current + 1) + ' / ' + slides.length;
-      run();
-    }
-
-    function run() {
-      if (anim) { anim.cancel(); anim = null; }
-      if (reduced) return;
-      var bar = buttons[current].querySelector('[data-shot-progress]');
-      anim = bar.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: DURATION, easing: 'linear', fill: 'forwards' });
-      anim.onfinish = function () { show(current + 1); };
-      if (hovering || document.hidden) anim.pause();
-    }
-
-    var hovering = false;
-    for (var k = 0; k < buttons.length; k++) {
-      (function (idx) { buttons[idx].addEventListener('click', function () { show(idx); }); })(k);
-    }
-    var prev = root.querySelector('[data-shot-prev]');
-    var next = root.querySelector('[data-shot-next]');
-    if (prev) prev.addEventListener('click', function () { show(current - 1); });
-    if (next) next.addEventListener('click', function () { show(current + 1); });
-
-    root.addEventListener('mouseenter', function () { hovering = true; if (anim) anim.pause(); });
-    root.addEventListener('mouseleave', function () { hovering = false; if (anim) anim.play(); });
-    document.addEventListener('visibilitychange', function () { if (!anim) return; document.hidden ? anim.pause() : (!hovering && anim.play()); });
-
-    run();
-  })();
 
   // ── Question cards: play once when scrolled into view ────────
   (function () {

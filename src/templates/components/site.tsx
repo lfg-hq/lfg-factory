@@ -1,4 +1,5 @@
 import { html } from "hono/html";
+import { AppShotAssets } from "./app-shots.tsx";
 
 /**
  * Shared chrome for the marketing site.
@@ -149,6 +150,7 @@ export const SiteHead = ({ title, description, path, image = "/public/images/scr
     .menu-wrap { opacity:0; visibility:hidden; transform:translateY(6px); transition:opacity .16s ease, transform .16s ease, visibility .16s; }
     .has-menu:hover .menu-wrap, .has-menu:focus-within .menu-wrap { opacity:1; visibility:visible; transform:translateY(0); }
   </style>
+  ${AppShotAssets()}
 `;
 
 type NavItem = [href: string, icon: string, label: string, sub: string];
