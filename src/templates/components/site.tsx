@@ -144,6 +144,7 @@ export const SiteHead = ({ title, description, path, image = "/public/images/scr
     html.dark #navbar.scrolled { background:rgba(13,17,23,0.97) !important; border-color:rgba(255,255,255,0.05) !important; }
     html.dark .menu-card { background:#161b22 !important; border-color:rgba(255,255,255,0.08) !important; }
     html.dark .menu-card a:hover { background:rgba(255,255,255,0.04) !important; }
+    html.dark .nav-divider { background:rgba(255,255,255,0.12) !important; }
     html.dark #mobile-menu { background:#161b22 !important; border-color:rgba(255,255,255,0.06) !important; }
 
     #navbar.scrolled { background:rgba(255,255,255,0.94); backdrop-filter:blur(12px); border-bottom:1px solid rgba(0,0,0,0.06); }
@@ -264,7 +265,7 @@ export const SiteNav = ({ active = "none", venture = false, signedIn = false }: 
         <button id="theme-toggle" onclick="window.toggleTheme && window.toggleTheme()" class="text-slate-500 hover:text-slate-900 transition-colors" aria-label="Toggle dark mode">
           <i data-lucide="moon" class="w-5 h-5"></i>
         </button>
-        <a href="/auth/register" class="text-sm font-semibold text-slate-700 hover:text-brand-700 transition-colors whitespace-nowrap">Try free</a>
+        <span class="w-px h-5 bg-slate-200 nav-divider" aria-hidden="true"></span>
         <a href="${CONTACT_HREF}" class="bg-slate-900 hover:bg-brand-700 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all whitespace-nowrap">Book a pilot</a>
       </div>
     </div>

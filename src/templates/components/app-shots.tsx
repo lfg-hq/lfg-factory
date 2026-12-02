@@ -37,7 +37,8 @@ export const SHOTS = {
   board: appShot("whiteboard", "invoicing / whiteboard", "A live whiteboard: sticky notes, a decision and a comment thread, with the agent's tools", "Whiteboard"),
   boardAgent: singleShot(`${S}/lfg-whiteboard-agent.webp`, "invoicing / whiteboard", "Asked to sketch a login screen, the agent draws the sign-in and invoices screens with the flow between them", "Agent sketches"),
   boardDrawing: singleShot(`${S}/lfg-whiteboard-drawing.webp`, "the agent draws, too", "An illustration drawn by the board agent from shapes people can edit", "Agent draws"),
-  preview: singleShot(`${S}/lfg-preview-tab.webp`, "ledgerly / preview", "An app built by LFG running in the Preview tab at its own URL", "Live preview"),
+  preview: appShot("preview-app", "led-7.preview.lfg.run", "Ledgerly running in LFG's live preview after LED-7: the invoices page with the new refund drawer open", "Live preview"),
+  previewPhone: appShot("preview-phone", "led-7.preview.lfg.run", "The same preview at phone width: the refund drawer as a bottom sheet"),
   design: singleShot(`${S}/lfg-design-preview.webp`, "ledgerly / chat · design", "A design preview of a refund drawer, drawn inside the app's real sidebar and invoices page", "Design preview"),
 } satisfies Record<string, Shot>;
 
@@ -50,9 +51,38 @@ export const appWindow = (s: Shot, opts: { eager?: boolean; class?: string } = {
   <figure class="appwin ${opts.class ?? ""}">
     <div class="appwin-bar">
       <span class="appwin-dot" style="background:#ff5f57"></span><span class="appwin-dot" style="background:#febc2e"></span><span class="appwin-dot" style="background:#28c840"></span>
-      <span class="appwin-url"><i data-lucide="lock" class="w-3 h-3"></i>lfg.run / ${s.label}</span>
+      <span class="appwin-url"><i data-lucide="lock" class="w-3 h-3"></i>${s.label.includes(".") ? s.label : `lfg.run / ${s.label}`}</span>
     </div>
     <div class="appwin-body">${img(s, opts.eager)}</div>
+  </figure>`;
+
+const themed = (s: Shot, cls = "") => html`<img src="${s.light}" alt="${s.alt}" loading="lazy" class="appwin-light ${cls}" /><img src="${s.dark}" alt="" aria-hidden="true" loading="lazy" class="appwin-dark ${cls}" />`;
+
+/**
+ * The live preview, presented as it is used: the change running at its own preview URL with
+ * device widths a click away, the same build on a phone, and the QA evidence on the ticket.
+ */
+export const livePreview = () => html`
+  <figure class="lp showcase-glow">
+    <div class="appwin lp-win">
+      <div class="appwin-bar">
+        <span class="appwin-dot" style="background:#ff5f57"></span><span class="appwin-dot" style="background:#febc2e"></span><span class="appwin-dot" style="background:#28c840"></span>
+        <span class="appwin-url"><span class="lp-live"></span>led-7.preview.lfg.run</span>
+        <span class="lp-devices" aria-hidden="true">
+          <span class="on"><i data-lucide="monitor" class="w-3.5 h-3.5"></i></span><span><i data-lucide="tablet" class="w-3.5 h-3.5"></i></span><span><i data-lucide="smartphone" class="w-3.5 h-3.5"></i></span><span><i data-lucide="link" class="w-3.5 h-3.5"></i></span>
+        </span>
+      </div>
+      <div class="appwin-body">${themed(SHOTS.preview)}</div>
+    </div>
+    <div class="lp-phone" aria-hidden="true"><div class="lp-notch"></div>${themed(SHOTS.previewPhone)}</div>
+    <div class="lp-qa">
+      <div class="lp-qa-head"><span class="font-mono text-[11px] text-slate-500">LED-7 · Refund drawer</span><span class="lp-pass"><i data-lucide="check" class="w-3 h-3"></i>QA passed</span></div>
+      <ul>
+        <li><i data-lucide="flask-conical" class="w-4 h-4"></i><span><b>9 new tests</b> fail on main, pass on the branch</span></li>
+        <li><i data-lucide="video" class="w-4 h-4"></i><span><b>Walkthrough</b> recorded in a real browser</span></li>
+        <li><i data-lucide="list-checks" class="w-4 h-4"></i><span><b>2 of 2</b> acceptance criteria met</span></li>
+      </ul>
+    </div>
   </figure>`;
 
 /**
@@ -60,16 +90,18 @@ export const appWindow = (s: Shot, opts: { eager?: boolean; class?: string } = {
  * behind, and fans them out on hover; "carousel" slides between them. Both have named tabs,
  * advance on their own until someone interacts, and stop for reduced motion.
  */
-export const showcase = (shots: Shot[], opts: { mode?: "stack" | "carousel"; eager?: boolean; interval?: number; glow?: boolean } = {}) => {
+export const showcase = (shots: Shot[], opts: { mode?: "stack" | "carousel"; eager?: boolean; interval?: number; glow?: boolean; start?: number } = {}) => {
   const mode = opts.mode ?? "stack";
+  const n = shots.length, start = opts.start ?? 0;
+  const pos = (i: number) => (i - start + n) % n;
   return html`
-  <div class="showcase showcase-${mode} ${opts.glow === false ? "" : "showcase-glow"}" data-showcase="${mode}" data-interval="${opts.interval ?? 5200}">
+  <div class="showcase showcase-${mode} ${opts.glow === false ? "" : "showcase-glow"}" data-showcase="${mode}" data-interval="${opts.interval ?? 5200}" data-start="${start}">
     <div class="showcase-tabs" role="tablist">
-      ${shots.map((s, i) => html`<button type="button" role="tab" class="showcase-tab" data-showcase-tab="${i}" aria-selected="${i === 0 ? "true" : "false"}"><span class="showcase-tab-n">${i + 1}</span>${s.tab ?? s.label}<span class="showcase-tab-bar"></span></button>`)}
+      ${shots.map((s, i) => html`<button type="button" role="tab" class="showcase-tab" data-showcase-tab="${i}" aria-selected="${i === start ? "true" : "false"}"><span class="showcase-tab-n">${i + 1}</span>${s.tab ?? s.label}<span class="showcase-tab-bar"></span></button>`)}
       ${mode === "carousel" ? html`<span class="showcase-arrows"><button type="button" data-showcase-prev aria-label="Previous screen"><i data-lucide="chevron-left" class="w-4 h-4"></i></button><button type="button" data-showcase-next aria-label="Next screen"><i data-lucide="chevron-right" class="w-4 h-4"></i></button></span>` : ""}
     </div>
     <div class="showcase-deck">
-      ${shots.map((s, i) => html`<div class="showcase-card" data-showcase-card="${i}" data-pos="${i}" ${i ? raw('aria-hidden="true"') : ""}>${appWindow(s, { eager: opts.eager && i === 0 })}</div>`)}
+      ${shots.map((s, i) => html`<div class="showcase-card" data-showcase-card="${i}" data-pos="${pos(i)}" ${pos(i) ? raw('aria-hidden="true"') : ""}>${appWindow(s, { eager: opts.eager && i === start })}</div>`)}
     </div>
   </div>`;
 };
@@ -137,6 +169,40 @@ export const AppShotAssets = () => html`
   .showcase-carousel .showcase-card[data-pos="0"] { opacity:1; transform:none; pointer-events:auto; z-index:2; }
   .showcase-carousel .showcase-card[data-dir="back"] { transform:translateX(-6%) scale(.98); }
 
+  .lp { position:relative; margin:0; padding:0 0 56px; }
+  .lp-win { position:relative; z-index:1; }
+  .lp-live { width:7px; height:7px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.2); }
+  .lp-devices { display:inline-flex; gap:2px; padding:2px; border-radius:8px; background:rgba(15,23,42,.05); color:#64748b; }
+  .lp-devices span { width:24px; height:22px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; }
+  .lp-devices span.on { background:#fff; color:#4f46e5; box-shadow:0 1px 2px rgba(15,23,42,.12); }
+  html.dark .lp-devices { background:rgba(255,255,255,.06); color:#8b949e; }
+  html.dark .lp-devices span.on { background:#0f1115; color:#a5b4fc; }
+  .lp-phone { position:absolute; z-index:2; right:-18px; bottom:0; width:21%; padding:7px; border-radius:30px; background:#0b0d12; box-shadow:0 0 0 1px rgba(255,255,255,.08) inset, 0 30px 60px -20px rgba(15,23,42,.55); }
+  .lp-phone img { display:block; width:100%; border-radius:23px; }
+  .lp-phone img.appwin-dark { display:none; }
+  html.dark .lp-phone img.appwin-light { display:none; }
+  html.dark .lp-phone img.appwin-dark { display:block; }
+  .lp-notch { position:absolute; top:12px; left:50%; transform:translateX(-50%); width:30%; height:9px; border-radius:9px; background:#0b0d12; z-index:1; }
+  .lp-qa { position:absolute; z-index:3; left:-18px; bottom:14px; width:min(320px,46%); border-radius:16px; padding:14px 16px; background:rgba(255,255,255,.92); backdrop-filter:blur(10px);
+    border:1px solid rgba(15,23,42,.08); box-shadow:0 24px 50px -20px rgba(15,23,42,.35); }
+  .lp-qa-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+  .lp-pass { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:700; color:#15803d; background:#dcfce7; border-radius:999px; padding:3px 8px; }
+  .lp-qa ul { display:grid; gap:8px; }
+  .lp-qa li { display:flex; gap:9px; align-items:flex-start; font-size:13px; line-height:1.35; color:#475569; }
+  .lp-qa li svg { color:#4f46e5; flex:none; margin-top:1px; }
+  .lp-qa li b { color:#0f172a; font-weight:600; }
+  html.dark .lp-qa { background:rgba(22,27,34,.92); border-color:rgba(255,255,255,.08); box-shadow:0 24px 50px -20px rgba(0,0,0,.7); }
+  html.dark .lp-qa li { color:#9aa4b2; }
+  html.dark .lp-qa li b { color:#e6edf3; }
+  html.dark .lp-qa li svg { color:#a5b4fc; }
+  html.dark .lp-pass { background:rgba(34,197,94,.15); color:#4ade80; }
+  @media (max-width:767px) {
+    .lp { padding-bottom:0; }
+    .lp-phone { display:none; }
+    .lp-qa { position:relative; left:auto; bottom:auto; width:auto; margin:-28px 12px 0; }
+    .lp-devices { display:none; }
+  }
+
   @media (max-width:640px) {
     .showcase-tab { padding:6px 10px; font-size:12px; }
     .showcase-stack .showcase-deck { padding-top:30px; }
@@ -186,7 +252,7 @@ export const AppShotAssets = () => html`
     var prevBtn = root.querySelector('[data-showcase-prev]'), nextBtn = root.querySelector('[data-showcase-next]');
     if (prevBtn) prevBtn.addEventListener('click', function () { stop(); show(current - 1); });
     if (nextBtn) nextBtn.addEventListener('click', function () { stop(); show(current + 1); });
-    show(0);
+    show(Number(root.getAttribute('data-start')) || 0);
     if (still || n < 2) return;
     var paused = false;
     root.addEventListener('mouseenter', function () { paused = true; cancelAnimationFrame(raf); });
