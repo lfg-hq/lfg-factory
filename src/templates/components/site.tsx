@@ -157,38 +157,21 @@ export const SiteHead = ({ title, description, path, image = "/public/images/scr
 
 type NavItem = [href: string, icon: string, label: string, sub: string];
 
-/** Where "Start a project" and "Talk to us" land: the scoping form on the homepage. */
+/** Where "Deploy a Pilot" and "Talk to us" land: the pilot and custom-build form on the homepage. */
 export const CONTACT_HREF = "/#start";
 
-const NAV_PRODUCT: NavItem[] = [
-  ["/how-it-works/", "workflow", "How LFG works", "Seven stages in three phases: decide, build, verify"],
-  ["/vs-coding-agents/", "git-compare", "LFG vs. coding agents", "What a factory adds around Claude Code, Codex and Pi"],
-  ["/agent/", "cpu", "Platform architecture", "Sandboxes, models, access control, integrations, audit trail"],
-  ["/self-host/", "server", "Self-host and setup", "Your infrastructure, customised to your business"],
+/** The main nav: the factory's story on the homepage, then the repo, then custom builds kept quiet. */
+const NAV: Array<[href: string, label: string]> = [
+  ["/#pipeline", "How it works"],
+  ["/#governance", "Governance"],
+  ["/#proof", "Proof"],
 ];
 
-const NAV_SOLUTIONS: NavItem[] = [
-  ["/software-services/", "building-2", "For software services firms", "Deploy the factory for your delivery teams"],
-  ["/white-label/", "badge-check", "Managed white-label", "The factory under your brand, run by us"],
-  ["/services/", "hammer", "Custom software delivery", "Tell us what to build; we deliver it verified"],
-  ["/startups/", "rocket", "For startups and SMBs", "A real product, built and verified, ready to hand over"],
-];
+export const GITHUB = "https://github.com/lfg-hq/lfg";
 
-const GITHUB = "https://github.com/lfg-hq/lfg";
-
-const menuItem = ([href, icon, label, sub]: NavItem) => html`
-  <a href="${href}" class="flex gap-3 px-3.5 py-3 rounded-lg hover:bg-slate-50 transition-colors">
-    <i data-lucide="${icon}" class="w-4 h-4 text-brand-600 mt-0.5 shrink-0"></i>
-    <span class="block">
-      <span class="block text-sm font-semibold text-slate-900">${label}</span>
-      <span class="block text-xs text-slate-500 mt-0.5 leading-snug">${sub}</span>
-    </span>
-  </a>`;
+const GITHUB_ICON = html`<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4" aria-hidden="true"><path d="M12 .5C5.73.5.5 5.73.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5Z"/></svg>`;
 
 export const SiteNav = ({ active = "none", venture = false, signedIn = false }: { active?: SitePage; venture?: boolean; signedIn?: boolean }) => {
-  const cls = (on: boolean) => on ? "text-brand-600 font-semibold" : "text-slate-600 hover:text-brand-600";
-  const isProduct = active === "how-it-works" || active === "agent" || active === "self-host" || active === "vs-coding-agents";
-  const isSolutions = active === "software-services" || active === "startups" || active === "services" || active === "white-label";
   const logo = html`<a href="/" class="flex items-center gap-2 group shrink-0">
       <div class="bg-brand-600 text-white p-1.5 rounded-lg transform group-hover:rotate-12 transition-transform">
         <i data-lucide="rocket" class="w-5 h-5"></i>
@@ -231,42 +214,16 @@ export const SiteNav = ({ active = "none", venture = false, signedIn = false }: 
     ${logo}
 
     <div class="hidden lg:flex items-center gap-7">
-      <div class="has-menu relative">
-        <button class="text-sm font-medium ${cls(isProduct)} transition-colors inline-flex items-center gap-1">
-          Product <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
-        </button>
-        <div class="menu-wrap absolute left-1/2 -translate-x-1/2 top-full pt-3 w-[330px]">
-          <div class="menu-card p-2">
-            ${NAV_PRODUCT.map(menuItem)}
-            <div class="flex gap-2 border-t border-slate-100 mt-1 pt-2 px-1.5 pb-0.5">
-              <a href="/auth/register" class="flex-1 text-center text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-lg py-2 transition-colors">Try LFG free</a>
-              <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg py-2 transition-colors">GitHub</a>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="has-menu relative">
-        <button class="text-sm font-medium ${cls(isSolutions)} transition-colors inline-flex items-center gap-1">
-          Solutions <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
-        </button>
-        <div class="menu-wrap absolute left-1/2 -translate-x-1/2 top-full pt-3 w-[350px]">
-          <div class="menu-card p-2">${NAV_SOLUTIONS.map(menuItem)}</div>
-        </div>
-      </div>
-
-      <a href="/portfolio/" class="text-sm font-medium ${cls(active === "portfolio")} transition-colors">Portfolio</a>
-      <a href="/blog/" class="text-sm font-medium ${cls(active === "blog")} transition-colors">Blog</a>
+      ${NAV.map(([href, label]) => html`<a href="${href}" class="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors">${label}</a>`)}
+      <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors inline-flex items-center gap-1.5">${GITHUB_ICON}GitHub</a>
+      <a href="/#services" class="text-sm font-medium text-slate-400 hover:text-slate-700 transition-colors nav-quiet">Custom Builds</a>
 
       <div class="flex items-center gap-4 ml-1">
-        <a href="https://github.com/lfg-hq/lfg" target="_blank" rel="noopener noreferrer" class="text-slate-500 hover:text-slate-900 transition-colors" aria-label="GitHub">
-          <svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5" aria-hidden="true"><path d="M12 .5C5.73.5.5 5.73.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5Z"/></svg>
-        </a>
         <button id="theme-toggle" onclick="window.toggleTheme && window.toggleTheme()" class="text-slate-500 hover:text-slate-900 transition-colors" aria-label="Toggle dark mode">
           <i data-lucide="moon" class="w-5 h-5"></i>
         </button>
         <span class="w-px h-5 bg-slate-200 nav-divider" aria-hidden="true"></span>
-        <a href="${CONTACT_HREF}" class="bg-slate-900 hover:bg-brand-700 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all whitespace-nowrap">Start a project</a>
+        <a href="${CONTACT_HREF}" data-intent="pilot" class="bg-slate-900 hover:bg-brand-700 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all whitespace-nowrap">Deploy a Pilot</a>
       </div>
     </div>
 
@@ -279,16 +236,11 @@ export const SiteNav = ({ active = "none", venture = false, signedIn = false }: 
   </div>
 
   <div id="mobile-menu" class="hidden lg:hidden absolute top-full left-0 w-full bg-white border-b border-slate-200 px-5 py-4 shadow-xl max-h-[80vh] overflow-y-auto">
-    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Product</p>
-    ${NAV_PRODUCT.map(([href, , label]) => html`<a href="${href}" class="block py-2 text-base font-medium text-slate-700 m-link">${label}</a>`)}
-    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mt-4 mb-1">Solutions</p>
-    ${NAV_SOLUTIONS.map(([href, , label]) => html`<a href="${href}" class="block py-2 text-base font-medium text-slate-700 m-link">${label}</a>`)}
-    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mt-4 mb-1">Resources</p>
-    <a href="/portfolio/" class="block py-2 text-base font-medium text-slate-700 m-link">Portfolio</a>
-    <a href="/blog/" class="block py-2 text-base font-medium text-slate-700 m-link">Blog</a>
-    <a href="https://github.com/lfg-hq/lfg" target="_blank" rel="noopener noreferrer" class="block py-2 text-base font-medium text-slate-700 m-link">GitHub</a>
+    ${NAV.map(([href, label]) => html`<a href="${href}" class="block py-2 text-base font-medium text-slate-700 m-link">${label}</a>`)}
+    <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="block py-2 text-base font-medium text-slate-700 m-link">GitHub</a>
+    <a href="/#services" class="block py-2 text-base font-medium text-slate-400 m-link">Custom Builds</a>
     <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-2">
-      <a href="${CONTACT_HREF}" class="bg-slate-900 text-white w-full py-3 rounded-lg font-semibold text-center block m-link">Start a project</a>
+      <a href="${CONTACT_HREF}" data-intent="pilot" class="bg-slate-900 text-white w-full py-3 rounded-lg font-semibold text-center block m-link">Deploy a Pilot</a>
       <a href="/auth/register" class="block py-2 text-center text-base font-medium text-slate-700 m-link">Try LFG free</a>
     </div>
   </div>
@@ -338,26 +290,27 @@ export const SiteFooter = () => html`
           <div class="bg-brand-600 text-white p-1.5 rounded-lg"><i data-lucide="rocket" class="w-4 h-4"></i></div>
           <span class="font-display font-bold text-white text-lg">LFG</span>
         </div>
-        <p class="text-sm leading-relaxed">The software factory agent. Decide what to build, prove what got built. We set up your factory, or we own the outcome.</p>
+        <p class="text-sm leading-relaxed">The open-source, model-agnostic software factory. Backlog tickets in, verified pull requests out, inside your own org.</p>
       </div>
       <div>
-        <h4 class="font-bold text-white mb-3 uppercase text-xs tracking-wider">Product</h4>
+        <h4 class="font-bold text-white mb-3 uppercase text-xs tracking-wider">Factory</h4>
         <ul class="space-y-2.5 text-sm">
-          <li><a href="/how-it-works/" class="hover:text-white transition-colors">How LFG works</a></li>
-          <li><a href="/vs-coding-agents/" class="hover:text-white transition-colors">LFG vs. coding agents</a></li>
+          <li><a href="/#pipeline" class="hover:text-white transition-colors">How it works</a></li>
+          <li><a href="/#governance" class="hover:text-white transition-colors">Governance</a></li>
           <li><a href="/agent/" class="hover:text-white transition-colors">Platform architecture</a></li>
+          <li><a href="/how-it-works/" class="hover:text-white transition-colors">The seven stages</a></li>
+          <li><a href="/vs-coding-agents/" class="hover:text-white transition-colors">LFG vs. coding agents</a></li>
           <li><a href="/self-host/" class="hover:text-white transition-colors">Self-host and setup</a></li>
-          <li><a href="/auth/register" class="hover:text-white transition-colors">Try LFG free</a></li>
-          <li><a href="https://github.com/lfg-hq/lfg" target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">GitHub</a></li>
+          <li><a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">GitHub</a></li>
         </ul>
       </div>
       <div>
-        <h4 class="font-bold text-white mb-3 uppercase text-xs tracking-wider">Solutions</h4>
+        <h4 class="font-bold text-white mb-3 uppercase text-xs tracking-wider">For teams</h4>
         <ul class="space-y-2.5 text-sm">
           <li><a href="/software-services/" class="hover:text-white transition-colors">For software services firms</a></li>
           <li><a href="/white-label/" class="hover:text-white transition-colors">Managed white-label</a></li>
-          <li><a href="/services/" class="hover:text-white transition-colors">Custom software delivery</a></li>
           <li><a href="/startups/" class="hover:text-white transition-colors">For startups and SMBs</a></li>
+          <li><a href="/services/" class="hover:text-white transition-colors">Custom Builds</a></li>
         </ul>
       </div>
       <div>
@@ -366,8 +319,7 @@ export const SiteFooter = () => html`
           <li><a href="/portfolio/" class="hover:text-white transition-colors">Portfolio</a></li>
           <li><a href="/about/" class="hover:text-white transition-colors">About</a></li>
           <li><a href="/blog/" class="hover:text-white transition-colors">Blog</a></li>
-          <li><a href="/#start" class="hover:text-white transition-colors">Talk to us about a project</a></li>
-          <li><a href="/software-services/#pilot" class="hover:text-white transition-colors">Book a pilot</a></li>
+          <li><a href="/#start" class="hover:text-white transition-colors">Contact</a></li>
         </ul>
       </div>
     </div>
