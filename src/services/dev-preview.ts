@@ -2396,7 +2396,9 @@ export async function runPreviewDataOperation(opts: {
 }): Promise<{status:'ok'|'error';reply:string}> {
   // The preview the person is looking at may be the one on their computer: operate on that
   // one, never the cloud's, or a login fixed here would not work where they sign in.
-  const {runningLocalPreview,resolvePreviewWhere}=await import('./runner/preview-job.ts');
+  const {runningLocalPreview,resolvePreviewWhere,viewingCloud}=await import('./runner/preview-job.ts');
+  // They switched the Preview tab to the cloud copy: change that one, where they sign in.
+  if(!opts.target&&viewingCloud(opts.userId,opts.projectId))opts={...opts,target:'cloud'};
   const local=opts.target==='cloud'?null:await runningLocalPreview(opts.userId,opts.projectId);
   if(local)return runComputerPreviewDataOperation(opts,local);
   if(opts.target==='computer')return {status:'error',reply:'The preview on your computer is not running. Nothing was changed.'};

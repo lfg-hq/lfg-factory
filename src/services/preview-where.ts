@@ -27,12 +27,13 @@ export interface PreviewSituation {
 
 /** Where the person's preview of this project is, and whether it runs. */
 export async function previewSituation(userId: string, projectId: string): Promise<PreviewSituation> {
-  const { runningLocalPreview, resolvePreviewWhere, localPreviewStartedEnv, currentProjectEnv } = await import("./runner/preview-job.ts");
+  const { runningLocalPreview, resolvePreviewWhere, localPreviewStartedEnv, currentProjectEnv, viewingCloud } = await import("./runner/preview-job.ts");
   const [cloud] = await db.select({ status: projectEnvironments.previewStatus, url: projectEnvironments.appUrl, branch: projectEnvironments.previewBranch })
     .from(projectEnvironments).where(eq(projectEnvironments.projectId, projectId)).limit(1);
   const cloudUp = cloud?.status === "running" && !!cloud.url;
   const local = await runningLocalPreview(userId, projectId);
-  const where = local ? "computer" : (await resolvePreviewWhere(userId, { projectId })).where;
+  // The Preview tab switched to the cloud copy wins over one still running on their computer.
+  const where = viewingCloud(userId, projectId) ? "cloud" : local ? "computer" : (await resolvePreviewWhere(userId, { projectId })).where;
   if (where === "computer") {
     let keysNotLoaded: string[] = [];
     if (local) {
@@ -45,7 +46,7 @@ export async function previewSituation(userId: string, projectId: string): Promi
       otherCopy: cloudUp ? { where: "cloud", url: cloud!.url! } : null,
     };
   }
-  return { where, running: cloudUp, url: cloudUp ? cloud!.url : null, branch: cloud?.branch ?? null, keysNotLoaded: [], otherCopy: null };
+  return { where, running: cloudUp, url: cloudUp ? cloud!.url : null, branch: cloud?.branch ?? null, keysNotLoaded: [], otherCopy: local ? { where: "computer", url: local.url } : null };
 }
 
 /** The agent's standing note about the preview, appended to its instructions each turn. */
@@ -62,8 +63,10 @@ export function previewSituationText(s: PreviewSituation): string {
     else lines.push("After saving environment keys with setEnvVar, restart it with handlePreview restart_app: a running app only reads keys when it starts.");
   } else {
     lines.push(s.running
-      ? `It runs in the cloud at ${s.url}${s.branch ? `, branch ${s.branch}` : ""}.`
-      : "It runs in the cloud and is not running right now.");
+      ? `It runs IN THE CLOUD at ${s.url}${s.branch ? `, branch ${s.branch}` : ""}. That is the copy they see in the Preview tab and sign in to, with its own database: logins, accounts and data you check or change must be in this copy.`
+      : "It runs IN THE CLOUD and is not running right now. Start it with handlePreview restart_app (that starts the cloud copy). Don't start a copy on their computer.");
+    if (s.otherCopy) lines.push(`A copy on their computer (${s.otherCopy.url}) is also running. It has its OWN database: logins or data there don't change what they see. Leave it alone unless they ask for it.`);
+    lines.push("handlePreview (restart_app, manage_data), getPreviewDiagnostics, inspectPreview and runInPreview all act on this cloud copy.");
     lines.push("After saving environment keys with setEnvVar, restart it with handlePreview restart_app: a running app only reads keys when it starts.");
   }
   lines.push("When you report a check (sign-in works, a page loads), say which copy you checked.");

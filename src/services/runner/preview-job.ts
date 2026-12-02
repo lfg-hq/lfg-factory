@@ -32,11 +32,28 @@ export const PREVIEW_PROTOCOL = 3;
 export type PreviewWhere = { where: "computer" } | { where: "cloud"; reason?: string };
 
 /**
+ * Which copy the person's Preview tab shows, per project. "Run in the cloud instead" is
+ * kept in the browser, which asks for the cloud copy each time it loads; the server
+ * remembers that so the agent works on the same copy (its own database, its own logins)
+ * instead of starting the one on their computer. A tab showing the default clears it.
+ */
+const cloudViews = new Map<string, number>();
+const viewKey = (userId: string, projectId: string) => `${userId}:${projectId}`;
+export function rememberPreviewView(userId: string, projectId: string, where: "cloud" | "default") {
+  if (where === "cloud") cloudViews.set(viewKey(userId, projectId), Date.now());
+  else cloudViews.delete(viewKey(userId, projectId));
+}
+export const viewingCloud = (userId: string, projectId: string) => cloudViews.has(viewKey(userId, projectId));
+export const _resetPreviewViewsForTests = () => cloudViews.clear();
+
+/**
  * Where this person's preview runs. The computer, when "Use my computer for AI" is on,
  * unless they asked for the cloud or the ticket being previewed is set to build in the cloud.
  */
 export async function resolvePreviewWhere(userId: string, opts: { requested?: unknown; ticketId?: string | null; projectId?: string } = {}): Promise<PreviewWhere> {
   if (opts.requested === "cloud") return { where: "cloud" };
+  // They switched the Preview tab to the cloud copy: that is the one they use now.
+  if (opts.requested === undefined && opts.projectId && viewingCloud(userId, opts.projectId)) return { where: "cloud" };
   // The ticket's own Build with choice wins, then the project's setting, then the person's.
   let ticketChoice: ReturnType<typeof ticketBuildWith> = null;
   if (opts.ticketId) {

@@ -19,7 +19,7 @@ import { encryptSecret, decryptSecret } from "../../utils/crypto.ts";
 import { getEnvironmentApplyStatus, getPreviewState, setupPreview, restartPreview, restartPreviewApp, stopPreview, detectManifest, manifestSchema, capturePreviewScreenshot, getPreviewBranches, reprobeProfile, getAppRuntimeLog, getDbLogs, resetDatabase, setServiceEnabled, addService, removeService, rebuildPreviewSandbox } from "../../services/dev-preview.ts";
 import { loadAppProfile, saveAppProfile, appProfileSchema } from "../../services/app-profile.ts";
 import type { auth } from "../../auth/index.ts";
-import { LocalPreviewError, localPreviewState, resolvePreviewBranch, resolvePreviewWhere, startLocalPreview, stopLocalPreview } from "../../services/runner/preview-job.ts";
+import { LocalPreviewError, localPreviewState, rememberPreviewView, resolvePreviewBranch, resolvePreviewWhere, startLocalPreview, stopLocalPreview } from "../../services/runner/preview-job.ts";
 import { localAiSettings } from "../../services/runner/opt-in.ts";
 
 type Env = { Variables: { user: typeof auth.$Infer.Session.user } };
@@ -37,6 +37,8 @@ previewApi.get("/:projectId/preview", async (c) => {
   const user = c.get("user");
   const access = await getProjectAccess(c.req.param("projectId")!, user.id);
   if (!access) return c.json({ error: "Project not found" }, 404);
+  // What the Preview tab shows is what the agent should work on.
+  rememberPreviewView(user.id, access.project.id, requestedWhere(c) === "cloud" ? "cloud" : "default");
   const where = await resolvePreviewWhere(user.id, { requested: requestedWhere(c), projectId: access.project.id });
   if (where.where === "computer") return c.json(await localPreviewState(user.id, access.project.id));
   return c.json({ ...(await getPreviewState(access.project.id)), where: "cloud", computerAvailable: (await localAiSettings(user.id)).enabled });

@@ -314,3 +314,23 @@ test("a preview an older server gave up on ('Lost contact') is taken back when t
   expect(state.previewStatus).toBe("running");
   expect(state.error).toBeNull();
 });
+
+test("switched to the cloud copy in the Preview tab, the agent works on that copy, not the one on the computer", async () => {
+  const { projectId } = await runningOnMac(4);
+  const { previewSituation, previewSituationText } = await import("../src/services/preview-where.ts");
+  expect((await previewSituation("alice", projectId)).where).toBe("computer");
+
+  preview.rememberPreviewView("alice", projectId, "cloud"); // "Run in the cloud instead"
+  expect(await preview.resolvePreviewWhere("alice", { projectId })).toEqual({ where: "cloud" });
+  const s = await previewSituation("alice", projectId);
+  expect(s.where).toBe("cloud");
+  expect(s.otherCopy).toEqual({ where: "computer", url: "http://localhost:3000" });
+  const text = previewSituationText(s);
+  expect(text).toContain("IN THE CLOUD");
+  expect(text).not.toContain("ON THE USER'S COMPUTER");
+  // Another person's view, or another project, is unaffected.
+  expect(await preview.resolvePreviewWhere("alice", { projectId: "other" })).toEqual({ where: "computer" });
+
+  preview.rememberPreviewView("alice", projectId, "default"); // back to the computer
+  expect((await previewSituation("alice", projectId)).where).toBe("computer");
+});
