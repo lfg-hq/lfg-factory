@@ -11,7 +11,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, eq, inArray, isNull, like, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, like, ne } from "drizzle-orm";
 import { db } from "../../config/db.ts";
 import { runnerDevices, runnerJobs } from "../../db/schema/runners.ts";
 import { projectTickets } from "../../db/schema/tickets.ts";
@@ -151,7 +151,30 @@ export async function revokeRunnerDevice(userId: string, deviceId: string): Prom
     .where(and(eq(runnerDevices.id, deviceId), eq(runnerDevices.userId, userId), isNull(runnerDevices.revokedAt)))
     .returning({ id: runnerDevices.id });
   conns.get(deviceId)?.close(4001, "Device revoked");
+  if (updated.length) await endJobsOfRemovedDevices(userId);
   return updated.length > 0;
+}
+
+/**
+ * A computer removed from LFG (unpaired, or paired again as a new one) never reports back,
+ * so nothing it was given can finish by itself: a job still waiting goes back to the queue
+ * for another computer, and one it was running ends, saying why. Otherwise a preview there
+ * reads "Lost contact" forever.
+ */
+export async function endJobsOfRemovedDevices(userId: string): Promise<number> {
+  const orphaned = await db.select({ id: runnerJobs.id, deviceId: runnerJobs.deviceId, status: runnerJobs.status, name: runnerDevices.name })
+    .from(runnerJobs).innerJoin(runnerDevices, eq(runnerJobs.deviceId, runnerDevices.id))
+    .where(and(eq(runnerJobs.userId, userId), inArray(runnerJobs.status, [...ACTIVE]), isNotNull(runnerDevices.revokedAt)));
+  for (const job of orphaned) {
+    if (job.status === "offered") {
+      await db.update(runnerJobs).set({ status: "queued", deviceId: null })
+        .where(and(eq(runnerJobs.id, job.id), eq(runnerJobs.status, "offered")));
+      continue;
+    }
+    await finishJob(job.id, job.deviceId!, { ok: false, error: `Stopped: ${job.name} was removed from LFG, so this can't carry on there. Start it again.` });
+  }
+  if (orphaned.some(j => j.status === "offered")) await dispatchQueued(userId);
+  return orphaned.length;
 }
 
 export const isDeviceConnected = (deviceId: string) => conns.has(deviceId);
@@ -276,6 +299,8 @@ async function handleRunnerMessage(conn: RunnerConn, raw: string | Buffer): Prom
       // Likewise a build given up on while the computer slept or was offline: it carried on.
       await resumeLostJobs(conn, [...active]);
     }
+    // Work left on a computer since removed (this one paired again, say) can't come back.
+    await endJobsOfRemovedDevices(conn.userId);
     const mine = await db.select({ id: runnerJobs.id }).from(runnerJobs)
       .where(and(eq(runnerJobs.deviceId, conn.deviceId), eq(runnerJobs.status, "running")));
     for (const { id } of mine) {

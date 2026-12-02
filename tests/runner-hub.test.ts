@@ -362,3 +362,30 @@ test("a chat turn on a signed-out computer says so plainly instead of sending th
   expect(error.signIn).toEqual({ deviceId: "chat-mac", deviceName: "Alice's Mac", agent: "claude" });
   expect((await db.select().from(runnerJobs).where(eq(runnerJobs.conversationId, "c1")))).toHaveLength(0);
 });
+
+test("work on a computer removed from LFG ends, and a computer paired again clears what the old one left", async () => {
+  const { runnerDevices } = await import("../src/db/schema/runners.ts");
+  // Removing a computer that is running a build ends the build, saying why.
+  const { id: oldId } = await hub.createRunnerDevice("alice", "Old Mac");
+  const old = fakeConn(oldId, "alice", "Old Mac");
+  await hub.runnerOpened(old);
+  await say(old, { type: "hello", activeJobIds: [] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  await say(old, { type: "job.accepted", jobId: job.id });
+  expect(await hub.revokeRunnerDevice("alice", oldId)).toBe(true);
+  hub.runnerClosed(old);
+  expect((await jobRow(job.id)).status).toBe("failed");
+  expect((await jobRow(job.id)).error).toContain("Old Mac was removed from LFG");
+
+  // Removed before this fix: a job still "running" there is ended when a computer connects.
+  const { id: goneId } = await hub.createRunnerDevice("alice", "Gone Mac");
+  const [stuck] = await db.insert(runnerJobs).values({ userId: "alice", projectId, type: "preview", deviceId: goneId, status: "running", payload: "{}" }).returning();
+  await db.update(runnerDevices).set({ revokedAt: new Date() }).where(eq(runnerDevices.id, goneId));
+  const { id: newId } = await hub.createRunnerDevice("alice", "Alice's Mac");
+  const mac = fakeConn(newId, "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [] });
+  expect((await jobRow(stuck!.id)).status).toBe("failed");
+  expect((await jobRow(stuck!.id)).error).toContain("Gone Mac was removed from LFG");
+});
