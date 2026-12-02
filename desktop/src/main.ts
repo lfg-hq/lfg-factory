@@ -227,12 +227,33 @@ async function signOut() {
   showSignIn("You're signed out on this computer.");
 }
 
+// ── Questions ────────────────────────────────────────────────────────
+
+/**
+ * Ask in a sheet on the LFG window, one question at a time. On macOS a message box with no
+ * window runs app-modal and blocks the main process until it's answered: an approval left
+ * open froze LFG Desktop, it stopped answering lfg.run, and builds, chats and previews all
+ * showed "Lost contact". A sheet waits without blocking anything.
+ */
+let asking: Promise<unknown> = Promise.resolve();
+function ask(options: Electron.MessageBoxOptions): Promise<Electron.MessageBoxReturnValue> {
+  const next = asking.then(() => {
+    if (!mainWindow) showWorkspace();
+    const win = mainWindow ?? ensureWindow();
+    if (win.isMinimized()) win.restore();
+    win.show();
+    return dialog.showMessageBox(win, options);
+  });
+  asking = next.catch(() => {});
+  return next;
+}
+
 // ── Runner ───────────────────────────────────────────────────────────
 
 async function approve(job: BuildJobOffer) {
   const p = job.payload;
   if (config.trustedProjects?.includes(p.projectName)) return { approved: true as const };
-  const { response, checkboxChecked } = await dialog.showMessageBox({
+  const { response, checkboxChecked } = await ask({
     type: "question",
     buttons: ["Run on this computer", "Decline"],
     defaultId: 0,
@@ -263,7 +284,7 @@ async function approvePreview(job: PreviewJobOffer, commands: string[]) {
   const listed = commands.length
     ? `It will run:\n${commands.map(c => `  ${c}`).join("\n").slice(0, 1200)}`
     : "LFG has no saved plan for this app yet, so LFG Desktop will work out how to run it from the repository (package.json, manage.py or Gemfile).";
-  const { response, checkboxChecked } = await dialog.showMessageBox({
+  const { response, checkboxChecked } = await ask({
     type: "question",
     buttons: ["Run on this computer", "Decline"],
     defaultId: 0,
@@ -283,7 +304,7 @@ async function approvePreview(job: PreviewJobOffer, commands: string[]) {
 
 /** A preview needs a database and Docker Desktop is installed but not running: ask to start it. */
 async function askStartDocker(info: { projectName: string; engine: string }) {
-  const { response } = await dialog.showMessageBox({
+  const { response } = await ask({
     type: "question",
     buttons: ["Start Docker Desktop", "Not now"],
     defaultId: 0,
@@ -296,7 +317,7 @@ async function askStartDocker(info: { projectName: string; engine: string }) {
 
 /** A preview needs a Node.js this computer doesn't have: ask before downloading it from nodejs.org. */
 async function approveNodeDownload(info: { projectName: string; version: string; reason: string; folder: string }) {
-  const { response } = await dialog.showMessageBox({
+  const { response } = await ask({
     type: "question",
     buttons: [`Download Node.js ${info.version}`, "Not now"],
     defaultId: 0,
