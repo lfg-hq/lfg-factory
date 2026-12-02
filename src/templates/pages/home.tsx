@@ -1,7 +1,7 @@
 import { html } from "hono/html";
 import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
-import { SHOTS, livePreview, appWindow, showcase } from "../components/app-shots.tsx";
+import { SHOTS, livePreview, appWindow, showcase, branchPreview } from "../components/app-shots.tsx";
 import { WalkthroughVideo, CredibilityStrip } from "../components/trust.tsx";
 import { getPortfolioProject } from "../../data/portfolio.ts";
 import type { BlogPost } from "../../utils/blog.ts";
@@ -182,7 +182,7 @@ ${SiteNav({ active: "home" })}
         <p class="h-muted text-center text-sm sm:text-base mb-6 max-w-2xl mx-auto">
           <span class="h-ink font-semibold">No weekly status calls.</span> Watch your software get scoped, built, and verified in real time.
         </p>
-        ${showcase([SHOTS.prd, SHOTS.flows, SHOTS.tickets, SHOTS.preview], { mode: "carousel", flat: true, eager: true })}
+        ${showcase([SHOTS.prd, SHOTS.board, SHOTS.flows, SHOTS.design, SHOTS.tickets, { ...SHOTS.ticketBoard, tab: "Ticket board" }, SHOTS.git, branchPreview(), { ...SHOTS.evalPanel, tab: "Evals" }], { mode: "carousel", flat: true, eager: true })}
       </div>
     </div>
   </section>

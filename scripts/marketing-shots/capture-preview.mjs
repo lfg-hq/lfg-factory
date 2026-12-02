@@ -2,7 +2,8 @@
  * The live-preview shot: Ledgerly with LED-7's refund drawer, at desktop and phone width,
  * light and dark, at 2x.
  *   node scripts/marketing-shots/capture-preview.mjs <out-dir>
- * Writes preview-app-<theme>.png (1440x900) and preview-phone-<theme>.png (390x780).
+ * Writes preview-app-<theme>.png (1440x900) and preview-phone-<theme>.png (390x780) for LED-7,
+ * and preview-app-<state>-<theme>.png for the other branches the preview can switch to.
  */
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
@@ -18,6 +19,13 @@ for (const theme of ["light", "dark"]) {
     await page.goto(`${scene}?theme=${theme}&w=${w}`, { waitUntil: "load" });
     await page.screenshot({ path: `${out}/${name}-${theme}.png` });
     console.log(`${name}-${theme}.png`);
+    await page.close();
+  }
+  for (const state of ["main", "led-3", "led-8"]) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+    await page.goto(`${scene}?theme=${theme}&w=1440&state=${state}`, { waitUntil: "load" });
+    await page.screenshot({ path: `${out}/preview-app-${state}-${theme}.png` });
+    console.log(`preview-app-${state}-${theme}.png`);
     await page.close();
   }
 }

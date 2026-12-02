@@ -3,6 +3,11 @@
   Ledgerly, the demo app the marketing shots build, as it runs in LFG's preview after LED-7:
   the invoices page with the new refund drawer open. Rendered by capture-preview.mjs at
   desktop and phone width, light and dark (?theme=dark&w=390).
+  ?state= picks which branch is running in the preview:
+    led-7 (default)  the refund drawer
+    main             the app before the refunds epic: no drawer, no refunds
+    led-8            the approver's view of the same refund, with one-click approve
+    led-3            the customer portal's invoice detail with PDF download
 -->
 <html><head><meta charset="utf-8">
 <style>
@@ -77,6 +82,27 @@ tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
 .phone .grab{display:block}
 .phone .mbar{display:flex}
 .mbar{display:none;justify-content:space-between;align-items:center;margin-bottom:14px}
+/* branch states */
+.only-led8,.only-main,.portal{display:none}
+.st-main .drawer,.st-main .scrim,.st-main .nav-refunds,.st-main .stat-refunds{display:none}
+.st-main .only-main{display:block}
+.st-led8 .only-led7{display:none}
+.st-led8 .only-led8{display:block}
+.st-led8 .actions .only-led8{display:inline-block}
+.st-led8 .org .only-led8{display:flex}
+.st-led3 .app{display:none}
+.st-led3 .portal{display:block}
+.portal{min-height:100vh;background:var(--side)}
+.pbar{display:flex;align-items:center;justify-content:space-between;padding:14px 32px;background:var(--bg);border-bottom:1px solid var(--line)}
+.pwrap{max-width:860px;margin:28px auto;padding:0 24px}
+.pcard{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:26px 28px}
+.lines td{padding:10px 0}
+.lines th{padding:8px 0}
+.tot{display:flex;justify-content:flex-end;gap:40px;margin-top:14px;font-size:13px}
+.tot b{font-size:16px}
+.ok-note{display:flex;gap:10px;align-items:center;border-radius:10px;padding:10px 12px;background:var(--ok-bg);color:var(--ok);font-size:12.5px;margin-top:16px}
+.mail{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:16px;font-size:12.5px}
+.mail .muted{font-size:11.5px}
 </style></head>
 <body>
 <div class="app">
@@ -85,10 +111,10 @@ tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
     <div class="nav"><b></b>Overview</div>
     <div class="nav on"><b></b>Invoices</div>
     <div class="nav"><b></b>Customers</div>
-    <div class="nav"><b></b>Refunds</div>
+    <div class="nav nav-refunds"><b></b>Refunds</div>
     <div class="nav"><b></b>Xero sync</div>
     <div class="nav"><b></b>Settings</div>
-    <div class="org"><span class="av">MC</span><div><div style="font-weight:600;font-size:12.5px">Maya Chen</div><div class="muted" style="font-size:11px">Northwind Fuel</div></div></div>
+    <div class="org"><span class="av only-led7">MC</span><span class="av only-led8" style="background:#fbcfe8;color:#9d174d">PS</span><div><div style="font-weight:600;font-size:12.5px" class="only-led7">Maya Chen</div><div style="font-weight:600;font-size:12.5px" class="only-led8">Priya Shah</div><div class="muted" style="font-size:11px">Northwind Fuel</div></div></div>
   </aside>
   <main class="main">
     <div class="mbar"><div class="logo" style="margin:0"><i></i>Ledgerly</div><span class="av">MC</span></div>
@@ -99,7 +125,7 @@ tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
     <div class="stats">
       <div class="stat"><p>Outstanding</p><strong>$18,240.00</strong></div>
       <div class="stat"><p>Paid this month</p><strong>$64,910.50</strong></div>
-      <div class="stat"><p>Refunds pending</p><strong>1</strong></div>
+      <div class="stat stat-refunds"><p>Refunds pending</p><strong>1</strong></div><div class="stat only-main"><p>Overdue</p><strong>2</strong></div>
       <div class="stat"><p>Synced to Xero</p><strong>100%</strong></div>
     </div>
     <div class="filters"><span class="chip on">All</span><span class="chip">Paid</span><span class="chip">Due</span><span class="chip">Refunded</span></div>
@@ -121,6 +147,7 @@ tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
     <div class="scrim"></div>
     <section class="drawer">
       <div class="grab"></div>
+      <div class="only-led7">
       <p class="muted">INV-1042 · Bayside Cafés · paid Nov 27</p>
       <h2>Refund payment</h2>
       <p class="lbl">Amount</p>
@@ -137,13 +164,47 @@ tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
         <div class="step"><span>3</span><div>Stripe's webhook marks the invoice and writes credit note CN-311</div></div>
         <div class="step"><span>4</span><div>The credit note syncs to Xero, and the customer gets the reason by email</div></div>
       </div>
-      <div class="actions"><span class="btn">Cancel</span><span class="btn pri">Send for approval</span></div>
+      </div>
+      <div class="only-led8">
+      <p class="muted">INV-1042 · Bayside Cafés · requested by Maya Chen, 2 min ago</p>
+      <h2>Approve refund</h2>
+      <p class="lbl">Amount</p>
+      <div class="input amt"><span>$1,200.00 <span class="muted" style="font-weight:500">of $2,400.00 paid</span></span><span class="muted">AUD</span></div>
+      <p class="lbl">Reason the customer sees</p>
+      <div class="input area">Duplicate charge on Nov 27. Refunding the second payment.</div>
+      <div class="note"><i></i><div>Above your organisation's <b>$1,000.00</b> limit, so it waits for you.</div></div>
+      <div class="mail"><p class="muted">Also sent to priya@northwindfuel.com</p><div style="margin-top:4px"><b>Maya Chen requested a $1,200.00 refund</b> for Bayside Cafés. Approve or decline in one click.</div></div>
+      <div class="ok-note"><i style="width:16px;height:16px;border-radius:50%;border:2px solid currentColor;flex:none"></i><div>Approving sends it to Stripe once, with an idempotency key.</div></div>
+      </div>
+      <div class="actions"><span class="btn only-led7">Cancel</span><span class="btn pri only-led7">Send for approval</span><span class="btn only-led8">Decline</span><span class="btn pri only-led8">Approve refund</span></div>
     </section>
   </main>
+</div>
+<div class="portal">
+  <div class="pbar"><div class="logo" style="margin:0"><i></i>Northwind Fuel <span class="muted" style="font-weight:500;margin-left:6px">Customer portal</span></div><div style="display:flex;align-items:center;gap:10px"><span class="muted">Bayside Cafés</span><span class="av" style="background:#fde68a;color:#92400e">JT</span></div></div>
+  <div class="pwrap">
+    <p class="crumb">Invoices / INV-1042</p>
+    <div class="pcard">
+      <div class="top" style="align-items:flex-start">
+        <div><h1>INV-1042</h1><p class="muted" style="margin-top:4px">Issued Nov 27 · Due Dec 11 · Bayside Cafés</p></div>
+        <div style="display:flex;gap:8px;align-items:center"><span class="pill">Paid</span><span class="btn pri">Download PDF</span></div>
+      </div>
+      <table class="lines">
+        <tr><th>Item</th><th>Qty</th><th>Unit</th><th style="text-align:right">Amount</th></tr>
+        <tr><td>Diesel, bulk delivery (litres)</td><td class="n">1,000</td><td class="n">$1.85</td><td class="n" style="text-align:right">$1,850.00</td></tr>
+        <tr><td>Delivery, Bayside depot</td><td class="n">1</td><td class="n">$180.00</td><td class="n" style="text-align:right">$180.00</td></tr>
+        <tr><td>Tank inspection</td><td class="n">1</td><td class="n">$151.82</td><td class="n" style="text-align:right">$151.82</td></tr>
+      </table>
+      <div class="tot"><span class="muted">GST</span><span class="n">$218.18</span></div>
+      <div class="tot"><span>Total</span><b class="n">$2,400.00</b></div>
+      <div class="ok-note"><i style="width:16px;height:16px;border-radius:50%;border:2px solid currentColor;flex:none"></i><div>Paid by card on Nov 27. Receipt sent to jordan@baysidecafes.com.au</div></div>
+    </div>
+  </div>
 </div>
 <script>
   var q = new URLSearchParams(location.search);
   if (q.get('theme') === 'dark') document.documentElement.classList.add('dark');
+  document.body.classList.add('st-' + (q.get('state') || 'led-7').replace('-', ''));
   if (Number(q.get('w')) && Number(q.get('w')) < 600) document.body.classList.add('phone');
 </script>
 </body></html>
