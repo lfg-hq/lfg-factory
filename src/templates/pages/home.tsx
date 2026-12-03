@@ -300,7 +300,7 @@ ${SiteNav({ active: "home" })}
             </div>
           </div>
           <div>
-            <label class="text-xs font-semibold text-slate-600 mb-1 block">Tell us about it *</label>
+            <label class="text-xs font-semibold text-slate-600 mb-1 block">What repo, ticket, or workflow do you want to test it on? *</label>
             <textarea name="brief" required rows="5" placeholder="For a pilot: the repo, the kind of tickets you would start with, and the models you use. For a custom build: what you need built." class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none bg-white resize-none"></textarea>
           </div>
           <div class="flex flex-col sm:flex-row gap-3">
