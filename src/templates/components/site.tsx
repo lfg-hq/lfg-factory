@@ -319,7 +319,7 @@ export const SiteFooter = () => html`
           <li><a href="/portfolio/" class="hover:text-white transition-colors">Portfolio</a></li>
           <li><a href="/about/" class="hover:text-white transition-colors">About</a></li>
           <li><a href="/blog/" class="hover:text-white transition-colors">Blog</a></li>
-          <li><a href="/#start" class="hover:text-white transition-colors">Contact</a></li>
+          <li><a href="/#start" class="hover:text-white transition-colors">Book a pilot</a></li>
         </ul>
       </div>
     </div>

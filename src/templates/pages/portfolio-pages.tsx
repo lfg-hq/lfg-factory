@@ -99,10 +99,7 @@ const factorySection = () => html`
             <p class="text-xs font-bold uppercase tracking-wider text-brand-300 mb-3">The core product</p>
             <h2 class="font-display font-bold text-3xl sm:text-4xl leading-tight mb-4">Software Factory: do more with the team you have.</h2>
             <p class="text-slate-300 text-lg leading-relaxed mb-8">An agentic delivery pipeline that plugs into your repositories, trackers and cloud, and takes work from a scoped request to a verified pull request. Your engineers stay in charge; the factory multiplies what they can deliver. Every product on this page was built on it.</p>
-            <div class="flex flex-col sm:flex-row sm:items-end gap-2 sm:gap-4 mb-8">
-              <span class="whitespace-nowrap font-display font-bold text-6xl sm:text-7xl leading-none text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 to-pink-400">5–10x</span>
-              <span class="text-slate-300 leading-snug pb-1">delivery capacity from the<br class="hidden sm:block" /> team you already have</span>
-            </div>
+            <p class="text-slate-200 font-semibold mb-8">Scoped tickets in, verified pull requests out, on the AI plans you already pay for.</p>
             <div class="flex flex-col sm:flex-row sm:flex-wrap gap-3">
               <a href="/#start" class="sm:whitespace-nowrap text-center px-6 py-3 rounded-full bg-white text-slate-900 font-semibold hover:bg-slate-100 transition-colors inline-flex items-center justify-center gap-2">
                 Deploy the factory for your team <i data-lucide="arrow-right" class="w-4 h-4"></i>
@@ -187,7 +184,7 @@ export const PortfolioIndexPage = () => html`
 <head>
 ${SiteHead({
   title: "Portfolio | Built on the LFG Software Factory",
-  description: "The LFG Software Factory gives engineering teams 5–10x delivery capacity on the AI plans they already pay for. See the production systems it has shipped for clients and for our own products.",
+  description: "The LFG Software Factory takes engineering teams from scoped tickets to verified pull requests on the AI plans they already pay for. See the production systems it has shipped for clients and for our own products.",
   path: "/portfolio/",
 })}
 </head>
