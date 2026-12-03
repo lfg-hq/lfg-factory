@@ -27,26 +27,26 @@ export interface PreviewSituation {
 
 /** Where the person's preview of this project is, and whether it runs. */
 export async function previewSituation(userId: string, projectId: string): Promise<PreviewSituation> {
-  const { runningLocalPreview, resolvePreviewWhere, localPreviewStartedEnv, currentProjectEnv, viewingCloud } = await import("./runner/preview-job.ts");
+  const { runningLocalPreview, resolvePreviewWhere, localPreviewStartedEnv, currentProjectEnv } = await import("./runner/preview-job.ts");
   const [cloud] = await db.select({ status: projectEnvironments.previewStatus, url: projectEnvironments.appUrl, branch: projectEnvironments.previewBranch })
     .from(projectEnvironments).where(eq(projectEnvironments.projectId, projectId)).limit(1);
   const cloudUp = cloud?.status === "running" && !!cloud.url;
-  const local = await runningLocalPreview(userId, projectId);
-  // The Preview tab switched to the cloud copy wins over one still running on their computer.
-  const where = viewingCloud(userId, projectId) ? "cloud" : local ? "computer" : (await resolvePreviewWhere(userId, { projectId })).where;
+  // In LFG Desktop: the copy on their computer. On the web: the cloud's. Never the other.
+  const where = (await resolvePreviewWhere(userId, { projectId })).where;
+  const local = where === "computer" ? await runningLocalPreview(userId, projectId) : null;
   if (where === "computer") {
     let keysNotLoaded: string[] = [];
     if (local) {
       const started = await localPreviewStartedEnv(local.jobId);
-      const now = await currentProjectEnv(projectId);
+      const now = await currentProjectEnv(projectId, local.branch);
       keysNotLoaded = Object.keys(now).filter(k => started[k] !== now[k]).sort();
     }
     return {
       where, running: !!local, url: local?.url ?? null, branch: local?.branch ?? null, deviceName: local?.deviceName ?? null, keysNotLoaded,
-      otherCopy: cloudUp ? { where: "cloud", url: cloud!.url! } : null,
+      otherCopy: null,
     };
   }
-  return { where, running: cloudUp, url: cloudUp ? cloud!.url : null, branch: cloud?.branch ?? null, keysNotLoaded: [], otherCopy: local ? { where: "computer", url: local.url } : null };
+  return { where, running: cloudUp, url: cloudUp ? cloud!.url : null, branch: cloud?.branch ?? null, keysNotLoaded: [], otherCopy: null };
 }
 
 /** The agent's standing note about the preview, appended to its instructions each turn. */

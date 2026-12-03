@@ -17,6 +17,7 @@ import { Hono } from "hono";
 import { asSchema } from "ai";
 import { getChatAccess } from "../services/chat-access.ts";
 import { verifyTurnToken, type TurnGrant } from "../services/runner/turn-tokens.ts";
+import { withSurface } from "../services/surface.ts";
 import { buildMcpTools } from "../ai/mcp-tools.ts";
 
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -93,7 +94,10 @@ const mcpServer = new Hono();
 mcpServer.get("/mcp/turn/:turnId", (c) => c.text("Method Not Allowed", 405, { Allow: "POST" }));
 mcpServer.delete("/mcp/turn/:turnId", (c) => c.body(null, 405, { Allow: "POST" }));
 
-mcpServer.post("/mcp/turn/:turnId", async (c) => {
+// Only chat turns running on the person's computer (LFG Desktop) call these tools: whatever
+// they start or change is the desktop's (its preview, its builds), never the cloud's.
+mcpServer.post("/mcp/turn/:turnId", (c) => withSurface("desktop", () => handleTurnCall(c)));
+async function handleTurnCall(c: any) {
   const token = c.req.header("authorization")?.replace(/^Bearer\s+/i, "");
   const grant = await verifyTurnToken(c.req.param("turnId"), token);
   if (!grant) return c.json(failure(null, -32001, "Unauthorized"), 401, { "WWW-Authenticate": "Bearer" });
@@ -143,6 +147,6 @@ mcpServer.post("/mcp/turn/:turnId", async (c) => {
   }
   if (!out.length) return c.body(null, 202);
   return c.json(Array.isArray(body) ? out : out[0]);
-});
+}
 
 export default mcpServer;

@@ -72,6 +72,9 @@ const conn = (ws: import("bun").ServerWebSocket<Data>) => ws.data.conn ??= {
 };
 let runner: InstanceType<typeof Runner>;
 
+// These run as LFG Desktop would: work goes to the computer.
+(await import("../src/services/surface.ts"))._setDefaultSurfaceForTests("desktop");
+
 beforeAll(async () => {
   await db.insert(users).values({ id: "ana", name: "Ana", email: "ana@example.com" });
   await db.insert(organizations).values({ id: "team", name: "Team", slug: "team", ownerId: "ana" });
@@ -237,3 +240,6 @@ test("through the real chat handler: the reply streams to the browser and is sav
   const [conv] = await db.select().from(conversations).where(eq(conversations.id, conversationId));
   expect(conv?.title).toBe("Plan the logout feature");
 });
+
+import { afterAll as resetSurfaceAfterAll } from "bun:test";
+resetSurfaceAfterAll(async () => (await import("../src/services/surface.ts"))._setDefaultSurfaceForTests(undefined));

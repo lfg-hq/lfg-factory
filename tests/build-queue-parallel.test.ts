@@ -38,6 +38,9 @@ async function project(name: string, runOn: "computer" | "cloud", deps: Record<s
   return (await bq.createBuildRun({ projectId: name, userId: "alice", conversationId: null, ticketIds: Object.keys(deps).map(k => `${name}-${k}`), afterBuild: "none" as never })).runId;
 }
 
+// These run as LFG Desktop would: work goes to the computer.
+(await import("../src/services/surface.ts"))._setDefaultSurfaceForTests("desktop");
+
 beforeAll(async () => {
   await db.insert(users).values({ id: "alice", name: "alice", email: "alice@example.com" });
   await db.insert(profiles).values({ userId: "alice", desktopBuildsEnabled: true } as never);
@@ -95,3 +98,6 @@ test("a server restart leaves tickets building on a computer alone, so the run d
   expect(q).toEqual({ R1: "executing", R2: "none" });
   expect(runId).toBeTruthy();
 });
+
+import { afterAll as resetSurfaceAfterAll } from "bun:test";
+resetSurfaceAfterAll(async () => (await import("../src/services/surface.ts"))._setDefaultSurfaceForTests(undefined));

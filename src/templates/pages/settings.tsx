@@ -437,19 +437,19 @@ export function SettingsPage({ workspaceContext, teamAccess, teamContent, user, 
 
       ${activeSection === "team" ? html`<div class="team-settings">${teamContent}</div>` : activeSection === "integrations" ? html`
 
-        <!-- LFG Desktop: opt-in, per person. On: this person's AI runs on their own computer. -->
+        <!-- LFG Desktop: where you work decides where it runs. In LFG Desktop, your computer; on the web, the cloud. -->
         <div class="llm-keys-table" id="runner-computers" style="margin-bottom:1.5rem;">
           <div class="llm-keys-row" style="padding:1rem 1.375rem;justify-content:space-between;gap:1rem;">
             <div>
               <h3 style="margin:0;font-size:0.9375rem;font-weight:700;color:var(--text-color,#f0f0f0);display:flex;align-items:center;gap:.5rem;">
                 <i class="fas fa-laptop-code" style="color:#8b5cf6;"></i>
-                Use my computer for AI
+                Your computers
               </h3>
-              <div class="byok-desc" style="margin-top:.25rem;">Your chats, builds and ticket follow-ups run on your own computer, through LFG Desktop and the coding agent you sign in to there. Documents, tickets and logs still save to LFG for your team. Only you are affected.</div>
+              <div class="byok-desc" style="margin-top:.25rem;">In LFG Desktop, your chats, builds and previews run on your own computer, with the coding agent you sign in to there and databases on that computer. On the web, they all run in the cloud. Documents, tickets and logs save to LFG for your team either way.</div>
             </div>
-            <label class="toggle-switch" style="flex-shrink:0;"><input id="runner-enabled" type="checkbox" role="switch" aria-label="Use my computer for AI" disabled><span class="toggle-slider"></span></label>
+            <input id="runner-enabled" type="checkbox" hidden disabled>
           </div>
-          <div id="runner-body" hidden>
+          <div id="runner-body">
             <div class="llm-keys-row" style="border-top:1px solid var(--border-color, rgba(255,255,255,0.07));justify-content:space-between;gap:1rem;flex-wrap:wrap;">
               <div>
                 <label for="runner-agent" style="font-weight:600;color:var(--text-color,#f0f0f0);font-size:.875rem;">Agent</label>
@@ -470,7 +470,7 @@ export function SettingsPage({ workspaceContext, teamAccess, teamContent, user, 
           </div>
         </div>
         <script src="/public/js/computer-signin.js?v=20261202" defer></script>
-        <script src="/public/js/runner-computers.js?v=20261202-signin" defer></script>
+        <script src="/public/js/runner-computers.js?v=20261203-surface" defer></script>
 
         <!-- Coding agent account connections -->
         <div class="llm-keys-table" style="margin-bottom:1.5rem;">

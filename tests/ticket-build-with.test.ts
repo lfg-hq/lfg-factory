@@ -1,4 +1,5 @@
-// Each ticket picks where it builds: Claude Code / Codex / Copilot on the person's computer, or the LFG cloud.
+// Where a build runs follows where it was started: LFG Desktop builds on the computer (with
+// the ticket's chosen agent), the web builds in the cloud. No setting overrides it.
 import { test, expect, beforeAll, mock } from "bun:test";
 import { Database } from "bun:sqlite";
 import { readFileSync, readdirSync, mkdtempSync } from "node:fs";
@@ -27,11 +28,12 @@ const { projectTickets } = await import("../src/db/schema/tickets.ts");
 const { default: ticketsApi } = await import("../src/routes/api/tickets.ts");
 const { resolveBuildTarget } = await import("../src/services/runner/build-target.ts");
 const { setLocalAiSettings } = await import("../src/services/runner/opt-in.ts");
+const { withSurface } = await import("../src/services/surface.ts");
 
 const app = new Hono();
 app.route("/api/projects", ticketsApi);
-const call = (method: string, path: string, body?: unknown) =>
-  app.request(path, { method, headers: { "content-type": "application/json", "x-test-user": "ana" }, body: body === undefined ? undefined : JSON.stringify(body) });
+const call = (method: string, path: string, body?: unknown) => withSurface("desktop", () =>
+  app.request(path, { method, headers: { "content-type": "application/json", "x-test-user": "ana" }, body: body === undefined ? undefined : JSON.stringify(body) }));
 
 beforeAll(async () => {
   await db.insert(users).values({ id: "ana", name: "ana", email: "ana@example.com" });
@@ -40,19 +42,22 @@ beforeAll(async () => {
   await db.insert(projectTickets).values({ id: "t", projectId: "p", ticketKey: "APP-1", name: "Add login", description: "Users can log in." });
 });
 
-test("with Use my computer off, builds go to the cloud, even if the ticket asks for the computer", async () => {
-  expect(await resolveBuildTarget("ana", null)).toEqual({ where: "cloud" });
-  const t = await resolveBuildTarget("ana", { buildWith: "claude" });
-  expect(t.where).toBe("cloud");
-  expect((t as { reason?: string }).reason).toContain("Use my computer for AI is off");
-  expect(await resolveBuildTarget(null, null)).toEqual({ where: "cloud" });
+test("started on the web, builds run in the cloud, whatever the ticket, project or old setting says", async () => {
+  await setLocalAiSettings("ana", { enabled: true, agent: "claude" });
+  for (const details of [null, { buildWith: "claude" }, { buildWith: "codex" }]) {
+    expect(await withSurface("web", () => resolveBuildTarget("ana", details))).toEqual({ where: "cloud" });
+  }
+  expect(await resolveBuildTarget("ana", { buildWith: "claude" })).toEqual({ where: "cloud" }); // outside any request: the web
+  expect(await withSurface("desktop", () => resolveBuildTarget(null, null))).toEqual({ where: "cloud" }); // nobody to build for
 });
 
-test("with it on, builds use the person's agent unless the ticket picks another, or the cloud", async () => {
-  await setLocalAiSettings("ana", { enabled: true, agent: "claude" });
-  expect(await resolveBuildTarget("ana", null)).toEqual({ where: "computer", agent: "claude" });
-  expect(await resolveBuildTarget("ana", { buildWith: "codex" })).toEqual({ where: "computer", agent: "codex" });
-  expect(await resolveBuildTarget("ana", { buildWith: "cloud" })).toEqual({ where: "cloud" });
+test("started in LFG Desktop, builds run on the computer with the person's agent unless the ticket picks another", async () => {
+  expect(await withSurface("desktop", () => resolveBuildTarget("ana", null))).toEqual({ where: "computer", agent: "claude" });
+  expect(await withSurface("desktop", () => resolveBuildTarget("ana", { buildWith: "codex" }))).toEqual({ where: "computer", agent: "codex" });
+  expect(await withSurface("desktop", () => resolveBuildTarget("ana", { buildWith: "cloud" }))).toEqual({ where: "computer", agent: "claude" });
+  // Background work uses the surface stored with it.
+  expect(await resolveBuildTarget("ana", null, "desktop")).toEqual({ where: "computer", agent: "claude" });
+  expect(await resolveBuildTarget("ana", null, "web")).toEqual({ where: "cloud" });
 });
 
 test("the ticket's choice is saved, shown, and cleared back to the default", async () => {

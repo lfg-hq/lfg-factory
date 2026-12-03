@@ -1059,19 +1059,18 @@ async function buildTargetFor(ticketId: string, actorId: string | undefined) {
   // A build queued without a person (a chat retry, the queue after a restart) belongs to
   // whoever requested it, else the project owner. With nobody, it always went to the cloud,
   // ignoring the project's "Build tickets: on each person's computer".
-  if (!actorId) {
-    const { getBuildOrigin } = await import("../services/build-reporting.ts");
-    actorId = (await getBuildOrigin(ticketId)).userId ?? undefined;
-  }
+  const { getBuildOrigin } = await import("../services/build-reporting.ts");
+  const origin = await getBuildOrigin(ticketId);
+  if (!actorId) actorId = origin.userId ?? undefined;
   if (!actorId) {
     const [owner] = await db.select({ ownerId: projects.ownerId }).from(projectTickets)
       .innerJoin(projects, eq(projects.id, projectTickets.projectId)).where(eq(projectTickets.id, ticketId)).limit(1);
     actorId = owner?.ownerId ?? undefined;
   }
-  const { resolveBuildTarget, projectRunOn } = await import("../services/runner/build-target.ts");
-  const [row] = await db.select({ details: projectTickets.details, runOn: projects.runOn }).from(projectTickets)
-    .innerJoin(projects, eq(projects.id, projectTickets.projectId)).where(eq(projectTickets.id, ticketId)).limit(1);
-  return { ...(await resolveBuildTarget(actorId, row?.details, projectRunOn(row?.runOn))), actorId };
+  // Started in LFG Desktop: their computer. On the web: the cloud (services/surface.ts).
+  const { resolveBuildTarget } = await import("../services/runner/build-target.ts");
+  const [row] = await db.select({ details: projectTickets.details }).from(projectTickets).where(eq(projectTickets.id, ticketId)).limit(1);
+  return { ...(await resolveBuildTarget(actorId, row?.details, origin.surface)), actorId };
 }
 
 /** Hand a build or a ticket-chat follow-up to the person's own computer. */

@@ -27,6 +27,7 @@ import { projectTickets } from "../db/schema/tickets.ts";
 import { projects } from "../db/schema/projects.ts";
 import { messages } from "../db/schema/chat.ts";
 import { emit } from "../events/bus.ts";
+import { currentSurface, withSurface, type Surface } from "./surface.ts";
 import { broadcastToUser } from "../ws/connection-manager.ts";
 import { getEpic } from "./epics.ts";
 import { buildEventMessage, runBuildSummaryTurn } from "./build-summary-turn.ts";
@@ -43,7 +44,10 @@ interface RunPlan {
   afterBuild: AfterBuild;
   /** Ticket keys in order, purely so the plan reads sensibly in the database. */
   order?: string[];
+  /** Started in LFG Desktop (builds and the preview run on the computer) or on the web (the cloud). */
+  surface?: Surface;
 }
+const runSurface = (run: { plan?: unknown }): Surface => ((run.plan ?? {}) as RunPlan).surface ?? "web";
 
 // ── Creating a run ────────────────────────────────────────────────────
 
@@ -82,6 +86,7 @@ export async function createBuildRun(opts: {
     epicId,
     afterBuild: opts.afterBuild ?? "preview",
     order: ordered.map((id) => byId.get(id)?.key ?? id.slice(0, 8)),
+    surface: currentSurface() ?? "web",
   };
 
   const [run] = await db.insert(agentRuns).values({
@@ -223,9 +228,9 @@ async function dispatchNext(runId: string): Promise<string | null> {
       .set({ queueStatus: "queued", queuedAt: new Date(), updatedAt: new Date() })
       .where(eq(projectTickets.id, item.ticketId));
     await logRunEvent(runId, item.id, "ticket_queued", { ticketId: item.ticketId });
-    await setBuildOrigin(item.ticketId, run.conversationId || null, run.userId, true);
+    await setBuildOrigin(item.ticketId, run.conversationId || null, run.userId, true, runSurface(run));
     await reportBuildStatus(item.ticketId, "queued", "Build queued.");
-    emit({ type: "ticket.queued", ticketId: item.ticketId, projectId: run.projectId, ...(run.userId ? { actorId: run.userId } : {}) });
+    withSurface(runSurface(run), () => emit({ type: "ticket.queued", ticketId: item.ticketId!, projectId: run.projectId, ...(run.userId ? { actorId: run.userId } : {}) }));
     first ??= item.ticketId;
     if (--slots <= 0) break;
   }
@@ -260,12 +265,11 @@ export async function runDependencies(runId: string): Promise<Map<string, string
 }
 
 /** How many of a run's tickets build at once. */
-export async function parallelLimit(run: { userId: string; projectId: string }): Promise<number> {
+export async function parallelLimit(run: { userId: string; projectId: string; plan?: unknown }): Promise<number> {
   const env = (name: string, fallback: number) => { const n = Number(process.env[name]); return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback; };
   try {
-    const { resolveBuildTarget, projectRunOn } = await import("./runner/build-target.ts");
-    const [project] = await db.select({ runOn: projects.runOn }).from(projects).where(eq(projects.id, run.projectId)).limit(1);
-    const target = await resolveBuildTarget(run.userId, null, projectRunOn(project?.runOn));
+    const { resolveBuildTarget } = await import("./runner/build-target.ts");
+    const target = await resolveBuildTarget(run.userId, null, runSurface(run));
     // Cloud builds each take a paid sandbox: one at a time unless the operator raises it.
     return target.where === "computer" ? env("BUILD_PARALLEL_COMPUTER", 3) : env("BUILD_PARALLEL_CLOUD", 1);
   } catch { return 1; }
@@ -308,7 +312,7 @@ async function finishRun(runId: string): Promise<void> {
   try {
     // "Use my computer for AI" on: the preview runs on the person's computer, not a cloud sandbox.
     const local = await import("./runner/preview-job.ts");
-    const res = (await local.resolvePreviewWhere(run.userId, { projectId: run.projectId })).where === "computer"
+    const res = (await local.resolvePreviewWhere(run.userId, { projectId: run.projectId, surface: runSurface(run) })).where === "computer"
       ? await local.startLocalPreview({ projectId: run.projectId, userId: run.userId, refresh: true, ...(await local.resolvePreviewBranch(run.projectId, { branch })) })
           .then(job => local.waitForLocalPreview(job.id, 15 * 60_000))
       : await (await import("./dev-preview.ts")).restartPreview(run.projectId, {

@@ -934,7 +934,7 @@ export function TicketsListPage({ user, project, stages, tickets, epics = [], ex
 <link rel="stylesheet" href="/public/css/ticket-action-phases.css?v=20261126-not-checked2" />
 <script src="/public/js/ticket-action-phases.js?v=20261126-not-checked2"></script>
 <script src="/public/js/computer-signin.js?v=20261202"></script>
-<script src="/public/js/preview-tab.js?v=20261121-one-link"></script>
+<script src="/public/js/preview-tab.js?v=20261203-surface"></script>
 <script>
   const PROJECT_ID = document.body.dataset.projectId;
   let _currentTicketId = null;

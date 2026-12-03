@@ -23,7 +23,8 @@ import { ticketBranchName } from "../../utils/ticket-branch.ts";
 import { broadcastToUser } from "../../ws/connection-manager.ts";
 import { cancelJob, connectedRunnerFor, deviceProtocol, enqueueJob, isDeviceConnected, watchJob } from "./hub.ts";
 import { localAiSettings } from "./opt-in.ts";
-import { projectRunOn, ticketBuildWith } from "./build-target.ts";
+import { onDesktop } from "../surface.ts";
+import { orderedSchema } from "../preview-plan.ts";
 import { RUNNER_PROTOCOL_VERSION, type PreviewPayload, type PreviewPhase, type PreviewPlan, type PreviewStep, type PreviewUpdate, type PreviewUrl } from "./protocol.ts";
 
 /** Oldest runner protocol that knows how to run a preview. */
@@ -32,42 +33,11 @@ export const PREVIEW_PROTOCOL = 3;
 export type PreviewWhere = { where: "computer" } | { where: "cloud"; reason?: string };
 
 /**
- * Which copy the person's Preview tab shows, per project. "Run in the cloud instead" is
- * kept in the browser, which asks for the cloud copy each time it loads; the server
- * remembers that so the agent works on the same copy (its own database, its own logins)
- * instead of starting the one on their computer. A tab showing the default clears it.
+ * Where this person's preview runs: on their computer in LFG Desktop, in the cloud on the
+ * web (services/surface.ts). `surface` is the one saved with background work.
  */
-const cloudViews = new Map<string, number>();
-const viewKey = (userId: string, projectId: string) => `${userId}:${projectId}`;
-export function rememberPreviewView(userId: string, projectId: string, where: "cloud" | "default") {
-  if (where === "cloud") cloudViews.set(viewKey(userId, projectId), Date.now());
-  else cloudViews.delete(viewKey(userId, projectId));
-}
-export const viewingCloud = (userId: string, projectId: string) => cloudViews.has(viewKey(userId, projectId));
-export const _resetPreviewViewsForTests = () => cloudViews.clear();
-
-/**
- * Where this person's preview runs. The computer, when "Use my computer for AI" is on,
- * unless they asked for the cloud or the ticket being previewed is set to build in the cloud.
- */
-export async function resolvePreviewWhere(userId: string, opts: { requested?: unknown; ticketId?: string | null; projectId?: string } = {}): Promise<PreviewWhere> {
-  if (opts.requested === "cloud") return { where: "cloud" };
-  // They switched the Preview tab to the cloud copy: that is the one they use now.
-  if (opts.requested === undefined && opts.projectId && viewingCloud(userId, opts.projectId)) return { where: "cloud" };
-  // The ticket's own Build with choice wins, then the project's setting, then the person's.
-  let ticketChoice: ReturnType<typeof ticketBuildWith> = null;
-  if (opts.ticketId) {
-    const [ticket] = await db.select({ details: projectTickets.details }).from(projectTickets).where(eq(projectTickets.id, opts.ticketId)).limit(1);
-    ticketChoice = ticketBuildWith(ticket?.details);
-    if (ticketChoice === "cloud") return { where: "cloud", reason: "This ticket is set to build in the cloud, so its preview runs there too." };
-  }
-  if (!ticketChoice && opts.projectId && opts.requested !== "computer") {
-    const [p] = await db.select({ previewOn: projects.previewOn }).from(projects).where(eq(projects.id, opts.projectId)).limit(1);
-    if (projectRunOn(p?.previewOn) === "cloud") return { where: "cloud" };
-  }
-  const settings = await localAiSettings(userId);
-  if (!settings.enabled) return { where: "cloud" };
-  return { where: "computer" };
+export async function resolvePreviewWhere(_userId: string, opts: { surface?: unknown; ticketId?: string | null; projectId?: string; requested?: unknown } = {}): Promise<PreviewWhere> {
+  return onDesktop(opts.surface) ? { where: "computer" } : { where: "cloud" };
 }
 
 // ── State ────────────────────────────────────────────────────────────
@@ -210,9 +180,40 @@ export function planFromManifest(raw: string | null | undefined): PreviewPlan | 
     port: m.port,
     ...(services.length ? { services } : {}),
     databases,
-    ...(Array.isArray(m.migrations) && m.migrations.length ? { migrations: m.migrations.filter((c: unknown) => typeof c === "string" && c.trim()) } : {}),
-    ...(str(m.seedCmd) ? { seedCmd: str(m.seedCmd) } : {}),
+    ...((() => { const steps = schemaCommands(m, databases); return steps.length ? { migrations: steps } : {}; })()),
   };
+}
+
+/** Quote one shell word. */
+const shellWord = (v: string) => "'" + v.split("'").join("'\"'\"'") + "'";
+
+/**
+ * The database steps exactly as the cloud preview runs them (orderedSchema): migrations,
+ * the repository's SQL scripts and required seed data, in order. A step with a read-only
+ * check runs only when the check fails, and a seed without one is skipped, as in the
+ * cloud, so both copies end up with the same schema and the same starting data.
+ */
+function schemaCommands(m: any, databases: Array<{ engine: string; connectionEnvVar: string }>): string[] {
+  const out: string[] = [];
+  const steps = orderedSchema({
+    schemaSteps: Array.isArray(m.schemaSteps) ? m.schemaSteps : undefined,
+    migrations: Array.isArray(m.migrations) ? m.migrations : undefined,
+    sqlScripts: Array.isArray(m.sqlScripts) ? m.sqlScripts : undefined,
+    seedCmd: typeof m.seedCmd === "string" ? m.seedCmd : undefined,
+  });
+  for (const step of steps) {
+    if (!step || typeof step.command !== "string" || !step.command.trim()) continue;
+    if (step.kind === "seed" && (!step.requiredBy?.trim() || !step.verify?.trim())) continue; // the cloud skips these too
+    let command = step.command.trim();
+    if (step.kind === "sqlScript") {
+      const postgres = databases.filter(d => d.engine === "postgres");
+      const target = databases.find(d => d.connectionEnvVar === step.connectionKey) ?? (postgres.length === 1 ? postgres[0] : undefined);
+      if (!target || target.engine !== "postgres") continue; // SQL files for other engines need the cloud's own tooling
+      command = `psql "$${target.connectionEnvVar}" -v ON_ERROR_STOP=1 -f ${shellWord(command)}`;
+    }
+    out.push(step.verify?.trim() ? `(${step.verify.trim()}) >/dev/null 2>&1 || (${command})` : command);
+  }
+  return out;
 }
 
 const RESERVED_ENV = new Set(["PATH", "HOME", "USER", "SHELL", "PWD", "TMPDIR", "NODE_OPTIONS", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES"]);
@@ -287,7 +288,7 @@ export async function startLocalPreview(input: {
     label,
     refresh: input.refresh,
     plan: planFromManifest(env?.manifest),
-    env: await projectEnv(project.id),
+    env: await previewEnv(project.id, branch),
     cloudOrigins: cloudOrigins(env?.appUrl, env?.alias),
   };
   const job = await enqueueJob({ userId: input.userId, projectId: project.id, ticketId: null, type: "preview", payload });
@@ -374,7 +375,24 @@ export async function localPreviewState(userId: string, projectId: string) {
 // ── For the agent: keys, restart, diagnostics of the preview on the computer ──
 
 /** The project's environment keys and values now, as a preview would get them. */
-export const currentProjectEnv = (projectId: string) => projectEnv(projectId);
+export const currentProjectEnv = (projectId: string, branch?: string | null) => previewEnv(projectId, branch ?? null);
+
+/**
+ * The keys a preview of this branch gets: the project's Env, plus the overrides saved for
+ * the branch's preview (keys the agent fixed for it). The cloud preview applies the same
+ * two, so both copies start with the same settings.
+ */
+async function previewEnv(projectId: string, branch: string | null): Promise<Record<string, string>> {
+  const out = await projectEnv(projectId);
+  const { loadAppProfile } = await import("../app-profile.ts");
+  const key = !branch || branch === "(default)" ? "default" : branch;
+  const loaded = (await loadAppProfile(projectId, key).catch(() => null)) ?? (key !== "default" ? await loadAppProfile(projectId).catch(() => null) : null);
+  for (const v of loaded?.profile.environmentOverrides ?? []) {
+    if (RESERVED_ENV.has(v.key) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(v.key)) continue;
+    try { out[v.key] = decryptSecret(v.encryptedValue); } catch { /* unreadable: left out */ }
+  }
+  return out;
+}
 
 /** The environment a preview on the computer started with (its job's payload). */
 export async function localPreviewStartedEnv(jobId: string): Promise<Record<string, string>> {

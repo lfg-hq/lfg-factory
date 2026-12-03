@@ -72,6 +72,7 @@ import { agentRoles, modelSelections } from "./db/schema/chat.ts";
 import { eq } from "drizzle-orm";
 import { onOpen, onClose, onMessage } from "./ws/chat-handler.ts";
 import type { WsData } from "./ws/types.ts";
+import { surfaceOf, withSurface } from "./services/surface.ts";
 import { DEFAULT_MODEL_KEY } from "./ai/provider.ts";
 
 const app = new Hono();
@@ -446,7 +447,7 @@ async function handleFetch(req: Request, server: import("bun").Server<WsData>): 
     const projectId = url.searchParams.get("project_id") || undefined;
 
     const upgraded = server.upgrade(req, {
-      data: { sessionId, userId, conversationId, projectId },
+      data: { sessionId, userId, conversationId, projectId, surface: surfaceOf(req.headers) },
     });
 
     if (upgraded) return undefined as unknown as Response;
@@ -526,12 +527,13 @@ export default {
   // A build walkthrough's recorded frames from LFG Desktop (up to 15 minutes of video).
   maxRequestBodySize: 320 * 1024 * 1024,
 
-  fetch: handleFetch,
+  // Every request knows whether it came from LFG Desktop or a browser (services/surface.ts).
+  fetch: (req: Request, server: import("bun").Server<WsData>) => withSurface(surfaceOf(req.headers), () => handleFetch(req, server)),
 
   websocket: {
     open: (ws: import("bun").ServerWebSocket<WsData>) => ws.data.screen ? screenRelay.open(ws) : ws.data.board ? boardSockets.open(ws) : ws.data.runner ? void runnerOpened(runnerConn(ws)).catch(console.error) : onOpen(ws),
     close: (ws: import("bun").ServerWebSocket<WsData>) => ws.data.screen ? screenRelay.close(ws) : ws.data.board ? boardSockets.close(ws) : ws.data.runner ? runnerClosed(runnerConn(ws)) : onClose(ws),
     message: (ws: import("bun").ServerWebSocket<WsData>, data: string | Buffer) =>
-      ws.data.screen ? screenRelay.message(ws, data) : ws.data.board ? boardSockets.message(ws, data) : ws.data.runner ? runnerMessage(runnerConn(ws), data).catch(e => console.error("[runner] message failed:", e)) : onMessage(ws, data),
+      ws.data.screen ? screenRelay.message(ws, data) : ws.data.board ? boardSockets.message(ws, data) : ws.data.runner ? runnerMessage(runnerConn(ws), data).catch(e => console.error("[runner] message failed:", e)) : withSurface(ws.data.surface ?? "web", () => onMessage(ws, data)),
   },
 };

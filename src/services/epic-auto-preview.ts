@@ -71,7 +71,9 @@ export function refreshEpicPreview(target: EpicPreviewTarget): void {
 
 async function runOnce(t: EpicPreviewTarget): Promise<void> {
   const local = await import("./runner/preview-job.ts");
-  const where = await local.resolvePreviewWhere(t.userId, { projectId: t.projectId });
+  // Where the build was started (LFG Desktop or the web) decides where its preview runs.
+  const { getBuildOrigin } = await import("./build-reporting.ts");
+  const where = await local.resolvePreviewWhere(t.userId, { projectId: t.projectId, surface: (await getBuildOrigin(t.ticketId)).surface });
   const res = where.where === "computer"
     ? await local.startLocalPreview({ projectId: t.projectId, userId: t.userId, refresh: true, ...(await local.resolvePreviewBranch(t.projectId, { branch: t.branch })) })
         .then((job) => local.waitForLocalPreview(job.id, 15 * 60_000))

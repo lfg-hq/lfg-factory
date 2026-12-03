@@ -61,21 +61,23 @@ async function newProject() {
   return { projectId: `p${n}`, ticketId: `t${n}`, publicId: `pub-p${n}` };
 }
 
+// These run as LFG Desktop would: work goes to the computer.
+(await import("../src/services/surface.ts"))._setDefaultSurfaceForTests("desktop");
+
 beforeAll(async () => {
   for (const id of ["alice", "bob"]) await db.insert(users).values({ id, name: id, email: `${id}@example.com` });
   await setLocalAiSettings("alice", { enabled: true });
 });
 beforeEach(() => { hub._resetRunnerHubForTests(); preview._resetLocalPreviewsForTests(); });
 
-test("previews run on the computer when Use my computer for AI is on, unless asked for the cloud", async () => {
+test("the preview runs on the computer in LFG Desktop and in the cloud on the web, whatever else is asked", async () => {
   const { ticketId } = await newProject();
-  expect(await preview.resolvePreviewWhere("alice")).toEqual({ where: "computer" });
-  expect(await preview.resolvePreviewWhere("alice", { requested: "cloud" })).toEqual({ where: "cloud" });
-  expect(await preview.resolvePreviewWhere("bob")).toEqual({ where: "cloud" }); // setting off
-  await db.update(projectTickets).set({ details: { buildWith: "cloud" } } as any).where(eq(projectTickets.id, ticketId));
-  const pinned = await preview.resolvePreviewWhere("alice", { ticketId });
-  expect(pinned.where).toBe("cloud");
-  expect((pinned as { reason?: string }).reason).toContain("cloud");
+  const { withSurface } = await import("../src/services/surface.ts");
+  expect(await withSurface("desktop", () => preview.resolvePreviewWhere("alice", { requested: "cloud", ticketId }))).toEqual({ where: "computer" });
+  expect(await withSurface("web", () => preview.resolvePreviewWhere("alice", { requested: "computer" }))).toEqual({ where: "cloud" });
+  // Background work (a build queue's preview) uses the surface saved with it.
+  expect(await withSurface("web", () => preview.resolvePreviewWhere("alice", { surface: "desktop" }))).toEqual({ where: "cloud" }); // the request in hand wins
+  expect(await preview.resolvePreviewWhere("alice", { surface: "desktop" })).toEqual({ where: "computer" });
 });
 
 test("the saved plan becomes the computer's plan: switched-on apps only, no Alpine toolchain", () => {
@@ -315,22 +317,34 @@ test("a preview an older server gave up on ('Lost contact') is taken back when t
   expect(state.error).toBeNull();
 });
 
-test("switched to the cloud copy in the Preview tab, the agent works on that copy, not the one on the computer", async () => {
+test("the agent works on the copy where the person is: on the web the cloud one, even with one running on the computer", async () => {
   const { projectId } = await runningOnMac(4);
   const { previewSituation, previewSituationText } = await import("../src/services/preview-where.ts");
-  expect((await previewSituation("alice", projectId)).where).toBe("computer");
-
-  preview.rememberPreviewView("alice", projectId, "cloud"); // "Run in the cloud instead"
-  expect(await preview.resolvePreviewWhere("alice", { projectId })).toEqual({ where: "cloud" });
-  const s = await previewSituation("alice", projectId);
+  const { withSurface } = await import("../src/services/surface.ts");
+  expect((await withSurface("desktop", () => previewSituation("alice", projectId))).where).toBe("computer");
+  const s = await withSurface("web", () => previewSituation("alice", projectId));
   expect(s.where).toBe("cloud");
-  expect(s.otherCopy).toEqual({ where: "computer", url: "http://localhost:3000" });
+  expect(s.otherCopy).toBeNull();
   const text = previewSituationText(s);
   expect(text).toContain("IN THE CLOUD");
   expect(text).not.toContain("ON THE USER'S COMPUTER");
-  // Another person's view, or another project, is unaffected.
-  expect(await preview.resolvePreviewWhere("alice", { projectId: "other" })).toEqual({ where: "computer" });
+});
 
-  preview.rememberPreviewView("alice", projectId, "default"); // back to the computer
-  expect((await previewSituation("alice", projectId)).where).toBe("computer");
+test("the computer's preview gets the same keys and database steps as the cloud's", async () => {
+  const plan = preview.planFromManifest(JSON.stringify({
+    runCmd: "npm start", port: 3000,
+    databases: [{ engine: "postgres", connectionEnvVar: "DATABASE_URL" }],
+    schemaSteps: [
+      { kind: "migration", command: "npm run db:migrate", note: "" },
+      { kind: "sqlScript", command: "sql/01 seed's.sql", verify: "psql \"$DATABASE_URL\" -tAc 'select 1 from roles limit 1' | grep -q 1", note: "" },
+      { kind: "seed", command: "npm run seed:admin", note: "" }, // no proof it's needed: the cloud skips it
+      { kind: "seed", command: "npm run seed:plans", requiredBy: "src/billing.ts needs plans", verify: "node scripts/has-plans.js", note: "" },
+    ],
+  }))!;
+  expect(plan.migrations).toEqual([
+    "npm run db:migrate",
+    `(psql "$DATABASE_URL" -tAc 'select 1 from roles limit 1' | grep -q 1) >/dev/null 2>&1 || (psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f 'sql/01 seed'"'"'s.sql')`,
+    "(node scripts/has-plans.js) >/dev/null 2>&1 || (npm run seed:plans)",
+  ]);
+  expect(plan.seedCmd).toBeUndefined();
 });

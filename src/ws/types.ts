@@ -62,6 +62,8 @@ export interface WsData {
   userId: string;
   conversationId?: string;
   projectId?: string;
+  /** A chat socket opened in LFG Desktop or a browser: decides where its turns run. */
+  surface?: import("../services/surface.ts").Surface;
   /** Set for LFG Desktop runner sockets (/ws/runner), which bypass the chat handlers. */
   runner?: { deviceId: string; deviceName: string };
   /** Set for whiteboard sockets (/ws/board), which are handled by services/whiteboards/live.ts. */

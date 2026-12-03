@@ -4,6 +4,7 @@
  * (Claude Code, Codex or Copilot), via LFG Desktop. Off: LFG's server AI, as before.
  */
 
+import { onDesktop } from "../surface.ts";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "../../config/db.ts";
 import { profiles } from "../../db/schema/users.ts";
@@ -37,7 +38,8 @@ export async function localAiSettings(userId: string): Promise<LocalAiSettings> 
   const agent: AgentKind = isAgentKind(row?.agent) ? row.agent : "claude";
   const model = isAgentModel(row?.model) && LOCAL_AGENT_MODELS[agent].some(m => m.id === row!.model) ? row!.model : null;
   const effort = isAgentEffort(row?.effort) && LOCAL_AGENT_EFFORTS[agent].includes(row!.effort) ? row!.effort : null;
-  return { enabled: row?.enabled ?? false, agent, model, effort };
+  // On when working in LFG Desktop, off on the web: where you are decides (services/surface.ts).
+  return { enabled: onDesktop(), agent, model, effort };
 }
 
 export async function setLocalAiSettings(userId: string, change: Partial<LocalAiSettings>): Promise<LocalAiSettings> {
@@ -52,8 +54,8 @@ export async function setLocalAiSettings(userId: string, change: Partial<LocalAi
   return localAiSettings(userId);
 }
 
-/** Kept for existing callers: is local AI on for this person? */
-export const desktopBuildsEnabled = async (userId: string) => (await localAiSettings(userId)).enabled;
+/** Kept for existing callers: is this request from LFG Desktop? */
+export const desktopBuildsEnabled = async (_userId: string) => onDesktop();
 
 /** The agents installed on this person's computers, as their computers last reported. */
 export async function installedAgents(userId: string): Promise<Array<{ kind: AgentKind; label: string; version: string; device: string }>> {

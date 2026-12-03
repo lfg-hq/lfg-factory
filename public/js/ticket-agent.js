@@ -247,28 +247,25 @@
       (curMeta.checksMode === "project" ? " (project default). Click to change for this ticket only." : " (set for this ticket). Click to switch.");
     b.disabled = isBusy();
   }
-  // "Build with": this ticket's own build target, or the person's default.
-  const BUILD_LABELS = { claude: "Claude Code · my computer", codex: "Codex · my computer", copilot: "Copilot · my computer", cloud: "LFG cloud sandbox" };
+  // "Build with": in LFG Desktop, which agent on this computer builds the ticket. On the web
+  // builds always run in the cloud, so there's nothing to choose.
+  const BUILD_LABELS = { claude: "Claude Code · my computer", codex: "Codex · my computer", copilot: "Copilot · my computer" };
   function renderBuildWith() {
     const sel = $("ta-buildwith"); if (!sel) return;
-    if (!curMeta || curMeta.buildDefault === undefined) { sel.style.display = "none"; return; }
-    const agents = curMeta.computerEnabled ? ["claude", "codex", "copilot"] : [];
-    const current = curMeta.buildWith || curMeta.buildDefault;
-    const opts = [...agents, "cloud"];
-    if (!opts.includes(current)) opts.unshift(current);
+    if (!curMeta || curMeta.buildDefault === undefined || !curMeta.computerEnabled) { sel.style.display = "none"; return; }
+    const opts = ["claude", "codex", "copilot"];
+    const current = opts.includes(curMeta.buildWith) ? curMeta.buildWith : curMeta.buildDefault;
     sel.innerHTML = "";
     for (const v of opts) {
       const o = document.createElement("option");
       o.value = v;
-      const installed = !curMeta.computerAgents || !curMeta.computerAgents.length || curMeta.computerAgents.includes(v) || v === "cloud";
+      const installed = !curMeta.computerAgents || !curMeta.computerAgents.length || curMeta.computerAgents.includes(v);
       o.textContent = "Build with: " + (BUILD_LABELS[v] || v) + (v === curMeta.buildDefault ? " (default)" : "") + (installed ? "" : " (not found on your computer)");
       sel.appendChild(o);
     }
     sel.value = current;
     sel.style.display = "inline-block";
-    sel.title = current === "cloud"
-      ? "Builds in a fresh LFG cloud sandbox"
-      : "Builds on your computer with " + (BUILD_LABELS[current] || current).split(" · ")[0] + ", in a git worktree under ~/LFG (LFG Desktop must be open)";
+    sel.title = "Builds on your computer with " + (BUILD_LABELS[current] || current).split(" · ")[0] + ", in a git worktree under ~/LFG (LFG Desktop must be open)";
     sel.disabled = isBusy();
   }
   async function changeBuildWith() {
@@ -281,7 +278,7 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "failed");
       curMeta = Object.assign({}, curMeta, { buildWith: j.buildWith, buildDefault: j.buildDefault, computerEnabled: j.computerEnabled, computerAgents: j.computerAgents });
-      toast(want === "cloud" ? "This ticket will build in an LFG cloud sandbox." : "This ticket will build on your computer with " + (BUILD_LABELS[want] || want).split(" · ")[0] + ".");
+      toast("This ticket will build on your computer with " + (BUILD_LABELS[want] || want).split(" · ")[0] + ".");
     } catch (e) { toast("Couldn't change where this builds: " + (e.message || e)); }
     renderBuildWith();
   }

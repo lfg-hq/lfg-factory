@@ -496,7 +496,6 @@
           <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isDesktopApp
             ? "Running on your computer at " + esc(previewUrl)
             : "Running on your computer at " + esc(previewUrl) + ". Only that computer can open it."}</span>
-          <button data-action="usecloud" style="background:none;border:none;color:var(--text-secondary,#9ca3af);cursor:pointer;font-size:12px;flex:none;">Run in the cloud instead</button>
         </div>` : ""}
         <div id="pv-frames" style="flex:1;position:relative;background:#fff;"></div>
       </div>`;
@@ -611,7 +610,6 @@
           <div style="color:var(--text-secondary,#94a3b8);">To see it in this panel, click the site icon to the left of the address bar, turn on <b style="color:var(--text-color,#e2e8f0);">Local network access</b>, and reload. Or open it in its own tab, which always works.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
             <button data-bx="external" style="padding:8px 14px;border-radius:7px;border:none;background:var(--primary-color,#7c3aed);color:#fff;cursor:pointer;font-size:12.5px;">Open in new tab</button>
-            <button data-action="usecloud" style="padding:8px 14px;border-radius:7px;border:1px solid var(--border-color,#333);background:transparent;color:var(--text-color,#e2e8f0);cursor:pointer;font-size:12.5px;">Run in the cloud instead</button>
           </div>
         </div>`;
       note.querySelector("[data-bx]").addEventListener("click", () => bxAction("external"));
@@ -733,7 +731,6 @@
           <div style="font-size:15px;color:var(--text-color,#e2e8f0);font-weight:600;">Waiting for your computer</div>
           <div style="font-size:13px;max-width:440px;line-height:1.5;">${esc(state.waitingMessage || "Open LFG Desktop and the preview starts there.")}</div>
           <div style="font-size:12px;">${esc(state.label || "")}</div>
-          ${btn("Run in the cloud instead", { action: "usecloud", icon: "fa-cloud" })}
         </div>`;
       return;
     }
@@ -833,8 +830,8 @@
       ? "Runs the app on your computer with LFG Desktop: checks out the branch, starts the databases it needs, installs, and starts it. Nothing runs in the cloud."
       : "Spins up a sandbox, detects the stack, provisions the databases it needs, seeds data, and starts the app — then shows it right here. First run takes a couple of minutes.";
     const switchLink = local
-      ? `<button data-action="usecloud" style="background:none;border:none;color:#7c3aed;cursor:pointer;font-size:12.5px;">Run in the cloud instead</button>`
-      : (state.computerAvailable ? `<button data-action="usecomputer" style="background:none;border:none;color:#7c3aed;cursor:pointer;font-size:12.5px;">Run on my computer instead</button>` : "");
+      ? ""
+      : "";
     setSub(stopped ? "Stopped" : "Not running");
     renderActions("");
     const opts = branchOptions();
@@ -924,9 +921,8 @@
     m.innerHTML = onComputer()
       // One Restart: it always gets the branch's latest code and re-applies the project's
       // environment variables, so there is no separate "update" or "apply env" step.
-      ? item("Restart", "refreshbranch", "fa-rotate", false, "Latest code, current settings") + item("Run in the cloud instead", "usecloud", "fa-cloud") + sep + item("Stop", "stop", "fa-stop", true)
+      ? item("Restart", "refreshbranch", "fa-rotate", false, "Latest code, current settings") + sep + item("Stop", "stop", "fa-stop", true)
       : item("Restart", "refreshbranch", "fa-rotate", false, "Latest code, current settings")
-        + (current && current.computerAvailable ? item("Run on my computer", "usecomputer", "fa-laptop") : "")
         + sep + item("Clean build", "cleanbuild", "fa-hammer", false, "Reinstall and rebuild from scratch") + item("Rebuild sandbox", "rebuildvm", "fa-server", false, "When Logs say \u201cNo VM found\u201d")
         + item("App routes", "routes", "fa-diagram-project") + item("Run settings", "profile", "fa-list-check")
         + sep + item("Stop", "stop", "fa-stop", true);
@@ -1165,7 +1161,6 @@
     const dev = state.deviceName ? ` (${esc(state.deviceName)})` : "";
     return `<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary,#9ca3af);">
       <i class="fas fa-laptop" style="color:#7c3aed;"></i><span>Running on your computer${dev} with LFG Desktop</span>
-      <button data-action="usecloud" style="margin-left:auto;background:none;border:none;color:#7c3aed;cursor:pointer;font-size:12px;padding:0;">Run in the cloud instead</button>
     </div>`;
   }
 
@@ -1197,7 +1192,7 @@
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Could not restart the app");
       // The ticket is set to build in the cloud, so its preview went there: follow it.
-      if (result.where === "cloud" && onComputer()) { forceCloud = true; if (result.notice) toast(result.notice); }
+      // Where it runs is decided by where you are: LFG Desktop or the web.
       if (result.where === "computer") load();
     }
     catch (e) { render({ previewStatus: "error", error: "Restart failed: " + e.message }); }
@@ -1625,7 +1620,7 @@
     const root = $("preview-root");
     if (!root) return;
     projectId = root.getAttribute("data-project-id");
-    try { forceCloud = localStorage.getItem(whereKey()) === "cloud"; } catch (_) {}
+    try { localStorage.removeItem(whereKey()); } catch (_) {} // an old "Run in the cloud instead"
     $("preview-actions")?.addEventListener("click", onActionClick);
     $("preview-left-actions")?.addEventListener("click", onActionClick);
     $("preview-body")?.addEventListener("click", onActionClick);
