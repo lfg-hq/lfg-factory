@@ -163,8 +163,8 @@ export const CONTACT_HREF = "/#start";
 /** The main nav: the factory's story on the homepage, then the repo, then custom builds kept quiet. */
 const NAV: Array<[href: string, label: string]> = [
   ["/#pipeline", "How it works"],
-  ["/#governance", "Governance"],
-  ["/#proof", "Proof"],
+  ["/portfolio/", "Portfolio"],
+  ["/blog/", "Blog"],
 ];
 
 export const GITHUB = "https://github.com/lfg-hq/lfg";
@@ -223,7 +223,8 @@ export const SiteNav = ({ active = "none", venture = false, signedIn = false }: 
           <i data-lucide="moon" class="w-5 h-5"></i>
         </button>
         <span class="w-px h-5 bg-slate-200 nav-divider" aria-hidden="true"></span>
-        <a href="${CONTACT_HREF}" data-intent="pilot" class="bg-slate-900 hover:bg-brand-700 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all whitespace-nowrap">Deploy a Pilot</a>
+        <a href="/auth/login" class="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Log in</a>
+        <a href="/auth/register" class="bg-slate-900 hover:bg-brand-700 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all whitespace-nowrap">Try LFG free</a>
       </div>
     </div>
 
@@ -240,8 +241,8 @@ export const SiteNav = ({ active = "none", venture = false, signedIn = false }: 
     <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="block py-2 text-base font-medium text-slate-700 m-link">GitHub</a>
     <a href="/#services" class="block py-2 text-base font-medium text-slate-400 m-link">Custom Builds</a>
     <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-2">
-      <a href="${CONTACT_HREF}" data-intent="pilot" class="bg-slate-900 text-white w-full py-3 rounded-lg font-semibold text-center block m-link">Deploy a Pilot</a>
-      <a href="/auth/register" class="block py-2 text-center text-base font-medium text-slate-700 m-link">Try LFG free</a>
+      <a href="/auth/register" class="bg-slate-900 text-white w-full py-3 rounded-lg font-semibold text-center block m-link">Try LFG free</a>
+      <a href="/auth/login" class="block py-2 text-center text-base font-medium text-slate-700 m-link">Log in</a>
     </div>
   </div>
 </nav>
@@ -319,7 +320,7 @@ export const SiteFooter = () => html`
           <li><a href="/portfolio/" class="hover:text-white transition-colors">Portfolio</a></li>
           <li><a href="/about/" class="hover:text-white transition-colors">About</a></li>
           <li><a href="/blog/" class="hover:text-white transition-colors">Blog</a></li>
-          <li><a href="/#start" class="hover:text-white transition-colors">Book a pilot</a></li>
+          <li><a href="/#start" class="hover:text-white transition-colors">Contact</a></li>
         </ul>
       </div>
     </div>
