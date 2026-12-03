@@ -161,10 +161,18 @@ function allowMicrophoneForServer() {
 }
 
 /** Mark requests to the LFG server as coming from the app, so it skips the marketing site. */
+const sameServer = (url: string) => {
+  try {
+    const u = new URL(url), s = new URL(config.serverUrl!);
+    return u.host === s.host && /^(https?|wss?):$/.test(u.protocol) && (u.protocol.startsWith("ws") ? u.protocol === (s.protocol === "https:" ? "wss:" : "ws:") : u.protocol === s.protocol);
+  } catch { return false; }
+};
+
 function tagServerRequests() {
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     const headers = details.requestHeaders;
-    if (config.serverUrl && details.url.startsWith(origin() + "/")) headers["X-LFG-Desktop"] = app.getVersion();
+    // The chat socket opens at wss://<host>/ws/chat, so match the host on http(s) and ws(s) alike.
+    if (config.serverUrl && sameServer(details.url)) headers["X-LFG-Desktop"] = app.getVersion();
     callback({ requestHeaders: headers });
   });
 }
