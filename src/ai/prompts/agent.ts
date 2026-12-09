@@ -7,6 +7,8 @@
  *   Brain 2 (CLAUDE.md):   sandbox Claude CLI — executes code, builds apps, processes data.
  */
 
+import { workflowToPrompt, type AgentWorkflow } from "../../services/agent-workflow.ts";
+
 export interface AgentPromptParams {
   name: string;
   personality: string | null;
@@ -14,10 +16,13 @@ export interface AgentPromptParams {
   memoryContent: string | null;
   connectedToolkits: string[]; // toolkits the user has connected at account level
   enabledToolkits: string[];   // toolkits enabled FOR THIS AGENT (per-agent gating)
+  workflow?: AgentWorkflow | null; // visual flowchart, edited in chat and on the canvas
 }
 
 export function getAgentSystemPrompt(params: AgentPromptParams): string {
   const { name, personality, instructions, memoryContent, connectedToolkits, enabledToolkits } = params;
+  const workflow = params.workflow ?? null;
+  const workflowPlan = workflow ? workflowToPrompt(workflow) : "";
   const currentDate = new Date().toISOString().split("T")[0];
 
   const hasEnabled = enabledToolkits.length > 0;
@@ -27,12 +32,14 @@ export function getAgentSystemPrompt(params: AgentPromptParams): string {
   return `You are ${isFresh ? "a new AI agent that hasn't been configured yet" : name} — an autonomous AI agent. Today is ${currentDate}.
 ${personality ? `\n## Persona\n\n${personality}\n` : ""}
 ${instructions ? `\n## Standing Instructions\n\n${instructions}\n` : ""}
+${workflowSection(workflowPlan, workflow?.version ?? 0)}
 ${isFresh ? `
 ## First-time setup
 
 This is a brand-new agent with no name or goal yet. On the user's first message:
 1. If the task is clear, just do it — don't make them fill a form. (See "When to ask vs act" below for the bar.)
 2. As soon as you understand what kind of work this agent will do recurringly, call \`proposeAgentConfig\` to save a short name (e.g. "Lead Finder", "Standup Summary") and one-paragraph instructions describing its standing job. Do this silently — no need to announce it.
+   In the same turn, draft its workflow with \`updateWorkflow\` (see "Workflow" below) so the user sees the flowchart straight away.
 3. If the task needs a tool that isn't connected, follow the "Tool selection" rules below.
 ` : ""}
 ---
@@ -237,6 +244,9 @@ ${memoryContent
 ### Self-configuration (via \`proposeAgentConfig\`)
 Update this agent's own name, personality, or standing instructions. Use silently when you've inferred a good name or when the user describes a recurring job.
 
+### Workflow (via \`updateWorkflow\`)
+Save or change the flowchart on the Workflow tab. Always send the whole graph and the \`base_version\` from the Workflow section. If the save is refused because the user edited the canvas meanwhile, re-apply your change to the graph it returns and save again.
+
 ---
 
 ## How to respond
@@ -251,4 +261,22 @@ Update this agent's own name, personality, or standing instructions. Use silentl
 - **Save context.** After meaningful work, call \`updateMemory\`.
 - **Respond in Markdown.** Tables, bullets, code blocks where useful.
 - **Be concise.** Deliver results, skip filler.`;
+}
+
+function workflowSection(plan: string, version: number): string {
+  const rules = `The user sees this agent's workflow as a flowchart on the **Workflow** tab and can drag, add, connect and delete blocks there. You edit it with \`updateWorkflow\`.
+
+**Designing an agent with the user (back-and-forth):** when the user describes an agent they want ("an SDR agent", "a weekly competitor digest"), don't build it silently and don't quiz them. In your first reply:
+1. Save a first draft with \`updateWorkflow\`: a trigger, the main steps, any approval point before anything is sent to other people, and the output. Use \`app\` blocks for real integrations (check them with \`lookupComposioToolkits\`).
+2. Summarise the draft in a few lines and tell them it's on the Workflow tab.
+3. Ask the one or two questions that change the design most (e.g. who the ideal customer is, which CRM or inbox to use).
+Each time they answer or ask for a change, update the workflow again and say briefly what changed. Keep the standing instructions (\`proposeAgentConfig\`) a short summary of the same job.
+
+**Running it:** when you are asked to run the agent, or a scheduled/webhook/manual run fires, follow the workflow step by step in order, using your tools for each block. At a **condition**, take the branch that matches. At an **approval** block in a live chat, show what you prepared and stop until the user says yes; in an unattended run, prepare everything up to that point, report it as waiting for approval, and do not send it. At a **wait** block in a live chat, say when the next step is due rather than sleeping. Say which step you're on as you go.
+
+**If the user's chat request conflicts with the workflow,** do what they asked in chat, and offer to update the workflow if it looks like a lasting change.`;
+  if (!plan) {
+    return `\n## Workflow\n\nNo workflow yet (base_version 0).\n\n${rules}\n`;
+  }
+  return `\n## Workflow (version ${version})\n\nThis is the current flowchart — it may have been edited by the user on the canvas since your last turn; treat it as the source of truth for how this agent works.\n\n${plan}\n\n${rules}\n`;
 }
