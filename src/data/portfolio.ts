@@ -33,6 +33,13 @@ export interface PortfolioProject {
   eyebrow?: string;
   /** One real, measured line on how the factory delivered it. Never an unmeasured outcome. */
   proof?: string;
+  /** Heading for the proof box. Defaults to "Built on the factory"; own products that predate it say so. */
+  proofLabel?: string;
+  /**
+   * How the factory delivered it, for the "Delivery on the factory" block of the case study:
+   * real figures from the build (time, units of work, tests) and what people held the gate on.
+   */
+  delivery?: { stats: { value: string; label: string }[]; points: string[] };
   /**
    * The client's own words, or the business outcome they measured, for the card and case study.
    * Only ever a real quote or a measured figure, given by the client; leave it out until then.
@@ -71,7 +78,7 @@ export const PORTFOLIO: PortfolioProject[] = [
       "Coding agents make an individual developer faster at an individual task. They do not scope a project, hold the architecture, sequence dependent work, prove that a change does what was asked, or keep the trail a client expects. We built a software factory that runs that whole path as one pipeline: scope, plan, document, ticket, implement, test and QA, with a person approving every verified change. It orchestrates Claude Code, Codex and Pi sessions in parallel sandboxes, runs each change in an in-app preview with a recorded walkthrough, and keeps only tests that are proven to catch the change. It is built to fit the business rather than the other way round: it connects to GitHub or GitLab, Jira or Linear, MCP servers and the models and subscriptions a company already pays for, and we customise templates, definition of done, review gates and stack conventions for each team. It runs hosted, self-hosted on the customer's own infrastructure, or set up and operated for them.",
     icon: "factory",
     gradient: "from-indigo-600 to-pink-500",
-    image: "/public/images/screenshots/software-factory.png",
+    image: "/public/images/screenshots/app/home-light.webp",
     stack: ["TypeScript", "Bun", "Hono", "PostgreSQL / SQLite", "Docker sandboxes", "Firecracker microVMs", "Claude Code", "Codex", "MCP"],
     glance: [
       { label: "Built for", value: "Software services firms delivering for clients, and product teams that want more delivery capacity without growing headcount at the same rate" },
@@ -90,7 +97,7 @@ export const PORTFOLIO: PortfolioProject[] = [
       { title: "Accountability", text: "Clients want to know why something was built and who approved it, long after the work is merged." },
     ],
     approach:
-      "We built the factory as our own delivery engine first: the other products in this portfolio were taken from requirement to production through it. That kept it honest. Every stage leaves something a person can check, the human gates stay where judgment matters, and anything that slowed real client work became a change to the pipeline. For each customer we then shape it to their process instead of asking them to adopt ours.",
+      "We built the factory as our own delivery engine first: the client systems in this portfolio were taken from requirement to production through it, and our own products moved onto it as it matured. That kept it honest. Every stage leaves something a person can check, the human gates stay where judgment matters, and anything that slowed real client work became a change to the pipeline. For each customer we then shape it to their process instead of asking them to adopt ours.",
     built: [
       {
         title: "A seven-stage pipeline from request to verified change",
@@ -146,7 +153,7 @@ export const PORTFOLIO: PortfolioProject[] = [
       "Admins decide which models and subscriptions each team or client project may use.",
     ],
     results: [
-      { title: "Our own products ship through it", text: "KiteReach, Mags and Easylogs were built and are iterated on through the factory." },
+      { title: "Our own products ship through it", text: "Since the factory went live in March 2026, KiteReach and Mags have shipped most of their work through it, and the client systems on this page were built on it from the first commit." },
       { title: "Seniors supervise, not hand-write", text: "Experienced engineers hold the architecture and review gates across several streams of work instead of writing each one." },
       { title: "Fits without a migration", text: "It attaches to the repositories, trackers and models a team already has, so adoption doesn't start with a rebuild." },
       { title: "A trail on every change", text: "Every merged change traces back to the requirement, ticket, tests and approval that produced it." },
@@ -164,7 +171,8 @@ export const PORTFOLIO: PortfolioProject[] = [
     tagline: "Sentence in, on-brand video out",
     group: "own",
     eyebrow: "Our product · SaaS · Content studio",
-    proof: "Live and on sale, with public pricing",
+    proof: "202 of its 328 commits shipped through the factory since March 2026",
+    proofLabel: "Iterated on the factory",
     summary:
       "An AI content studio that turns a website and a sentence into on-brand reels, short films and carousels, with the user approving the script and the look before anything renders.",
     overview:
@@ -259,14 +267,15 @@ export const PORTFOLIO: PortfolioProject[] = [
     tagline: "MicroVM sandboxes for AI agents",
     group: "own",
     eyebrow: "Our product · Developer platform",
-    proof: "Repeat runs down from ~4 s to ~0.1 s",
+    proof: "196 of its 236 control-plane commits shipped through the factory since March 2026",
+    proofLabel: "Iterated on the factory",
     summary:
       "Isolated sandboxes for AI agents: every run gets its own Firecracker microVM, cloned from a snapshot in milliseconds, with workspaces that persist between runs.",
     overview:
       "Mags Sandboxes is the sandbox platform for teams whose AI agents run code they wrote themselves: shell commands, package installs, dev servers and headless browsers. Containers on a shared host aren't a strong enough boundary for that, and ordinary VMs boot too slowly to sit inside an agent loop. We built a Go control plane that schedules jobs across bare-metal hosts. Each run is a copy-on-write clone of a pre-booted \"golden\" Firecracker snapshot, with workspaces that persist between runs. The same platform runs cloud Chromium browsers and sleeps idle VMs, waking them on demand. Developers use it through an npm CLI, Python and Node SDKs, a REST API or a web dashboard.",
     icon: "boxes",
     gradient: "from-slate-700 to-indigo-700",
-    image: "/public/images/screenshots/mags.png",
+    image: "/public/images/screenshots/mags-site.png",
     url: "https://mags.run",
     stack: ["Go", "gRPC", "PostgreSQL", "Redis", "Firecracker", "JuiceFS / NFS", "S3", "Chromium CDP"],
     glance: [
@@ -350,7 +359,7 @@ export const PORTFOLIO: PortfolioProject[] = [
     tagline: "Build and ship your tools to your cloud",
     group: "own",
     eyebrow: "Our product · Developer platform",
-    proof: "Deploys to your own servers, no lock-in",
+    proof: "Cloud deploys (May 2026) and the deploy canvas (August 2026), both built on the factory",
     summary:
       "Draw your stack on a canvas, point it at your own servers, and Mags builds every app in a disposable sandbox and deploys it with HTTPS, databases and rollbacks, with no platform lock-in.",
     overview:
@@ -448,7 +457,8 @@ export const PORTFOLIO: PortfolioProject[] = [
     tagline: "Logs, metrics and alerts, simplified",
     group: "own",
     eyebrow: "Our product · SaaS · Observability",
-    proof: "A full Django → Go rewrite, features intact",
+    proof: "Built in 2024–25, before the factory existed; a full Django → Go rewrite, features intact",
+    proofLabel: "Before the factory",
     summary:
       "Hosted log search, server metrics and alerting for small engineering teams, with an AI agent that answers questions by running real queries on your logs.",
     overview:
@@ -537,12 +547,18 @@ export const PORTFOLIO: PortfolioProject[] = [
   {
     slug: "accounts-payable-automation",
     // TODO(founder): add `quote` (client quote or measured business outcome) once the client has given one.
-    name: "AI-Assisted Accounts Payable",
+    name: "Invoice Processing Agent",
     client: "Multi-site retail operator, Australia",
     tagline: "Invoices, inbox to accounting system",
     group: "client",
     eyebrow: "Client · Australia · Multi-site retail",
     proof: "3 weeks from first commit to production",
+    delivery: { stats: [{ value: "3 weeks", label: "first commit to production" }, { value: "150+", label: "shipped iterations" }, { value: "600+", label: "automated tests" }, { value: "46", label: "database migrations" }],
+      points: [
+        "Real supplier invoices, statements and edge cases from the accounts team were the input to the scope and document stages, so every rule traces back to a document they sent.",
+        "The team reviewed working builds every week; each edge case they flagged became a rule and a permanent regression test.",
+        "AI does the reading, deterministic rules do the judging, and anything ambiguous goes to a person; the team decides how much to review.",
+      ] },
     summary:
       "A rules-first platform that reads every supplier invoice from a shared inbox, checks it, and sends it to the accounting system as a draft bill, so the accounts team verifies instead of retyping.",
     overview:
@@ -664,6 +680,12 @@ export const PORTFOLIO: PortfolioProject[] = [
     group: "client",
     eyebrow: "Client · United States · Dental practice",
     proof: "5 days from scaffold to a live phone number",
+    delivery: { stats: [{ value: "5 days", label: "scaffold to a live phone number" }, { value: "28", label: "commits" }, { value: "5", label: "database migrations" }, { value: "3", label: "signed mid-call tools" }],
+      points: [
+        "The practice's existing deployment scripts were the specification the factory scoped and planned from.",
+        "Built layer by layer: auth and tenancy, onboarding, the calendar, the call log, then the voice agent wired to the app's own endpoints.",
+        "The voice agent only calls the app through three signed endpoints, so every booking goes through the same tested rules as the dashboard.",
+      ] },
     summary:
       "A voice agent that answers the clinic phone when the desk is closed or busy, books real appointments into the calendar, takes messages and sends emergencies to the right place.",
     overview:
@@ -769,6 +791,12 @@ export const PORTFOLIO: PortfolioProject[] = [
     group: "client",
     eyebrow: "Client · India · Recruiting",
     proof: "12 days, 19 tickets to a working pilot",
+    delivery: { stats: [{ value: "12 days", label: "first commit to working pilot" }, { value: "19", label: "scoped tickets" }, { value: "62", label: "commits" }, { value: "113", label: "automated test cases" }],
+      points: [
+        "Each capability was its own ticket on its own branch, with written acceptance evidence of what was proven locally and what still needed live verification.",
+        "Tests landed with the tickets: the pilot finished with 42 test files and 12 runtime and provider check scripts.",
+        "Live calling stayed blocked behind approval flags until every gate, cost cap and provider check was in place.",
+      ] },
     summary:
       "A recruiter workspace where a voice agent holds the first screening call and the recruiter gets notes backed by the candidate's own words. Nothing is ranked or rejected automatically.",
     overview:
@@ -876,6 +904,12 @@ export const PORTFOLIO: PortfolioProject[] = [
     group: "client",
     eyebrow: "Client · India · Software testing services",
     proof: "894 commits over eight months, 217 test files",
+    delivery: { stats: [{ value: "8 months", label: "of weekly releases" }, { value: "894", label: "commits" }, { value: "217", label: "test files" }, { value: "39", label: "database migrations" }],
+      points: [
+        "Every change came with a written root cause, a before-and-after measurement and a regression check, recorded in the changelog.",
+        "Changes ran against the firm's real customer applications before they shipped, and the measurements decided when to change the design.",
+        "People held the gate on what counts as a pass: a guard refuses tests that verify nothing, and heals may never weaken a check.",
+      ] },
     summary:
       "A test automation platform that turns a user story into Playwright tests by driving a real browser one step at a time, then explains and heals failures without weakening a single check.",
     overview:
