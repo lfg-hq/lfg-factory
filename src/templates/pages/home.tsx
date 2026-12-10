@@ -20,12 +20,6 @@ import type { BlogPost } from "../../utils/blog.ts";
  * Claude Code / Codex / Gemini / open-weight models, Docker or Firecracker sandboxes.
  */
 
-const TRUST: Array<[icon: string, label: string]> = [
-  ["server", "Your repos and infra, MIT core"],
-  ["flask-conical", "End-to-end tests and live previews"],
-  ["users", "Set up by our engineers"],
-];
-
 const STACK_TAGS = [
   "GitHub",
   "GitLab",
@@ -194,7 +188,7 @@ export const HomePage = ({ posts = [], turnstileSiteKey = "" }: { posts?: BlogPo
 <html lang="en" class="scroll-smooth">
 <head>
 ${SiteHead({
-  title: "LFG | An AI software factory for your engineering team",
+  title: "LFG | Your own AI software factory",
   description: "LFG is an open-source AI software factory: scoping, planning, ticketing, implementation and end-to-end testing in one pipeline on your own repos. Works with Claude Code, Codex, Pi or a custom harness, on subscriptions or API tokens. Our team sets it up in 2 weeks.",
   path: "/",
   image: "/public/images/social/home-og.jpg",
@@ -288,14 +282,14 @@ ${SiteNav({ active: "home" })}
   <section class="h-top pt-32 sm:pt-40 pb-20">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mx-auto text-center">
-        <p class="h-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] mb-7 animate-fade-up">
-          <span class="h-pill-dot"></span>Open-source AI software factory
-        </p>
         <h1 class="h-ink font-display font-semibold text-4xl sm:text-6xl leading-[1.05] tracking-tight animate-fade-up">
-          We build your team an <span class="h-accent">AI software factory.</span>
+          Your own <span class="h-accent">AI software factory.</span>
         </h1>
-        <p class="h-muted text-lg sm:text-xl mt-6 leading-relaxed animate-fade-up">
-          One pipeline takes every request from scope to a tested pull request: scoping, planning, ticketing, implementation and end-to-end testing. Your engineers approve every merge. Running on your own repos in 2 weeks.
+        <p class="h-ink font-display font-medium text-xl sm:text-2xl tracking-tight mt-5 animate-fade-up">
+          Open source, on your infrastructure, set up by our engineers.
+        </p>
+        <p class="h-muted text-base sm:text-lg mt-5 leading-relaxed max-w-2xl mx-auto animate-fade-up">
+          One pipeline takes every request from scope to a tested pull request: scoping, planning, ticketing, implementation and end-to-end testing. Your engineers approve every merge, and it runs on your repos within 2 weeks.
         </p>
         <div class="flex flex-col sm:flex-row gap-3 justify-center mt-9 animate-fade-up">
           <a href="/?intent=pilot#start" data-intent="pilot" data-focus-form class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
@@ -308,9 +302,6 @@ ${SiteNav({ active: "home" })}
         <p class="h-muted text-sm mt-7 animate-fade-up">
           Works with <span class="h-ink font-semibold">Claude Code, Codex, Pi or your own harness</span>, on subscriptions or API tokens, with any model.
         </p>
-        <ul class="h-trust grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center gap-x-6 gap-y-3 mt-5 text-sm lg:-mx-20 animate-fade-up">
-          ${TRUST.map(([icon, label]) => html`<li class="inline-flex items-center gap-2 justify-center sm:justify-start"><i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i>${label}</li>`)}
-        </ul>
       </div>
 
       <!-- The product, opening on Tickets (stage 03) to match the backlog-to-PR promise -->
