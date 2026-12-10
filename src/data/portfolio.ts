@@ -904,7 +904,7 @@ export const PORTFOLIO: PortfolioProject[] = [
     tagline: "AI test automation on live web apps",
     group: "client",
     eyebrow: "Client · India · Software testing services",
-    proof: "894 commits over eight months, 217 test files",
+    proof: "Eight months of continuous weekly releases",
     delivery: { stats: [{ value: "8 months", label: "of weekly releases" }, { value: "894", label: "commits" }, { value: "217", label: "test files" }, { value: "39", label: "database migrations" }],
       points: [
         "Every change came with a written root cause, a before-and-after measurement and a regression check, recorded in the changelog.",

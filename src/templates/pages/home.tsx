@@ -7,13 +7,13 @@ import { getPortfolioProject } from "../../data/portfolio.ts";
 import type { BlogPost } from "../../utils/blog.ts";
 
 /**
- * Homepage — founder-led software factory & select builds.
+ * Homepage: the software factory for teams, and select client builds. Written in the team's voice ("we").
  *
  * Designed for two concrete goals:
- *   1. Founding Factory Pilots — help engineering teams & software services firms
+ *   1. Founding Factory Pilots: help engineering teams & software services firms
  *      stand up LFG on their own repos in 2 weeks using the Claude/Codex plans
  *      they already pay for.
- *   2. Select Client Builds — ship production AI systems, voice/workflow agents,
+ *   2. Select Client Builds: ship production AI systems, voice/workflow agents,
  *      and web apps directly on top of the factory, starting with a contained sprint.
  *
  * Claims stay strictly inside what ships today: GitHub & GitLab, Linear & Jira,
@@ -24,7 +24,7 @@ const TRUST: Array<[icon: string, label: string]> = [
   ["wallet", "Free to self-host (MIT core)"],
   ["server", "Runs on your repos & infra"],
   ["flask-conical", "Proven tests + live previews"],
-  ["user-check", "Founder-led, zero handoffs"],
+  ["users", "Built and run by one team"],
 ];
 
 const STACK_TAGS = [
@@ -61,7 +61,7 @@ const PILLARS: Array<{ id?: string; icon: string; title: string; body: string }>
   {
     icon: "shuffle",
     title: "Runs on the AI plans you already pay for",
-    body: "Bring Claude Code, Codex, Gemini, or open-weight models like DeepSeek, Kimi, and GLM—on existing team subscriptions or API keys. Route planning, coding, and review to different models with zero vendor lock-in.",
+    body: "Bring Claude Code, Codex, Gemini, or open-weight models like DeepSeek, Kimi, and GLM, on existing team subscriptions or API keys. Route planning, coding, and review to different models with zero vendor lock-in.",
   },
   {
     icon: "box",
@@ -72,27 +72,27 @@ const PILLARS: Array<{ id?: string; icon: string; title: string; body: string }>
     id: "governance",
     icon: "shield-check",
     title: "Your repos, your rules, your approval gate",
-    body: "Open-source MIT core that deploys in your VPC or on-prem. Pull requests land under your existing branch protection with full traceability from requirement to diff—and nothing merges without a named engineer approving it.",
+    body: "Open-source MIT core that deploys in your VPC or on-prem. Pull requests land under your existing branch protection with full traceability from requirement to diff, and nothing merges without a named engineer approving it.",
   },
 ];
 
 /** The factory's seven stages, in order; the showcase groups its screens under them. */
 const STAGES = ["Scope", "Plan", "Document", "Ticket", "Implement", "Test", "QA"];
 
-/** Four real client systems shipped through the factory — no repeated duration text. */
+/** Four real client systems shipped through the factory. Each card reads as one sentence: the figure, then what it measures. */
 const PROOF: Array<{ slug: string; metric: string; submetric: string; name: string; client: string; body: string }> = [
   {
     slug: "tia",
-    metric: "894 commits",
-    submetric: "8 months · 217 test files",
-    name: "TIA — AI Test Automation",
+    metric: "8 months",
+    submetric: "of continuous weekly releases",
+    name: "TIA: AI Test Automation",
     client: "Software Testing Services Firm · India",
     body: "Playwright automation platform that observes live web apps step by step, compiles working paths into plain tests, and heals locators without weakening assertions.",
   },
   {
     slug: "accounts-payable-automation",
     metric: "3 weeks",
-    submetric: "First commit to production · 600+ tests",
+    submetric: "from first commit to production",
     name: "Invoice Processing Platform",
     client: "Multi-site Retail Operator · Australia",
     body: "Rules-first accounts payable system extracting supplier PDFs, emails, and links with quoted evidence, reconciling statements, and staging draft bills in Xero.",
@@ -100,7 +100,7 @@ const PROOF: Array<{ slug: string; metric: string; submetric: string; name: stri
   {
     slug: "screenline",
     metric: "12 days",
-    submetric: "19 scoped tickets · 113 test cases",
+    submetric: "from first commit to a working pilot",
     name: "Screenline Voice Screening",
     client: "Recruiting Firm · India",
     body: "Recruiter workspace where a realtime voice agent runs consented first-round phone screens and returns verbatim quote-backed notes with human-in-the-loop gates.",
@@ -108,7 +108,7 @@ const PROOF: Array<{ slug: string; metric: string; submetric: string; name: stri
   {
     slug: "ringdesk",
     metric: "5 days",
-    submetric: "Scaffold to live clinic phone line",
+    submetric: "from scaffold to a live clinic phone line",
     name: "RingDesk AI Front Desk",
     client: "Dental Practice · United States",
     body: "Multi-tenant voice agent handling overflow and after-hours clinic calls, checking real Cal.com availability, booking confirmed slots, and routing emergencies safely.",
@@ -128,11 +128,11 @@ const OWN_PRODUCTS = [
 const FAQ: Array<{ q: string; a: string; link?: [href: string, label: string] }> = [
   {
     q: "What does it cost?",
-    a: "LFG itself is free: the core is MIT-licensed and you can self-host it without ever talking to me. Model usage is billed to your own Claude, Codex or API accounts and is never resold through me. What you pay for is my time. Pilot setup is at reduced founding rates for the first three teams, and client builds are quoted against a written scope before any work starts.",
+    a: "LFG itself is free: the core is MIT-licensed and you can self-host it without ever talking to us. Model usage is billed to your own Claude, Codex or API accounts and is never resold through us. What you pay for is our engineering time. Pilot setup is at reduced founding rates for the first three teams, and client builds are quoted against a written scope before any work starts.",
   },
   {
-    q: "You're one person. What happens if you're unavailable?",
-    a: "The factory does not depend on me to keep running. It is MIT-licensed, installed on your infrastructure, and wired to your own repos, tracker and model accounts, so the pilot ends with a setup your team can operate without me. On client builds, all code, tests, docs and infra config land in your repository from the first commit, so any engineer can pick the work up.",
+    q: "What happens if we stop working together?",
+    a: "The factory keeps running. It is MIT-licensed, installed on your infrastructure, and wired to your own repos, tracker and model accounts, so the pilot ends with a setup your team can operate on its own. On client builds, all code, tests, docs and infra config land in your repository from the first commit, so any engineer can pick the work up.",
   },
   {
     q: "Does our code leave our infrastructure?",
@@ -146,7 +146,7 @@ const FAQ: Array<{ q: string; a: string; link?: [href: string, label: string] }>
   },
   {
     q: "What happens after the two-week pilot, and what if it doesn't work for us?",
-    a: "You compare delivery speed and review load against your own baseline, on your own tickets, and decide from that. If it works, keep running the MIT setup yourself or have me keep customising and operating it. If it doesn't, you stop there. There is no lock-in contract either way, and nothing merged without your own engineer approving it.",
+    a: "You compare delivery speed and review load against your own baseline, on your own tickets, and decide from that. If it works, keep running the MIT setup yourself or have us keep customising and operating it. If it doesn't, you stop there. There is no lock-in contract either way, and nothing merged without your own engineer approving it.",
   },
   {
     q: "Can I try it before talking to you?",
@@ -182,7 +182,7 @@ const proofCard = (c: (typeof PROOF)[number]) => {
       <span class="h-pill text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0">Client build</span>
     </div>
     <p class="h-accent font-display font-semibold text-3xl sm:text-4xl tracking-tight mt-5">${c.metric}</p>
-    <p class="h-muted text-xs font-medium mt-1">${c.submetric}</p>
+    <p class="h-muted text-sm font-medium mt-1">${c.submetric}</p>
     <div class="h-rule my-5"></div>
     <h3 class="h-ink font-display font-semibold text-lg">${c.name}</h3>
     <p class="h-muted text-sm leading-relaxed mt-1.5">${c.body}</p>
@@ -190,16 +190,13 @@ const proofCard = (c: (typeof PROOF)[number]) => {
   </a>`;
 };
 
-const callHref = FOUNDER.bookingUrl ?? "/?intent=call#start";
-const callExternal = Boolean(FOUNDER.bookingUrl);
-
 export const HomePage = ({ posts = [], turnstileSiteKey = "" }: { posts?: BlogPost[]; turnstileSiteKey?: string }) => html`
 <!DOCTYPE html>
 <html lang="en" class="scroll-smooth">
 <head>
 ${SiteHead({
   title: "LFG | Ship verified software faster with an AI software factory",
-  description: "Open-source, model-agnostic AI software factory. Set it up on your repos with me in a 2-week founding pilot, or hire me to ship your next production AI or web system on top of it.",
+  description: "Open-source, model-agnostic AI software factory. Set it up on your repos with our team in a 2-week pilot, or have us ship your next production AI or web system on top of it.",
   path: "/",
   image: "/public/images/social/home-og.jpg",
 })}
@@ -296,27 +293,19 @@ ${SiteNav({ active: "home" })}
           <span class="h-pill-dot"></span>Open-source AI software factory · Free to self-host
         </p>
         <h1 class="h-ink font-display font-semibold text-4xl sm:text-6xl leading-[1.05] tracking-tight animate-fade-up">
-          Ship verified software faster — <span class="h-accent">on the AI plans you already pay for.</span>
+          Ship verified software faster <span class="h-accent">on the AI plans you already pay for.</span>
         </h1>
         <p class="h-muted text-lg sm:text-xl mt-6 leading-relaxed animate-fade-up">
-          LFG turns backlog tickets into tested, previewed pull requests on your own repos, using your team's Claude Code and Codex subscriptions, with an engineer approving every merge. I set it up with your team in a 2-week pilot.
+          LFG turns backlog tickets into tested, previewed pull requests on your own repos, using your team's Claude Code and Codex subscriptions, with an engineer approving every merge. We set it up with your team in a 2-week pilot.
         </p>
         <div class="flex flex-col sm:flex-row gap-3 justify-center mt-9 animate-fade-up">
-          <a href="${callHref}" ${callExternal ? html`target="_blank" rel="noopener noreferrer"` : html`data-intent="call" data-focus-form`} class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
-            Book a 15-min call <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
+          <a href="/?intent=pilot#start" data-intent="pilot" data-focus-form class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+            Start a 2-week pilot <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
           </a>
-          <a href="#offers" class="h-btn-secondary px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
-            See the 2-week pilot
-          </a>
-          <a href="/self-host/" class="h-btn-secondary px-5 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+          <a href="/self-host/" class="h-btn-secondary px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
             ${GITHUB_ICON} Self-host it free
           </a>
         </div>
-        <p class="h-muted text-sm mt-5 animate-fade-up">
-          Not ready for a call? <a href="/auth/register" class="h-ink font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-indigo-400">Try the hosted app</a>
-          <span class="mx-1.5" aria-hidden="true">&middot;</span>
-          Need a system built for you instead? <a href="#offers" class="h-ink font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-indigo-400">See client builds</a>
-        </p>
         <ul class="h-trust grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center gap-x-6 gap-y-3 mt-8 text-sm lg:-mx-20 animate-fade-up">
           ${TRUST.map(([icon, label]) => html`<li class="inline-flex items-center gap-2 justify-center sm:justify-start"><i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i>${label}</li>`)}
         </ul>
@@ -325,7 +314,7 @@ ${SiteNav({ active: "home" })}
       <!-- The product, opening on Tickets (stage 04) to match the backlog-to-PR promise -->
       <div class="h-wash relative mt-16 sm:mt-20 animate-fade-up" style="animation-delay:.12s">
         ${showcase([
-          { ...SHOTS.board, tab: "Whiteboard", stage: "Scope" },
+          { ...SHOTS.analysis, tab: "Technical analysis", stage: "Scope" },
           { ...SHOTS.flows, tab: "Key flows", stage: "Plan" },
           { ...SHOTS.design, tab: "Design preview", stage: "Plan" },
           { ...SHOTS.prd, tab: "PRD", stage: "Document" },
@@ -358,7 +347,7 @@ ${SiteNav({ active: "home" })}
         <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-4">Proven in production</p>
         <h2 class="h-ink font-display font-semibold text-3xl md:text-4xl tracking-tight">Real client systems already shipped through this factory.</h2>
         <p class="h-muted text-lg mt-4 leading-relaxed">
-          LFG wasn't built in a vacuum. I built it to deliver production software for real clients and my own products—every system below went from spec to production on this pipeline.
+          LFG wasn't built in a vacuum. We built it to deliver production software for real clients and our own products. Every system below went from spec to production on this pipeline.
         </p>
       </div>
 
@@ -369,7 +358,7 @@ ${SiteNav({ active: "home" })}
       <!-- Own live products strip -->
       <div class="h-quiet rounded-2xl p-5 sm:p-6 mt-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-          <span class="h-muted font-semibold text-xs uppercase tracking-[0.1em]">Also powering my own live products:</span>
+          <span class="h-muted font-semibold text-xs uppercase tracking-[0.1em]">Also powering our own live products:</span>
           ${OWN_PRODUCTS.map((op) => html`
             <a href="/portfolio/${op.slug}/" class="h-ink hover:text-brand-600 font-semibold transition-colors inline-flex items-center gap-1.5">
               ${op.name} <span class="h-muted font-normal hidden sm:inline">(${op.note})</span>
@@ -386,7 +375,7 @@ ${SiteNav({ active: "home" })}
   <section id="offers" class="h-top py-24">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mb-12">
-        <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-4">Work with me</p>
+        <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-4">Work with us</p>
         <h2 class="h-ink font-display font-semibold text-3xl md:text-4xl tracking-tight">Two concrete ways we can start.</h2>
         <p class="h-muted text-lg mt-4 leading-relaxed">
           No 6-month contracts or enterprise sales cycles. Whether you want your own team running this pipeline or need a production system shipped fast, we start small so you can judge the output first.
@@ -414,39 +403,34 @@ ${SiteNav({ active: "home" })}
             <li class="flex items-start gap-3">
               <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 font-mono text-xs font-bold">01</span>
               <div>
-                <p class="h-ink font-semibold">Week 1 — Wired into your stack</p>
-                <p class="h-muted leading-relaxed mt-0.5">I personally install LFG on your infra (or hosted), connect GitHub/GitLab, Linear/Jira, your existing AI subscriptions, and configure your coding standards and review gates.</p>
+                <p class="h-ink font-semibold">Week 1: wired into your stack</p>
+                <p class="h-muted leading-relaxed mt-0.5">We install LFG on your infra (or hosted), connect GitHub/GitLab, Linear/Jira, your existing AI subscriptions, and configure your coding standards and review gates.</p>
               </div>
             </li>
             <li class="flex items-start gap-3">
               <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 font-mono text-xs font-bold">02</span>
               <div>
-                <p class="h-ink font-semibold">Weeks 1–2 — Run one real backlog</p>
-                <p class="h-muted leading-relaxed mt-0.5">We put real tickets through the 7-stage pipeline into isolated sandboxes, with proven tests and live previews—your lead engineer holds the merge gate.</p>
+                <p class="h-ink font-semibold">Weeks 1 and 2: run one real backlog</p>
+                <p class="h-muted leading-relaxed mt-0.5">We put real tickets through the 7-stage pipeline into isolated sandboxes, with proven tests and live previews. Your lead engineer holds the merge gate.</p>
               </div>
             </li>
             <li class="flex items-start gap-3">
               <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 font-mono text-xs font-bold">03</span>
               <div>
-                <p class="h-ink font-semibold">End of week 2 — Measure &amp; keep it</p>
-                <p class="h-muted leading-relaxed mt-0.5">Compare delivery speed and review load against your own baseline. Keep the MIT setup running internally, or have me keep customizing and operating it.</p>
+                <p class="h-ink font-semibold">End of week 2: measure and keep it</p>
+                <p class="h-muted leading-relaxed mt-0.5">Compare delivery speed and review load against your own baseline. Keep the MIT setup running internally, or have us keep customizing and operating it.</p>
               </div>
             </li>
           </ul>
 
           <div class="h-quiet rounded-xl p-4 mt-6 text-xs sm:text-sm h-muted leading-relaxed">
-            <strong class="h-ink">What it costs:</strong> The software is free (MIT) and model usage stays on your own Claude or Codex accounts. The only fee is my setup time, at reduced founding rates for my first 3 teams in exchange for candid feedback and a case study if it delivers.
+            <strong class="h-ink">What it costs:</strong> The software is free (MIT) and model usage stays on your own Claude or Codex accounts. The only fee is our setup time, at reduced founding rates for the first 3 teams in exchange for candid feedback and a case study if it delivers.
           </div>
 
-          <div class="mt-auto pt-7 flex flex-col sm:flex-row sm:items-center gap-3">
-            <a href="/?intent=pilot#start" data-intent="pilot" data-focus-form class="h-btn-accent group px-5 py-3 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+          <div class="mt-auto pt-7">
+            <a href="/?intent=pilot#start" data-intent="pilot" data-focus-form class="h-btn-accent group w-full sm:w-auto px-6 py-3 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors">
               Apply for a founding pilot <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
             </a>
-            <div class="flex items-center justify-center sm:justify-start gap-4 text-xs font-semibold h-muted">
-              <a href="/software-services/" class="hover:text-brand-600 transition-colors">For agencies</a>
-              <span aria-hidden="true">&middot;</span>
-              <a href="/self-host/" class="hover:text-brand-600 transition-colors">Self-host</a>
-            </div>
           </div>
         </div>
 
@@ -456,11 +440,11 @@ ${SiteNav({ active: "home" })}
             <span class="h-pill-emerald inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] px-3 py-1 rounded-full">
               Select Client Builds
             </span>
-            <span class="h-muted text-xs font-mono font-semibold">1–6 weeks</span>
+            <span class="h-muted text-xs font-mono font-semibold">1 to 6 weeks</span>
           </div>
-          <h3 class="h-ink font-display font-semibold text-2xl tracking-tight">Have me build your next production system</h3>
+          <h3 class="h-ink font-display font-semibold text-2xl tracking-tight">Have us build your next production system</h3>
           <p class="h-muted text-sm sm:text-base leading-relaxed mt-3">
-            For founders and operators who need production AI agents, operational automation, or multi-tenant web apps—shipped fast by a principal engineer using the factory.
+            For founders and operators who need production AI agents, operational automation, or multi-tenant web apps, shipped by our engineers on the factory.
           </p>
 
           <div class="h-rule my-6"></div>
@@ -470,13 +454,13 @@ ${SiteNav({ active: "home" })}
               <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="zap" class="w-3.5 h-3.5"></i></span>
               <div>
                 <p class="h-ink font-semibold">Start with a 1-week scoped sprint</p>
-                <p class="h-muted leading-relaxed mt-0.5">Test me on one contained feature, workflow agent, or architecture slice. You see real code, tests, and a live preview before committing to a full build.</p>
+                <p class="h-muted leading-relaxed mt-0.5">Test us on one contained feature, workflow agent, or architecture slice. You see real code, tests, and a live preview before committing to a full build.</p>
               </div>
             </li>
             <li class="flex items-start gap-3">
               <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="layers" class="w-3.5 h-3.5"></i></span>
               <div>
-                <p class="h-ink font-semibold">2–6 week production delivery</p>
+                <p class="h-ink font-semibold">2 to 6 week production delivery</p>
                 <p class="h-muted leading-relaxed mt-0.5">Written spec and acceptance criteria up front so there are zero surprises. Every milestone ships to a clickable preview URL you can verify yourself.</p>
               </div>
             </li>
@@ -490,15 +474,12 @@ ${SiteNav({ active: "home" })}
           </ul>
 
           <div class="h-quiet rounded-xl p-4 mt-6 text-xs sm:text-sm h-muted leading-relaxed">
-            <strong class="h-ink">Best fit:</strong> Production AI/voice agents, back-office automation, developer tools, and full-stack SaaS—not brochure sites or staff augmentation.
+            <strong class="h-ink">Best fit:</strong> Production AI/voice agents, back-office automation, developer tools, and full-stack SaaS. Not brochure sites or staff augmentation.
           </div>
 
-          <div class="mt-auto pt-7 flex flex-col sm:flex-row sm:items-center gap-3">
-            <a href="/?intent=project#start" data-intent="project" data-focus-form class="h-btn-primary group px-5 py-3 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+          <div class="mt-auto pt-7">
+            <a href="/?intent=project#start" data-intent="project" data-focus-form class="h-btn-primary group w-full sm:w-auto px-6 py-3 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors">
               Discuss a build <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
-            </a>
-            <a href="/services/" class="text-xs font-semibold h-muted hover:text-brand-600 transition-colors text-center sm:text-left">
-              How client engagements work &rarr;
             </a>
           </div>
         </div>
@@ -513,7 +494,7 @@ ${SiteNav({ active: "home" })}
       <p class="text-xs font-semibold uppercase tracking-[0.14em] mb-4" style="color:#A5B4FC">Already using Claude Code or Codex?</p>
       <h2 class="font-display font-semibold text-3xl md:text-4xl lg:text-[2.6rem] text-white leading-tight tracking-tight">Writing code got fast.<br class="hidden sm:block"> <span style="color:#A5B4FC">Everything around it broke.</span></h2>
       <p class="text-lg mt-6 max-w-3xl leading-relaxed" style="color:#A1A1AA">
-        Coding agents make one developer faster at one file—they don't scope requirements, sequence dependent tickets, prove tests catch regressions, or spin up previews. LFG doesn't replace Claude Code or Codex; it puts a repeatable delivery pipeline around them.
+        Coding agents make one developer faster at one file. They don't scope requirements, sequence dependent tickets, prove tests catch regressions, or spin up previews. LFG doesn't replace Claude Code or Codex; it puts a repeatable delivery pipeline around them.
       </p>
       <div class="mt-14 grid md:grid-cols-2 gap-6">
         <div class="rounded-2xl border border-white/10 p-8">
@@ -573,7 +554,7 @@ ${SiteNav({ active: "home" })}
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
         <div>
           <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-2">Notes from building</p>
-          <h2 class="h-ink font-display font-semibold text-2xl sm:text-3xl tracking-tight">How I think about software factories.</h2>
+          <h2 class="h-ink font-display font-semibold text-2xl sm:text-3xl tracking-tight">How we think about software factories.</h2>
         </div>
         <a href="/blog/" class="h-ink group inline-flex items-center gap-1.5 text-sm font-semibold">All articles <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
       </div>
@@ -610,38 +591,29 @@ ${SiteNav({ active: "home" })}
     </div>
   </section>
 
-  <!-- ═══════════ FINAL LOW-FRICTION CTA ═══════════ -->
+  <!-- ═══════════ CONTACT: ONE FORM, TWO WAYS IN ═══════════ -->
   <section id="start" class="h-top py-24">
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="text-center mb-10">
-        <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-3">Start a conversation</p>
-        <h2 id="start-heading" class="h-ink font-display font-semibold text-3xl md:text-5xl tracking-tight leading-tight">Let's talk for 15 minutes.</h2>
+        <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-3">Get started</p>
+        <h2 id="start-heading" class="h-ink font-display font-semibold text-3xl md:text-5xl tracking-tight leading-tight">Start a 2-week factory pilot.</h2>
         <p id="start-sub" class="h-muted text-lg leading-relaxed mt-4 max-w-2xl mx-auto">
-          Tell me whether you want to test a 2-week factory pilot on your repo or have me build a system for you. A sentence or two is plenty—I'll reply personally within one business day.
+          We wire LFG into one of your repos on your existing Claude or Codex plans, run real tickets through it, and measure verified PR output over two weeks.
         </p>
-        ${FOUNDER.bookingUrl ? html`
-        <div class="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
-          <a href="${FOUNDER.bookingUrl}" target="_blank" rel="noopener noreferrer" class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
-            <i data-lucide="calendar" class="w-4 h-4"></i> Pick a 15-min slot on my calendar <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
-          </a>
-        </div>` : ""}
       </div>
 
       <div class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xl">
         <form id="start-form" class="space-y-5">
           <!-- Segmented intent picker -->
           <div>
-            <label class="text-xs font-semibold text-slate-600 mb-2 block">What would you like to talk about?</label>
-            <input type="hidden" name="intent" id="intent-input" value="call" />
-            <div class="grid sm:grid-cols-3 gap-2" role="group" aria-label="Conversation topic">
-              <button type="button" class="intent-tab rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-center cursor-pointer" data-pick-intent="call" aria-pressed="true">
-                15-min intro call
-              </button>
-              <button type="button" class="intent-tab rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-center cursor-pointer" data-pick-intent="pilot" aria-pressed="false">
-                2-week factory pilot
+            <label class="text-xs font-semibold text-slate-600 mb-2 block">What do you need?</label>
+            <input type="hidden" name="intent" id="intent-input" value="pilot" />
+            <div class="grid sm:grid-cols-2 gap-2" role="group" aria-label="What you need">
+              <button type="button" class="intent-tab rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-center cursor-pointer" data-pick-intent="pilot" aria-pressed="true">
+                Set up the factory for our team
               </button>
               <button type="button" class="intent-tab rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-center cursor-pointer" data-pick-intent="project" aria-pressed="false">
-                Custom build / services
+                Build a system for us
               </button>
             </div>
           </div>
@@ -658,25 +630,20 @@ ${SiteNav({ active: "home" })}
           </div>
 
           <div>
-            <label id="brief-label" class="text-xs font-semibold text-slate-600 mb-1 block">Quick note (optional for a call)</label>
-            <textarea name="brief" id="brief-input" rows="3" placeholder="A sentence or two is plenty—your repo/team size, what you're looking to build, or preferred times for a 15-min chat." class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none bg-white resize-none"></textarea>
+            <label id="brief-label" class="text-xs font-semibold text-slate-600 mb-1 block">What repo or backlog would we pilot on? *</label>
+            <textarea name="brief" id="brief-input" rows="3" required placeholder="Rough team size, stack, tracker, and the kind of tickets you would start with." class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none bg-white resize-none"></textarea>
           </div>
 
           ${turnstileSiteKey ? html`<div class="cf-turnstile" data-sitekey="${turnstileSiteKey}"></div>` : ""}
 
-          <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-            <button type="submit" class="flex-1 inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 text-white py-3 px-6 rounded-lg font-semibold text-sm transition-colors">
-              <i data-lucide="send" class="w-4 h-4"></i><span class="btn-text">Send note to Jitin</span>
-            </button>
-            <a href="mailto:${FOUNDER.email}" class="inline-flex items-center justify-center gap-2 border border-slate-200 bg-white text-slate-700 py-3 px-5 rounded-lg font-semibold text-sm hover:border-brand-400 hover:text-brand-700 transition-colors whitespace-nowrap">
-              <i data-lucide="mail" class="w-4 h-4"></i> Or email ${FOUNDER.email}
-            </a>
-          </div>
+          <button type="submit" class="w-full inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 text-white py-3 px-6 rounded-lg font-semibold text-sm transition-colors">
+            <i data-lucide="send" class="w-4 h-4"></i><span class="btn-text">Apply for a pilot</span>
+          </button>
 
-          <p class="text-xs text-slate-500 text-center">No sales sequence—you'll hear back directly from Jitin within one business day.</p>
+          <p class="text-xs text-slate-500 text-center">We reply within one business day. Prefer email? <a href="mailto:${FOUNDER.email}" class="font-semibold text-slate-700 hover:text-brand-700">${FOUNDER.email}</a></p>
 
           <div id="start-success" class="hidden text-center py-2 text-sm font-semibold text-emerald-600">
-            <i data-lucide="check-circle" class="w-4 h-4 inline mr-1"></i>Got it—I'll reply personally within one business day.
+            <i data-lucide="check-circle" class="w-4 h-4 inline mr-1"></i>Got it. We will reply within one business day.
           </div>
           <div id="start-error" class="hidden text-center py-2 text-sm text-red-500"></div>
         </form>
@@ -689,32 +656,22 @@ ${SiteNav({ active: "home" })}
 ${SiteFooter()}
 
 <script>
-  // ── Intent state: works from URL (?intent=pilot|project|call), CTAs, and tabs ──
+  // Intent state: set from the URL (?intent=pilot|project), from CTAs, and from the tabs
   (function () {
     var COPY = {
-      call: {
-        heading: "Let's talk for 15 minutes.",
-        sub: "No pitch deck—tell me what you're shipping or what's slowing your team down, and I'll be straight about whether LFG or a custom build is a fit.",
-        label: "Quick note (optional)",
-        placeholder: "A sentence or two is plenty—your team/project, or a couple times that work for a 15-min chat.",
-        required: false,
-        btn: "Request a 15-min call"
-      },
       pilot: {
-        heading: "Apply for a 2-week founding factory pilot.",
-        sub: "I'm working hands-on with 3 founding teams to wire LFG into one repo on your existing Claude or Codex plans and measure verified PR output in two weeks.",
+        heading: "Start a 2-week factory pilot.",
+        sub: "We wire LFG into one of your repos on your existing Claude or Codex plans, run real tickets through it, and measure verified PR output over two weeks.",
         label: "What repo or backlog would we pilot on? *",
-        placeholder: "Rough team size, stack (e.g. TypeScript/Go/Python), tracker (Linear/Jira), and the kind of tickets you'd start with.",
-        required: true,
-        btn: "Apply for founding pilot"
+        placeholder: "Rough team size, stack, tracker, and the kind of tickets you would start with.",
+        btn: "Apply for a pilot"
       },
       project: {
-        heading: "Tell me what you want to ship.",
-        sub: "Start with a 1-week scoped sprint or a 2–6 week production build. You get a written spec up front, live previews, and 100% of the code in your repo.",
+        heading: "Tell us what you want to ship.",
+        sub: "Start with a 1-week scoped sprint or a 2 to 6 week production build. You get a written spec up front, live previews, and 100% of the code in your repo.",
         label: "What are you looking to build? *",
-        placeholder: "A short description of the workflow, AI agent, or product—and roughly when you want it live.",
-        required: true,
-        btn: "Send project note"
+        placeholder: "A short description of the workflow, AI agent, or product, and roughly when you want it live.",
+        btn: "Send project brief"
       }
     };
 
@@ -727,16 +684,13 @@ ${SiteFooter()}
     var tabs = document.querySelectorAll('[data-pick-intent]');
 
     function setIntent(key) {
-      var k = COPY[key] ? key : 'call';
+      var k = COPY[key] ? key : 'pilot';
       var cfg = COPY[k];
       if (input) input.value = k;
       if (heading) heading.textContent = cfg.heading;
       if (sub) sub.textContent = cfg.sub;
       if (briefLabel) briefLabel.textContent = cfg.label;
-      if (brief) {
-        brief.placeholder = cfg.placeholder;
-        brief.required = cfg.required;
-      }
+      if (brief) brief.placeholder = cfg.placeholder;
       if (btnText) btnText.textContent = cfg.btn;
       tabs.forEach(function (t) {
         t.setAttribute('aria-pressed', t.getAttribute('data-pick-intent') === k ? 'true' : 'false');
@@ -751,9 +705,8 @@ ${SiteFooter()}
     try {
       var params = new URLSearchParams(window.location.search);
       var fromUrl = params.get('intent');
-      if (fromUrl && COPY[fromUrl]) setIntent(fromUrl);
-      else setIntent('call');
-    } catch (e) { setIntent('call'); }
+      setIntent(fromUrl);
+    } catch (e) { setIntent('pilot'); }
 
     // Same-page CTA clicks smoothly scroll and preselect intent
     document.addEventListener('click', function (e) {
@@ -803,7 +756,7 @@ ${SiteFooter()}
           err.classList.remove('hidden');
         }
       } catch (e2) {
-        err.textContent = 'Unable to submit. Email me directly at hello@lfg.run';
+        err.textContent = 'Unable to submit. Email us at hello@lfg.run';
         err.classList.remove('hidden');
       } finally {
         if (window.turnstile) { try { turnstile.reset(); } catch (e3) {} }

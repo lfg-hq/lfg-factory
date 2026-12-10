@@ -61,7 +61,7 @@ export const FOUNDER: {
   role: "Founder & Principal Engineer",
   photo: null, // TODO(founder): "/public/images/team/founder.jpg"
   background:
-    "I'm a solo founder and hands-on systems engineer. I built LFG, Mags (Firecracker microVM sandboxes & self-deploy), KiteReach, Easylogs, and production AI systems for clients across Australia, the US, and India. Every architecture call, factory setup, and merge gate is handled directly by me.",
+    "Jitin leads the LFG engineering team. The team built LFG, Mags (Firecracker microVM sandboxes and self-deploy), KiteReach, Easylogs, and production AI systems for clients across Australia, the US, and India.",
   email: "hello@lfg.run",
   linkedin: null, // TODO(founder): "https://linkedin.com/in/..."
   github: "https://github.com/jitinp",
@@ -93,10 +93,10 @@ export const CredibilityStrip = () => html`
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="flex flex-col md:flex-row md:items-center gap-8 md:gap-12">
         <div class="md:w-72 shrink-0">
-          <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-3">Who you work with</p>
-          <h2 class="h-ink font-display font-semibold text-2xl sm:text-3xl tracking-tight leading-tight">Direct to the builder. Zero handoffs.</h2>
-          <p class="h-muted text-sm leading-relaxed mt-3">No account managers, no junior delegation. The person who built the factory sets it up with you and reviews every pull request.</p>
-          <a href="/about/" class="h-ink group inline-flex items-center gap-1.5 text-sm font-semibold mt-4">More about how I work <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
+          <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-3">The team behind LFG</p>
+          <h2 class="h-ink font-display font-semibold text-2xl sm:text-3xl tracking-tight leading-tight">Direct to the engineers who built it.</h2>
+          <p class="h-muted text-sm leading-relaxed mt-3">No account managers and no handoffs. The team that built the factory sets it up with you and reviews every pull request.</p>
+          <a href="/about/" class="h-ink group inline-flex items-center gap-1.5 text-sm font-semibold mt-4">More about how we work <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
         </div>
         <div class="flex-1 min-w-0">${FounderCard()}</div>
       </div>
