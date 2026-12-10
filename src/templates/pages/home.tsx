@@ -47,7 +47,7 @@ const ADHOC = [
 
 const FACTORY = [
   "Scope, technical analysis, and acceptance criteria written before code",
-  "Independent QA tests proven to fail before the change and pass after",
+  "Independent tests proven to fail before the change and pass after, plus a live preview",
   "Orchestrates Claude Code, Codex, Gemini, or open-weight models per stage",
   "Isolated sandboxes, live branch previews, and a human approval gate on every PR",
 ];
@@ -66,7 +66,7 @@ const PILLARS: Array<{ id?: string; icon: string; title: string; body: string }>
   {
     icon: "box",
     title: "Isolated sandboxes and real verification",
-    body: "Every ticket runs on its own branch inside a Docker container on your server or a Firecracker microVM. A separate QA step writes tests from acceptance criteria and boots a live preview before a human ever reviews the PR.",
+    body: "Every ticket runs on its own branch inside a Docker container on your server or a Firecracker microVM. The Test stage writes tests from the acceptance criteria and boots a live preview before a human ever reviews the PR.",
   },
   {
     id: "governance",
@@ -76,8 +76,8 @@ const PILLARS: Array<{ id?: string; icon: string; title: string; body: string }>
   },
 ];
 
-/** The factory's seven stages, in order; the showcase groups its screens under them. */
-const STAGES = ["Scope", "Plan", "Document", "Ticket", "Implement", "Test", "QA"];
+/** The factory's five stages, in order; the showcase groups its screens under them. */
+const STAGES = ["Scope", "Plan", "Ticket", "Implement", "Test"];
 
 /** Four real client systems shipped through the factory. Each card reads as one sentence: the figure, then what it measures. */
 const PROOF: Array<{ slug: string; metric: string; submetric: string; name: string; client: string; body: string }> = [
@@ -141,7 +141,7 @@ const FAQ: Array<{ q: string; a: string; link?: [href: string, label: string] }>
   },
   {
     q: "We already use Claude Code or Codex. Why add this?",
-    a: "Keep them: LFG runs Claude Code and Codex as its workers. What it adds is the pipeline around them. Specs and acceptance criteria are written before code, a separate QA step writes tests proven to fail before the change and pass after, every ticket gets an isolated branch with a live preview, and a human approves every pull request.",
+    a: "Keep them: LFG runs Claude Code and Codex as its workers. What it adds is the pipeline around them. Specs and acceptance criteria are written before code, the Test stage writes tests proven to fail before the change and pass after, every ticket gets an isolated branch with a live preview, and a human approves every pull request.",
     link: ["/vs-coding-agents/", "LFG vs. Claude Code and Codex"],
   },
   {
@@ -311,9 +311,10 @@ ${SiteNav({ active: "home" })}
         </ul>
       </div>
 
-      <!-- The product, opening on Tickets (stage 04) to match the backlog-to-PR promise -->
+      <!-- The product, opening on Tickets (stage 03) to match the backlog-to-PR promise -->
       <div class="h-wash relative mt-16 sm:mt-20 animate-fade-up" style="animation-delay:.12s">
         ${showcase([
+          { ...SHOTS.prd, tab: "PRD", stage: "Scope" },
           { ...SHOTS.analysis, tab: "Technical analysis", stage: "Scope" },
           { ...SHOTS.flows, tab: "Key flows", stage: "Plan" },
           { ...SHOTS.design, tab: "Design preview", stage: "Plan" },
@@ -323,7 +324,7 @@ ${SiteNav({ active: "home" })}
           { ...SHOTS.execution, tab: "Agent at work", stage: "Implement" },
           { ...SHOTS.git, tab: "Git branches", stage: "Implement" },
           { ...SHOTS.evalPanel, tab: "Evals", stage: "Test" },
-          { ...branchPreview(), stage: "QA" },
+          { ...branchPreview(), stage: "Test" },
         ], { mode: "carousel", flat: true, eager: true, start: 4, stages: STAGES })}
       </div>
 
@@ -411,7 +412,7 @@ ${SiteNav({ active: "home" })}
               <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 font-mono text-xs font-bold">02</span>
               <div>
                 <p class="h-ink font-semibold">Weeks 1 and 2: run one real backlog</p>
-                <p class="h-muted leading-relaxed mt-0.5">We put real tickets through the 7-stage pipeline into isolated sandboxes, with proven tests and live previews. Your lead engineer holds the merge gate.</p>
+                <p class="h-muted leading-relaxed mt-0.5">We put real tickets through the five-stage pipeline into isolated sandboxes, with proven tests and live previews. Your lead engineer holds the merge gate.</p>
               </div>
             </li>
             <li class="flex items-start gap-3">
@@ -524,7 +525,7 @@ ${SiteNav({ active: "home" })}
       <div class="max-w-3xl">
         <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-4">Under the hood</p>
         <h2 class="h-ink font-display font-semibold text-3xl md:text-4xl tracking-tight">From backlog ticket to verified pull request.</h2>
-        <p class="h-muted text-lg mt-4 leading-relaxed">Wire LFG into your existing issue tracker, git repos, and CI. Every run follows a deterministic, inspectable seven-stage pipeline.</p>
+        <p class="h-muted text-lg mt-4 leading-relaxed">Wire LFG into your existing issue tracker, git repos, and CI. Every run follows a deterministic, inspectable five-stage pipeline.</p>
       </div>
       <ol class="mt-10 flex flex-wrap items-center gap-x-2 gap-y-3" aria-label="The pipeline's stages">
         ${STAGES.map((st, i) => html`<li class="inline-flex items-center gap-2"><span class="h-card inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm" style="transform:none"><span class="h-accent font-mono text-xs font-semibold">0${i + 1}</span><span class="h-ink font-medium">${st}</span></span>${i < STAGES.length - 1 ? html`<i data-lucide="chevron-right" class="h-muted w-4 h-4"></i>` : ""}</li>`)}
@@ -538,7 +539,7 @@ ${SiteNav({ active: "home" })}
         </div>`)}
       </div>
       <div class="mt-8 flex flex-wrap gap-6 text-sm font-semibold">
-        <a href="/how-it-works/" class="h-ink group inline-flex items-center gap-1.5">Walk through all 7 stages <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
+        <a href="/how-it-works/" class="h-ink group inline-flex items-center gap-1.5">Walk through all 5 stages <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
         <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="h-muted hover:text-brand-600 inline-flex items-center gap-1.5 transition-colors">${GITHUB_ICON} Inspect the MIT codebase</a>
       </div>
     </div>

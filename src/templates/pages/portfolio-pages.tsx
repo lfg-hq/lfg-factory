@@ -16,8 +16,8 @@ import { PORTFOLIO, type PortfolioProject } from "../../data/portfolio.ts";
 /** Where the contact form lives; the homepage reads ?intent= to preselect what the enquiry is about. */
 const contact = (intent: "pilot" | "project") => `/?intent=${intent}#start`;
 
-/** The factory's seven stages, as on the homepage. */
-const STAGES = ["Scope", "Plan", "Document", "Ticket", "Implement", "Test", "QA"];
+/** The factory's five stages, as on the homepage. */
+const STAGES = ["Scope", "Plan", "Ticket", "Implement", "Test"];
 
 /** Screenshot when we have one, otherwise a quiet panel with the project's icon and name. */
 const visual = (p: PortfolioProject, size: "card" | "hero") => p.image

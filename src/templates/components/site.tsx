@@ -302,7 +302,7 @@ export const SiteFooter = () => html`
           <li><a href="/#pipeline" class="hover:text-white transition-colors">How it works</a></li>
           <li><a href="/#governance" class="hover:text-white transition-colors">Governance</a></li>
           <li><a href="/agent/" class="hover:text-white transition-colors">Platform architecture</a></li>
-          <li><a href="/how-it-works/" class="hover:text-white transition-colors">The seven stages</a></li>
+          <li><a href="/how-it-works/" class="hover:text-white transition-colors">The five stages</a></li>
           <li><a href="/vs-coding-agents/" class="hover:text-white transition-colors">LFG vs. coding agents</a></li>
           <li><a href="/self-host/" class="hover:text-white transition-colors">Self-host and setup</a></li>
           <li><a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">GitHub</a></li>

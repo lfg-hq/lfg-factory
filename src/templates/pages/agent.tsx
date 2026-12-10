@@ -6,7 +6,7 @@ import { SHOTS, livePreview, appWindow, showcase } from "../components/app-shots
 /**
  * /agent/ — the platform architecture page.
  *
- * The homepage says what LFG does for a team and /how-it-works/ walks the seven
+ * The homepage says what LFG does for a team and /how-it-works/ walks the five
  * stages; this page is the machinery and the specs: sandbox backends, models and
  * access control, integrations and the audit trail, then each capability in the product. The core lifecycle leads (PRDs and docs,
  * tickets, ticket execution, live preview, QA); the newer tools (whiteboards,

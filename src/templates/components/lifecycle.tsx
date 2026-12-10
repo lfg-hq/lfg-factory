@@ -6,7 +6,9 @@ import { html } from "hono/html";
  * The pages used to disagree with each other (six stages here, seven in the
  * hero, eight in the comparison). Every page that names the stages now reads
  * them from here, grouped by the two problems the product exists to solve:
- * deciding what to build, and verifying what got built. Implementation sits
+ * deciding what to build, and verifying what got built. There are five stages:
+ * the PRD is part of Scope and the live preview is part of Test, not stages of
+ * their own. Implementation sits
  * between them on purpose — it is the part coding agents already do well.
  */
 
@@ -29,23 +31,21 @@ export const PHASES: Phase[] = [
   {
     key: "decide", label: "Decide what to build", who: "with your team",
     stages: [
-      { num: 1, name: "Scope", icon: "scan-search", short: "Reads the request alongside your codebase, docs and tools, and asks what a good engineer would ask." },
+      { num: 1, name: "Scope", icon: "scan-search", short: "Reads the request alongside your codebase, docs and tools, asks what a good engineer would ask, and writes the PRD and acceptance criteria." },
       { num: 2, name: "Plan", icon: "map", short: "Settles the architecture and the technical approach before anything is built." },
-      { num: 3, name: "Document", icon: "file-text", short: "Writes the PRD, acceptance criteria and technical docs, versioned as the plan changes." },
-      { num: 4, name: "Ticket", icon: "list-checks", short: "Breaks the plan into dependency-aware tickets, each carrying its own definition of done." },
+      { num: 3, name: "Ticket", icon: "list-checks", short: "Breaks the plan into dependency-aware tickets, each carrying its own definition of done." },
     ],
   },
   {
     key: "build", label: "Build", who: "in parallel sandboxes",
     stages: [
-      { num: 5, name: "Implement", icon: "terminal", short: "Claude Code, Codex or Pi sessions execute tickets in isolated sandboxes, many at once." },
+      { num: 4, name: "Implement", icon: "terminal", short: "Claude Code, Codex or Pi sessions execute tickets in isolated sandboxes, many at once." },
     ],
   },
   {
     key: "verify", label: "Verify what got built", who: "before you review",
     stages: [
-      { num: 6, name: "Test", icon: "flask-conical", short: "Writes tests from the acceptance criteria and proves each one tests the change." },
-      { num: 7, name: "QA", icon: "monitor-play", short: "Runs the app in an in-app preview, exercises the feature and records the evidence." },
+      { num: 5, name: "Test", icon: "flask-conical", short: "Writes tests from the acceptance criteria, proves each one tests the change, and runs the feature in a live preview." },
     ],
   },
 ];
@@ -53,7 +53,7 @@ export const PHASES: Phase[] = [
 export const STAGES: Stage[] = PHASES.flatMap((p) => p.stages);
 
 /**
- * The seven stages as one rail, grouped by phase. The build phase is visually
+ * The five stages as one rail, grouped by phase. The build phase is visually
  * quieter than the two around it — that is the argument of the whole site.
  */
 export const LifecycleRail = () => html`

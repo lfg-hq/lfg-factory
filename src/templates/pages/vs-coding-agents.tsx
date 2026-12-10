@@ -222,7 +222,7 @@ export const VsCodingAgentsPage = () => html`
 
             <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Project / requirement</span></div>
             <div class="fx-link"></div>
-            <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Decide: scope, plan, document, ticket</span></div>
+            <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Decide: scope, plan, ticket</span></div>
             <div class="fx-link"></div>
             <div class="fx-node fx-node-accent">
               <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-sm font-semibold text-brand-700">
@@ -234,7 +234,7 @@ export const VsCodingAgentsPage = () => html`
               <p class="text-[11px] text-brand-600 mt-1">Build: implementing in parallel, in sandboxes</p>
             </div>
             <div class="fx-link"></div>
-            <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Verify: test and QA</span></div>
+            <div class="fx-node"><span class="text-sm font-semibold text-slate-700">Verify: tests and live previews</span></div>
             <div class="fx-link"></div>
             <div class="fx-node fx-node-fail"><span class="text-sm font-semibold text-rose-700">Failures loop back for a fix</span></div>
             <div class="fx-link"></div>
@@ -375,7 +375,7 @@ export const VsCodingAgentsPage = () => html`
           <p class="text-xs font-bold text-brand-500 uppercase tracking-[0.18em] mb-3">The orchestration layer</p>
           <h2 class="font-display font-bold text-3xl text-slate-900 mb-4">From requirement to verified software</h2>
           <p class="text-slate-600 text-lg leading-relaxed">
-            Seven stages in three phases. Coding agents do their best work inside stage five, Implement; the other six are the part nobody has been running for you.
+            Five stages in three phases. Coding agents do their best work inside stage four, Implement; the other four are the part nobody has been running for you.
           </p>
         </div>
 

@@ -31,9 +31,11 @@ const DETAIL: Record<string, StageDetail> = {
       "Reads the request alongside your codebase, existing documentation and the tools you connect: trackers, docs, MCP servers.",
       "Asks the questions a good engineer would ask before starting, rather than guessing and building the wrong thing.",
       "Separates what is being asked for from what is merely nice to have, so the plan is sized to the real goal.",
+      "Writes a PRD with features, priorities and acceptance criteria, versioned as scope changes. Those criteria are what the Test stage checks against later.",
     ],
-    outputs: ["Scope", "Open questions", "Technical analysis"],
-    human: "You correct the understanding before a line of code exists. That is the cheapest place to catch a misread requirement.",
+    outputs: ["PRD", "Acceptance criteria", "Technical analysis"],
+    human: "You correct the understanding and agree what done means before a line of code exists. That is the cheapest place to catch a misread requirement.",
+    shot: [SHOTS.prd],
   },
   Plan: {
     lede: "The architecture decisions get made before anyone writes code, not discovered in a pull request.",
@@ -45,17 +47,6 @@ const DETAIL: Record<string, StageDetail> = {
     outputs: ["Technical analysis", "Sequence diagrams", "Architecture decisions"],
     human: "Your architect reviews the decisions in one sitting. Changing them here costs a conversation, not a rewrite.",
     shot: [SHOTS.analysis, SHOTS.flows],
-  },
-  Document: {
-    lede: "Everything a good team writes before it builds, written and kept current.",
-    detail: [
-      "A PRD with features, priorities and acceptance criteria. That last part is what the verification stages check against later.",
-      "Technical documentation for the decisions made in planning.",
-      "Every document is versioned, so scope can change without the record of why getting lost.",
-    ],
-    outputs: ["PRD", "Acceptance criteria", "Technical docs"],
-    human: "Agree what done means now, so passing at the end is a fact rather than an opinion.",
-    shot: [SHOTS.prd],
   },
   Ticket: {
     lede: "The plan becomes a graph of work small enough to build and check on its own.",
@@ -84,19 +75,11 @@ const DETAIL: Record<string, StageDetail> = {
       "The QA agent writes tests from the ticket's acceptance criteria.",
       "Each test runs against the code before the change and after it. Fail then pass is kept; pass both times is discarded as proving nothing; fail both times is reported.",
       "Kept tests land as their own commit on the ticket's branch, so the suite grows with the product.",
-    ],
-    outputs: ["Proven tests", "Test results", "Issue reports"],
-    human: "You see the failures too. A pipeline that hides its own errors is not worth trusting.",
-  },
-  QA: {
-    lede: "Every change runs, in front of you, inside LFG.",
-    detail: [
-      "LFG works out how the app runs, provisions its databases, applies migrations and seed data, starts it and opens it in an in-app browser.",
+      "Then the change runs in a live preview: LFG works out how the app runs, provisions its databases, applies migrations and seed data, starts it and opens it in an in-app browser.",
       "Frontend changes are exercised in a real browser and recorded as a walkthrough. API changes are called and their responses captured.",
-      "Run a fresh sandbox per ticket, or a shared always-on preview of the whole project.",
     ],
-    outputs: ["In-app preview", "Walkthrough recording", "QA verdict"],
-    human: "Click through the change yourself before you read the diff.",
+    outputs: ["Proven tests", "Live preview", "Walkthrough recording"],
+    human: "You see the failures too, and you can click through the change yourself before you read the diff.",
     shot: [SHOTS.preview],
   },
 };
@@ -108,8 +91,8 @@ export const HowItWorksPage = () => html`
 <html lang="en" class="scroll-smooth">
 <head>
 ${SiteHead({
-  title: "How LFG Works | Scope, Plan, Document, Ticket, Implement, Test, QA",
-  description: "How LFG runs the software lifecycle in seven stages: deciding what to build, implementing it with Claude Code, Codex and Pi in parallel sandboxes, and verifying it with proven tests and an in-app preview.",
+  title: "How LFG Works | Scope, Plan, Ticket, Implement, Test",
+  description: "How LFG runs the software lifecycle in five stages: deciding what to build, implementing it with Claude Code, Codex and Pi in parallel sandboxes, and verifying it with proven tests and an in-app preview.",
   path: "/how-it-works/",
 })}
 </head>
@@ -128,7 +111,7 @@ ${SiteNav({ active: "how-it-works" })}
         <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">How it works</span>
       </div>
       <h1 class="font-display font-semibold text-4xl sm:text-5xl lg:text-6xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up max-w-3xl">
-        Seven stages, from idea to
+        Five stages, from idea to
         <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-500">verified change.</span>
       </h1>
       <p class="text-lg text-slate-600 mt-6 max-w-2xl leading-relaxed animate-fade-up">

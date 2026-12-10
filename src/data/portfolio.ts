@@ -75,7 +75,7 @@ export const PORTFOLIO: PortfolioProject[] = [
     summary:
       "A configurable software factory that takes a request from scope to a verified pull request, plugs into the repositories, trackers, models and tools a team already uses, and runs on their infrastructure or ours.",
     overview:
-      "Coding agents make an individual developer faster at an individual task. They do not scope a project, hold the architecture, sequence dependent work, prove that a change does what was asked, or keep the trail a client expects. We built a software factory that runs that whole path as one pipeline: scope, plan, document, ticket, implement, test and QA, with a person approving every verified change. It orchestrates Claude Code, Codex and Pi sessions in parallel sandboxes, runs each change in an in-app preview with a recorded walkthrough, and keeps only tests that are proven to catch the change. It is built to fit the business rather than the other way round: it connects to GitHub or GitLab, Jira or Linear, MCP servers and the models and subscriptions a company already pays for, and we customise templates, definition of done, review gates and stack conventions for each team. It runs hosted, self-hosted on the customer's own infrastructure, or set up and operated for them.",
+      "Coding agents make an individual developer faster at an individual task. They do not scope a project, hold the architecture, sequence dependent work, prove that a change does what was asked, or keep the trail a client expects. We built a software factory that runs that whole path as one pipeline: scope, plan, ticket, implement and test, with a person approving every verified change. It orchestrates Claude Code, Codex and Pi sessions in parallel sandboxes, runs each change in an in-app preview with a recorded walkthrough, and keeps only tests that are proven to catch the change. It is built to fit the business rather than the other way round: it connects to GitHub or GitLab, Jira or Linear, MCP servers and the models and subscriptions a company already pays for, and we customise templates, definition of done, review gates and stack conventions for each team. It runs hosted, self-hosted on the customer's own infrastructure, or set up and operated for them.",
     icon: "factory",
     gradient: "from-indigo-600 to-pink-500",
     image: "/public/images/screenshots/app/home-light.webp",
@@ -83,7 +83,7 @@ export const PORTFOLIO: PortfolioProject[] = [
     glance: [
       { label: "Built for", value: "Software services firms delivering for clients, and product teams that want more delivery capacity without growing headcount at the same rate" },
       { label: "Problem", value: "AI makes writing code cheap, but delivery is still bottlenecked on scoping, coordination, verification and review, and generic tools ask teams to change how they work" },
-      { label: "Solution", value: "A seven-stage pipeline from request to verified pull request, customised to each team's process and connected to the systems it already runs" },
+      { label: "Solution", value: "A five-stage pipeline from request to verified pull request, customised to each team's process and connected to the systems it already runs" },
       { label: "Deployment", value: "Hosted, self-hosted on the customer's cloud or data centre, or set up and run for them; open-source core under MIT" },
       { label: "Engineering", value: "878 commits since March 2026, 154 test files, 25 database migrations" },
     ],
@@ -100,11 +100,10 @@ export const PORTFOLIO: PortfolioProject[] = [
       "We built the factory as our own delivery engine first: the client systems in this portfolio were taken from requirement to production through it, and our own products moved onto it as it matured. That kept it honest. Every stage leaves something a person can check, the human gates stay where judgment matters, and anything that slowed real client work became a change to the pipeline. For each customer we then shape it to their process instead of asking them to adopt ours.",
     built: [
       {
-        title: "A seven-stage pipeline from request to verified change",
+        title: "A five-stage pipeline from request to verified change",
         points: [
-          "Scope reads the request alongside the codebase, docs and connected tools, and asks the questions a good engineer would ask before building.",
+          "Scope reads the request alongside the codebase, docs and connected tools, asks the questions a good engineer would ask before building, and writes a versioned PRD with acceptance criteria that the Test stage later checks against.",
           "Plan writes a technical analysis and sequence diagrams, failure paths included, so architecture is decided before code exists.",
-          "Document produces a versioned PRD with acceptance criteria, which the verification stages later check against.",
           "Ticket breaks the plan into a dependency graph, each ticket linked back to the requirement that caused it.",
           "A person approves the finished, running, tested change, and the pull request lands under the team's own branch protection.",
         ],
@@ -555,7 +554,7 @@ export const PORTFOLIO: PortfolioProject[] = [
     proof: "3 weeks from first commit to production",
     delivery: { stats: [{ value: "3 weeks", label: "first commit to production" }, { value: "150+", label: "shipped iterations" }, { value: "600+", label: "automated tests" }, { value: "46", label: "database migrations" }],
       points: [
-        "Real supplier invoices, statements and edge cases from the accounts team were the input to the scope and document stages, so every rule traces back to a document they sent.",
+        "Real supplier invoices, statements and edge cases from the accounts team were the input to the Scope stage, so every rule traces back to a document they sent.",
         "The team reviewed working builds every week; each edge case they flagged became a rule and a permanent regression test.",
         "AI does the reading, deterministic rules do the judging, and anything ambiguous goes to a person; the team decides how much to review.",
       ] },

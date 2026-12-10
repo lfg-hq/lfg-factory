@@ -97,7 +97,7 @@ export const AuthPage = ({ turnstileSiteKey = "", googleEnabled = true }: { turn
                 Decide what to build.<br>Prove what got built.
             </h1>
             <p class="text-indigo-200 text-lg max-w-md leading-relaxed">
-                LFG runs the whole lifecycle: scope, plan, document, ticket, implement, test and QA, on the models and subscriptions you already have.
+                LFG runs the whole lifecycle: scope, plan, ticket, implement and test, on the models and subscriptions you already have.
             </p>
             <div class="space-y-4 pt-4">
                 <div class="flex items-center gap-4 text-white/80">
