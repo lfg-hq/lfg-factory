@@ -365,45 +365,69 @@ landing.post("/api/white-label/inquiry", async (c) => {
   }
 });
 
-// "Give LFG one real piece of work" — the single intake behind the homepage
-// form and the services-firm pilot form. One endpoint, routed by intent, so
-// there is one inbox to watch rather than three.
+function escapeHtml(s: string) {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Single intake behind the homepage form and the services-firm pilot form.
 landing.post("/api/start", async (c) => {
   try {
+    const ip = (c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for") || "unknown").split(",")[0]?.trim();
+    if (isBlueprintRateLimited(`start:${ip}`)) {
+      return c.json({ error: "Too many requests. Please wait a bit or email hello@lfg.run directly." }, 429);
+    }
+
     const body = await c.req.json();
-    const name = (body.name ?? "").trim();
-    const email = (body.email ?? "").trim();
-    const brief = (body.brief ?? "").trim();
-    if (!name || !email || !brief) {
-      return c.json({ error: "Name, email, and a description of the work are required." }, 400);
+    const name = String(body.name ?? "").trim();
+    const email = String(body.email ?? "").trim();
+    const intent = String(body.intent ?? "call").trim();
+    const brief = String(body.brief ?? "").trim();
+    const turnstileToken = String(body["cf-turnstile-response"] ?? body.turnstile_token ?? "").trim();
+
+    if (!name || !email) {
+      return c.json({ error: "Name and email are required." }, 400);
     }
-    if (brief.length < 20) {
-      return c.json({ error: "Please describe the work in a little more detail." }, 400);
+    if (intent !== "call" && brief.length < 5) {
+      return c.json({ error: "Please share a sentence or two about what you have in mind." }, 400);
+    }
+    if (turnstileToken && env.TURNSTILE_SECRET_KEY && !(await verifyTurnstile(turnstileToken, ip))) {
+      return c.json({ error: "Please complete the bot check and try again." }, 403);
     }
 
-    const intent = (body.intent ?? "project").trim();
-    const label = intent === "pilot" ? "AGENCY PILOT" : intent === "other" ? "ENQUIRY" : "PROJECT";
+    const label =
+      intent === "pilot" ? "FOUNDING PILOT"
+      : intent === "project" ? "CUSTOM BUILD"
+      : intent === "call" ? "15-MIN CALL"
+      : "ENQUIRY";
 
+    const company = String(body.company ?? body.firm ?? "").trim();
+    const headcount = String(body.headcount ?? "").trim();
     const fields: Array<[string, string]> = [
       ["Name", name],
       ["Email", email],
-      ["Company", (body.company ?? body.firm ?? "").trim() || "—"],
+      ["Company", company || "—"],
       ["Intent", intent],
-      ["Delivery headcount", (body.headcount ?? "").trim() || "—"],
+      ["Delivery headcount", headcount || "—"],
     ];
     const rows = fields
-      .map(([k, v]) => `<tr><td style="padding:6px 12px;font-weight:600;color:#334155;white-space:nowrap">${k}</td><td style="padding:6px 12px;color:#475569">${v}</td></tr>`)
+      .map(([k, v]) => `<tr><td style="padding:6px 12px;font-weight:600;color:#334155;white-space:nowrap">${escapeHtml(k)}</td><td style="padding:6px 12px;color:#475569">${escapeHtml(v)}</td></tr>`)
       .join("");
+    const noteText = brief || "(No additional note — requested an intro call)";
 
     await sendEmail({
       to: "hello@lfg.run",
-      subject: `[${label}] ${name}${body.company || body.firm ? ` — ${body.company || body.firm}` : ""}`,
-      text: fields.map(([k, v]) => `${k}: ${v}`).join("\n") + `\n\nThe work:\n${brief}`,
+      subject: `[${label}] ${name}${company ? ` — ${company}` : ""}`,
+      text: fields.map(([k, v]) => `${k}: ${v}`).join("\n") + `\n\nNote:\n${noteText}`,
       html: `<div style="font-family:sans-serif;max-width:600px">
-        <h2 style="color:#0f172a">New ${label.toLowerCase()} request</h2>
+        <h2 style="color:#0f172a">New ${escapeHtml(label.toLowerCase())} request</h2>
         <table style="border-collapse:collapse;width:100%">${rows}</table>
-        <h3 style="color:#0f172a;margin-top:20px">The work</h3>
-        <p style="color:#475569;white-space:pre-wrap">${brief}</p>
+        <h3 style="color:#0f172a;margin-top:20px">Note</h3>
+        <p style="color:#475569;white-space:pre-wrap">${escapeHtml(noteText)}</p>
       </div>`,
     });
 
