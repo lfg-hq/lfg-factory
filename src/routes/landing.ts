@@ -102,7 +102,7 @@ landing.get("/how-it-works/", (c) => c.html(HowItWorksPage()));
 
 // Solutions: split by who the buyer is, not by feature.
 landing.get("/software-services", (c) => c.redirect("/software-services/"));
-landing.get("/software-services/", (c) => c.html(SoftwareServicesPage()));
+landing.get("/software-services/", (c) => c.html(SoftwareServicesPage({ turnstileSiteKey: env.TURNSTILE_SITE_KEY })));
 
 landing.get("/startups", (c) => c.redirect("/startups/"));
 landing.get("/startups/", (c) => c.html(StartupsPage()));
@@ -395,7 +395,8 @@ landing.post("/api/start", async (c) => {
     if (intent !== "call" && brief.length < 5) {
       return c.json({ error: "Please share a sentence or two about what you have in mind." }, 400);
     }
-    if (turnstileToken && env.TURNSTILE_SECRET_KEY && !(await verifyTurnstile(turnstileToken, ip))) {
+    // Always verify when a secret is configured: a missing token must fail, not skip the check.
+    if (!(await verifyTurnstile(turnstileToken, ip))) {
       return c.json({ error: "Please complete the bot check and try again." }, 403);
     }
 

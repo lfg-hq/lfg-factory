@@ -730,3 +730,4 @@ ${SiteFooter()}
 </body>
 </html>
 `;
+        if (window.turnstile) { try { turnstile.reset(); } catch (e3) {} }

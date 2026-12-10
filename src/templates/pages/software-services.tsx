@@ -50,7 +50,7 @@ const ECONOMICS: Array<[string, string, string]> = [
    "Experienced engineers supervise several streams of execution instead of hand-writing each implementation."],
 ];
 
-export const SoftwareServicesPage = () => html`
+export const SoftwareServicesPage = ({ turnstileSiteKey = "" }: { turnstileSiteKey?: string } = {}) => html`
 <!DOCTYPE html>
 <html lang="en" class="scroll-smooth">
 <head>
@@ -59,6 +59,7 @@ ${SiteHead({
   description: "Turn your software services company into an AI software factory. Increase delivery capacity, shorten cycles and protect margins without growing engineering headcount proportionally.",
   path: "/software-services/",
 })}
+${turnstileSiteKey ? html`<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ""}
 </head>
 <body class="text-slate-900 font-sans selection:bg-brand-600 selection:text-white">
 
@@ -293,6 +294,7 @@ ${SiteNav({ active: "software-services" })}
             <label class="text-xs font-semibold text-slate-600 mb-1 block">The project you would put through it *</label>
             <textarea name="brief" required rows="4" placeholder="One real project, ideally already scoped and priced the traditional way, so there is a baseline to compare against." class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none bg-white resize-none"></textarea>
           </div>
+          ${turnstileSiteKey ? html`<div class="cf-turnstile" data-sitekey="${turnstileSiteKey}"></div>` : ""}
           <button type="submit" class="w-full inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 text-white py-3 rounded-lg font-semibold text-sm transition-colors">
             <i data-lucide="send" class="w-4 h-4"></i><span class="btn-text">Book a factory pilot</span>
           </button>
@@ -352,6 +354,7 @@ ${SiteFooter()}
         err.textContent = 'Unable to submit. Email us at hello@lfg.run';
         err.classList.remove('hidden');
       } finally {
+        if (window.turnstile) { try { turnstile.reset(); } catch (e3) {} }
         btn.disabled = false;
         btnText.textContent = 'Book a factory pilot';
       }
