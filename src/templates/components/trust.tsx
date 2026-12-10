@@ -1,4 +1,5 @@
 import { html } from "hono/html";
+import { GITHUB_ICON, LINKEDIN_ICON } from "./site.tsx";
 
 /**
  * Trust signals: the product walkthrough video and the founder behind LFG.
@@ -68,8 +69,8 @@ export const FOUNDER: {
 };
 
 const founderLinks = () => html`
-  ${FOUNDER.github ? html`<a href="${FOUNDER.github}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-800"><i data-lucide="github" class="w-4 h-4"></i>GitHub</a>` : ""}
-  ${FOUNDER.linkedin ? html`<a href="${FOUNDER.linkedin}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-800"><i data-lucide="linkedin" class="w-4 h-4"></i>LinkedIn</a>` : ""}
+  ${FOUNDER.github ? html`<a href="${FOUNDER.github}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-800">${GITHUB_ICON}GitHub</a>` : ""}
+  ${FOUNDER.linkedin ? html`<a href="${FOUNDER.linkedin}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-800">${LINKEDIN_ICON}LinkedIn</a>` : ""}
   <a href="mailto:${FOUNDER.email}" class="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-800"><i data-lucide="mail" class="w-4 h-4"></i>${FOUNDER.email}</a>`;
 
 /** The founder as a card: photo (or crisp monogram), name, background, links. */

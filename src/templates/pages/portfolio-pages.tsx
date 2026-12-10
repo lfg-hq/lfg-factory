@@ -1,5 +1,5 @@
 import { html } from "hono/html";
-import { SiteHead, SiteNav, SiteFooter, GITHUB } from "../components/site.tsx";
+import { SiteHead, SiteNav, SiteFooter, GITHUB, GITHUB_ICON } from "../components/site.tsx";
 import { FounderCard } from "../components/trust.tsx";
 import { PORTFOLIO, type PortfolioProject } from "../../data/portfolio.ts";
 
@@ -76,7 +76,7 @@ const cta = (kind: "project" | "factory") => kind === "factory" ? html`
           Book a factory pilot <i data-lucide="arrow-right" class="w-4 h-4"></i>
         </a>
         <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="px-7 py-3.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold hover:border-slate-400 transition-colors inline-flex items-center justify-center gap-2">
-          <i data-lucide="github" class="w-4 h-4"></i> View on GitHub
+          ${GITHUB_ICON} View on GitHub
         </a>
       </div>
     </div>
@@ -113,7 +113,7 @@ const factoryBridge = () => html`
               The factory case study
             </a>
             <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="sm:whitespace-nowrap px-6 py-3 rounded-full border border-white/25 text-white font-semibold hover:border-white/60 transition-colors inline-flex items-center justify-center gap-2">
-              <i data-lucide="github" class="w-4 h-4"></i> GitHub
+              ${GITHUB_ICON} GitHub
             </a>
           </div>
         </div>
