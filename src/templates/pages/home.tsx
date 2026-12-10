@@ -21,9 +21,8 @@ import type { BlogPost } from "../../utils/blog.ts";
  */
 
 const TRUST: Array<[icon: string, label: string]> = [
-  ["wallet", "Uses your existing AI plans"],
-  ["server", "Your repos, MIT core"],
-  ["flask-conical", "End-to-end tests and previews"],
+  ["server", "Your repos and infra, MIT core"],
+  ["flask-conical", "End-to-end tests and live previews"],
   ["users", "Set up by our engineers"],
 ];
 
@@ -48,7 +47,7 @@ const ADHOC = [
 const FACTORY = [
   "Scope, technical analysis, and acceptance criteria written before code",
   "Independent tests proven to fail before the change and pass after, plus a live preview",
-  "Orchestrates Claude Code, Codex, Gemini, or open-weight models per stage",
+  "Orchestrates Claude Code, Codex, Pi or your own harness, with a model chosen per stage",
   "Isolated sandboxes, live branch previews, and a human approval gate on every PR",
 ];
 
@@ -60,8 +59,8 @@ const PILLARS: Array<{ id?: string; icon: string; title: string; body: string }>
   },
   {
     icon: "shuffle",
-    title: "Runs on the AI plans you already pay for",
-    body: "Bring Claude Code, Codex, Gemini, or open-weight models like DeepSeek, Kimi, and GLM, on existing team subscriptions or API keys. Route planning, coding, and review to different models with zero vendor lock-in.",
+    title: "Any harness, any model, your own plans or tokens",
+    body: "Bring Claude Code, Codex, Pi or a custom harness, with Claude, GPT, Gemini or open-weight models like DeepSeek, Kimi and GLM, on existing team subscriptions or API tokens. Route planning, coding, and review to different models with zero vendor lock-in.",
   },
   {
     icon: "box",
@@ -195,8 +194,8 @@ export const HomePage = ({ posts = [], turnstileSiteKey = "" }: { posts?: BlogPo
 <html lang="en" class="scroll-smooth">
 <head>
 ${SiteHead({
-  title: "LFG | Turn your coding agents into a software factory",
-  description: "LFG is the open-source software factory around Claude Code and Codex: scoping, planning, ticketing, implementation and end-to-end testing on your own repos. Our team sets it up in a 2-week pilot, or builds your next production system on it.",
+  title: "LFG | An AI software factory for your engineering team",
+  description: "LFG is an open-source AI software factory: scoping, planning, ticketing, implementation and end-to-end testing in one pipeline on your own repos. Works with Claude Code, Codex, Pi or a custom harness, on subscriptions or API tokens. Our team sets it up in 2 weeks.",
   path: "/",
   image: "/public/images/social/home-og.jpg",
 })}
@@ -290,13 +289,13 @@ ${SiteNav({ active: "home" })}
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mx-auto text-center">
         <p class="h-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] mb-7 animate-fade-up">
-          <span class="h-pill-dot"></span>Open-source software factory · Runs on Claude Code and Codex
+          <span class="h-pill-dot"></span>Open-source AI software factory
         </p>
         <h1 class="h-ink font-display font-semibold text-4xl sm:text-6xl leading-[1.05] tracking-tight animate-fade-up">
-          Turn your coding agents into a <span class="h-accent">software factory.</span>
+          We build your team an <span class="h-accent">AI software factory.</span>
         </h1>
         <p class="h-muted text-lg sm:text-xl mt-6 leading-relaxed animate-fade-up">
-          Claude Code and Codex write code. LFG runs the rest of delivery around them: it scopes the work, plans it, breaks it into tickets, builds each one in its own sandbox and tests it end to end. Your engineers approve tested, previewed pull requests. We set it up on your repos in 2 weeks.
+          One pipeline takes every request from scope to a tested pull request: scoping, planning, ticketing, implementation and end-to-end testing. Your engineers approve every merge. Running on your own repos in 2 weeks.
         </p>
         <div class="flex flex-col sm:flex-row gap-3 justify-center mt-9 animate-fade-up">
           <a href="/?intent=pilot#start" data-intent="pilot" data-focus-form class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
@@ -306,7 +305,10 @@ ${SiteNav({ active: "home" })}
             ${GITHUB_ICON} Self-host it free
           </a>
         </div>
-        <ul class="h-trust grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center gap-x-6 gap-y-3 mt-8 text-sm lg:-mx-20 animate-fade-up">
+        <p class="h-muted text-sm mt-7 animate-fade-up">
+          Works with <span class="h-ink font-semibold">Claude Code, Codex, Pi or your own harness</span>, on subscriptions or API tokens, with any model.
+        </p>
+        <ul class="h-trust grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center gap-x-6 gap-y-3 mt-5 text-sm lg:-mx-20 animate-fade-up">
           ${TRUST.map(([icon, label]) => html`<li class="inline-flex items-center gap-2 justify-center sm:justify-start"><i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i>${label}</li>`)}
         </ul>
       </div>
