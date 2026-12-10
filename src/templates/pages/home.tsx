@@ -544,8 +544,7 @@ ${SiteNav({ active: "home" })}
       <div class="grid md:grid-cols-3 gap-5">
         ${posts.slice(0, 3).map((post) => html`
         <a href="/blog/${post.slug}/" class="h-card group rounded-2xl p-6 flex flex-col">
-          <p class="h-muted text-xs font-medium">${post.dateDisplay}${post.readingMinutes ? html` &middot; ${post.readingMinutes} min read` : ""}</p>
-          <h3 class="h-ink font-display font-semibold text-base leading-snug mt-2 group-hover:text-brand-600 transition-colors">${post.title}</h3>
+          <h3 class="h-ink font-display font-semibold text-base leading-snug group-hover:text-brand-600 transition-colors">${post.title}</h3>
           <p class="h-muted text-sm leading-relaxed mt-2 line-clamp-3">${post.excerpt}</p>
           <span class="h-ink mt-auto pt-5 text-xs font-semibold inline-flex items-center gap-1.5">Read <i data-lucide="arrow-right" class="h-nudge w-3.5 h-3.5"></i></span>
         </a>`)}
