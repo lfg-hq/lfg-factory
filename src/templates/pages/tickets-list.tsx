@@ -2630,6 +2630,7 @@ export function TicketsListPage({ user, project, stages, tickets, epics = [], ex
     });
     document.addEventListener('mousemove', e => {
       if (!resizing) return;
+      if (e.buttons === 0) { resizing = false; drawer.classList.remove('resizing'); document.body.style.userSelect = ''; return; }
       const newW = Math.max(400, Math.min(window.innerWidth * 0.85, startW + (startX - e.clientX)));
       drawer.style.width = newW + 'px';
     });

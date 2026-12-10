@@ -81,7 +81,7 @@ ${SiteNav({ active: "services" })}
         A customer-facing application, an internal tool, a SaaS product or a backlog you have been postponing. We run it through the LFG software factory from scope to verified change: you agree the plan, click through every feature in a live preview as it lands, and accept work that has been tested against what you asked for.
       </p>
       <div class="mt-8 flex flex-col sm:flex-row gap-3 animate-fade-up">
-        <a href="/#start" class="px-7 py-3.5 rounded-full bg-slate-900 text-white font-semibold hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-2">
+        <a href="/?intent=project#start" class="px-7 py-3.5 rounded-full bg-slate-900 text-white font-semibold hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-2">
           Talk to us about a project <i data-lucide="arrow-right" class="w-4 h-4"></i>
         </a>
         <a href="/portfolio/" class="px-7 py-3.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold hover:border-brand-400 hover:text-brand-700 transition-colors inline-flex items-center justify-center gap-2">
@@ -204,7 +204,7 @@ ${SiteNav({ active: "services" })}
         </div>
       </div>
       <!-- TODO(founder): add starting price ranges per tier (e.g. "Pilots from $X"), then soften the line below. -->
-      <p class="text-sm text-slate-500 mt-6">Pricing depends on scope, so we quote after we understand the work. <a href="/#start" class="font-semibold text-brand-700 hover:underline">Send us the requirement</a> and you will get a plan and a number.</p>
+      <p class="text-sm text-slate-500 mt-6">Pricing depends on scope, so we quote after we understand the work. <a href="/?intent=project#start" class="font-semibold text-brand-700 hover:underline">Send us the requirement</a> and you will get a plan and a number.</p>
     </div>
   </section>
 

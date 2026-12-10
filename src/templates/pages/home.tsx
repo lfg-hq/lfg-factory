@@ -1,89 +1,160 @@
 import { html } from "hono/html";
-import { SiteHead, SiteNav, SiteFooter, CONTACT_HREF, GITHUB } from "../components/site.tsx";
+import { SiteHead, SiteNav, SiteFooter, GITHUB } from "../components/site.tsx";
 import { SHOTS, showcase, branchPreview } from "../components/app-shots.tsx";
-import { WalkthroughVideo, CredibilityStrip } from "../components/trust.tsx";
+import { WalkthroughVideo, CredibilityStrip, FOUNDER } from "../components/trust.tsx";
+import { ModelStrip } from "../components/model-strip.tsx";
 import { getPortfolioProject } from "../../data/portfolio.ts";
 import type { BlogPost } from "../../utils/blog.ts";
 
 /**
- * Homepage, factory first: LFG is the open-source, model-agnostic software factory a team sets
- * up inside its own org. Hero and the product's screens by stage, the problem it solves, how
- * the pipeline works, production systems built on it, and custom builds as a quiet aside.
+ * Homepage — founder-led software factory & select builds.
  *
- * Claims stay inside what ships: Linear and Jira (not GitHub Issues), hosted frontier and
- * open-weight models (no local inference yet), Docker or Firecracker sandboxes.
+ * Designed for two concrete goals:
+ *   1. Founding Factory Pilots — help engineering teams & software services firms
+ *      stand up LFG on their own repos in 2 weeks using the Claude/Codex plans
+ *      they already pay for.
+ *   2. Select Client Builds — ship production AI systems, voice/workflow agents,
+ *      and web apps directly on top of the factory, starting with a contained sprint.
+ *
+ * Claims stay strictly inside what ships today: GitHub & GitLab, Linear & Jira,
+ * Claude Code / Codex / Gemini / open-weight models, Docker or Firecracker sandboxes.
  */
 
 const TRUST: Array<[icon: string, label: string]> = [
-  ["shuffle", "Model-agnostic"],
-  ["server", "Your VPC or on-prem"],
-  ["user-check", "Human-in-the-loop governance"],
-  ["git-pull-request", "Verified PRs, not raw diffs"],
+  ["wallet", "Uses your Claude / Codex plans"],
+  ["server", "Your repos & infra (MIT core)"],
+  ["flask-conical", "Proven tests + live previews"],
+  ["user-check", "Founder-led, zero handoffs"],
+];
+
+const STACK_TAGS = [
+  "GitHub",
+  "GitLab",
+  "Linear",
+  "Jira",
+  "Docker",
+  "Firecracker microVMs",
+  "VPC / On-prem",
+  "MIT Open Source",
 ];
 
 const ADHOC = [
   "Prompt-driven diffs with no spec or architectural context",
-  "Unverified PRs flooding senior engineers",
-  "Model lock-in and scattered local agent configs",
-  "No audit trail or boundary enforcement across repos",
+  "Unverified PRs turning senior engineers into full-time reviewers",
+  "Every developer juggling scattered local agent prompts and configs",
+  "No audit trail, branch isolation, or proof that tests catch real changes",
 ];
+
 const FACTORY = [
-  "Ticket triage and technical specs generated before code",
-  "Automated tests and eval harnesses gating every PR",
-  "Swap frontier or open-weight models per stage without rewrites",
-  "Isolated sandboxes, role-based approvals, and full run logs",
+  "Scope, technical analysis, and acceptance criteria written before code",
+  "Independent QA tests proven to fail before the change and pass after",
+  "Orchestrates Claude Code, Codex, Gemini, or open-weight models per stage",
+  "Isolated sandboxes, live branch previews, and a human approval gate on every PR",
 ];
 
 const PILLARS: Array<{ id?: string; icon: string; title: string; body: string }> = [
-  { icon: "list-tree", title: "Triage to spec, not prompt to slop",
-    body: "Ingest tickets from Linear or Jira. LFG gathers repo context, drafts requirements and architecture docs, and breaks work into scoped tasks before an agent writes a line of code." },
-  { icon: "shuffle", title: "Model-agnostic by design",
-    body: "Bring Claude, Codex, Gemini, or open-weight models like DeepSeek, Kimi and GLM. Route planning, implementation, and review to different models and upgrade the day a better model drops." },
-  { icon: "box", title: "Isolated sandboxes and eval gates",
-    body: "Every task runs in its own sandbox, a Firecracker microVM or a container on your server, on its own branch and never against main. Automated test suites and verification harnesses gate every PR before a human sees it." },
-  { id: "governance", icon: "shield-check", title: "Governance for real orgs",
-    body: "Deploy in your VPC or on-prem with zero vendor lock-in. Enforce repo permissions, human approval checkpoints, and full audit trails across every agent run." },
+  {
+    icon: "list-tree",
+    title: "Triage to spec, not prompt to slop",
+    body: "Pull tickets from Linear or Jira (or write them in LFG). The pipeline reads your repo, drafts technical specs and sequence diagrams, and breaks work into dependency-aware tickets before an agent writes a line of code.",
+  },
+  {
+    icon: "shuffle",
+    title: "Runs on the AI plans you already pay for",
+    body: "Bring Claude Code, Codex, Gemini, or open-weight models like DeepSeek, Kimi, and GLM—on existing team subscriptions or API keys. Route planning, coding, and review to different models with zero vendor lock-in.",
+  },
+  {
+    icon: "box",
+    title: "Isolated sandboxes and real verification",
+    body: "Every ticket runs on its own branch inside a Docker container on your server or a Firecracker microVM. A separate QA step writes tests from acceptance criteria and boots a live preview before a human ever reviews the PR.",
+  },
+  {
+    id: "governance",
+    icon: "shield-check",
+    title: "Your repos, your rules, your approval gate",
+    body: "Open-source MIT core that deploys in your VPC or on-prem. Pull requests land under your existing branch protection with full traceability from requirement to diff—and nothing merges without a named engineer approving it.",
+  },
 ];
 
 /** The factory's seven stages, in order; the showcase groups its screens under them. */
 const STAGES = ["Scope", "Plan", "Document", "Ticket", "Implement", "Test", "QA"];
 
-/** Production systems built on the factory, with how long each took. */
-const PROOF: Array<{ slug: string; time: string; name: string; client: string; body: string }> = [
-  { slug: "accounts-payable-automation", time: "3 weeks", name: "Invoice Processing Agent", client: "Multi-site Retail, Australia",
-    body: "Rules-first accounts payable pipeline extracting supplier PDFs and emails, validating against deterministic rules, and staging draft bills in Xero." },
-  { slug: "ringdesk", time: "5 days", name: "RingDesk", client: "Dental Practice, US",
-    body: "Production voice agent handling overflow and after-hours clinic calls, appointment booking, messages, and emergency routing." },
-  { slug: "screenline", time: "12 days", name: "Screenline", client: "Recruiting, India",
-    body: "Recruiter workspace where a voice agent runs initial candidate screens and returns verbatim notes with human-in-the-loop governance." },
+/** Four real client systems shipped through the factory — no repeated duration text. */
+const PROOF: Array<{ slug: string; metric: string; submetric: string; name: string; client: string; body: string }> = [
+  {
+    slug: "tia",
+    metric: "894 commits",
+    submetric: "8 months · 217 test files",
+    name: "TIA — AI Test Automation",
+    client: "Software Testing Services Firm · India",
+    body: "Playwright automation platform that observes live web apps step by step, compiles working paths into plain tests, and heals locators without weakening assertions.",
+  },
+  {
+    slug: "accounts-payable-automation",
+    metric: "3 weeks",
+    submetric: "First commit to production · 600+ tests",
+    name: "Invoice Processing Platform",
+    client: "Multi-site Retail Operator · Australia",
+    body: "Rules-first accounts payable system extracting supplier PDFs, emails, and links with quoted evidence, reconciling statements, and staging draft bills in Xero.",
+  },
+  {
+    slug: "screenline",
+    metric: "12 days",
+    submetric: "19 scoped tickets · 113 test cases",
+    name: "Screenline Voice Screening",
+    client: "Recruiting Firm · India",
+    body: "Recruiter workspace where a realtime voice agent runs consented first-round phone screens and returns verbatim quote-backed notes with human-in-the-loop gates.",
+  },
+  {
+    slug: "ringdesk",
+    metric: "5 days",
+    submetric: "Scaffold to live clinic phone line",
+    name: "RingDesk AI Front Desk",
+    client: "Dental Practice · United States",
+    body: "Multi-tenant voice agent handling overflow and after-hours clinic calls, checking real Cal.com availability, booking confirmed slots, and routing emergencies safely.",
+  },
+];
+
+const OWN_PRODUCTS = [
+  { slug: "mags-sandboxes", name: "Mags Sandboxes", note: "Firecracker microVMs for AI agents" },
+  { slug: "kitereach", name: "KiteReach", note: "Live SaaS video & content studio" },
+  { slug: "easylogs", name: "Easylogs", note: "Go log search, metrics & alerting" },
 ];
 
 const proofCard = (c: (typeof PROOF)[number]) => {
-  const p = getPortfolioProject(c.slug)!;
+  const p = getPortfolioProject(c.slug);
+  const href = p ? `/portfolio/${p.slug}/` : "/portfolio/";
   return html`
-  <a href="/portfolio/${p.slug}/" class="h-card group flex flex-col rounded-2xl p-6">
-    <p class="h-muted text-xs font-medium">${c.client}</p>
-    <p class="h-accent font-display font-semibold text-4xl tracking-tight mt-5">${c.time}</p>
-    <p class="h-muted text-sm mt-1">${p.proof}</p>
+  <a href="${href}" class="h-card group flex flex-col rounded-2xl p-6 sm:p-7">
+    <div class="flex items-center justify-between gap-3">
+      <p class="h-muted text-xs font-semibold uppercase tracking-[0.08em]">${c.client}</p>
+      <span class="h-pill text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0">Client build</span>
+    </div>
+    <p class="h-accent font-display font-semibold text-3xl sm:text-4xl tracking-tight mt-5">${c.metric}</p>
+    <p class="h-muted text-xs font-medium mt-1">${c.submetric}</p>
     <div class="h-rule my-5"></div>
     <h3 class="h-ink font-display font-semibold text-lg">${c.name}</h3>
-    <p class="h-muted text-sm leading-relaxed mt-1">${c.body}</p>
+    <p class="h-muted text-sm leading-relaxed mt-1.5">${c.body}</p>
     <span class="h-ink mt-auto pt-6 text-sm font-semibold inline-flex items-center gap-1.5">Read the case study <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></span>
   </a>`;
 };
 
-export const HomePage = ({ posts = [] }: { posts?: BlogPost[]; turnstileSiteKey?: string }) => html`
+const callHref = FOUNDER.bookingUrl ?? "/?intent=call#start";
+const callExternal = Boolean(FOUNDER.bookingUrl);
+
+export const HomePage = ({ posts = [], turnstileSiteKey = "" }: { posts?: BlogPost[]; turnstileSiteKey?: string }) => html`
 <!DOCTYPE html>
 <html lang="en" class="scroll-smooth">
 <head>
 ${SiteHead({
-  title: "LFG | The open-source AI software factory for your engineering org",
-  description: "Set up an AI software factory inside your org. LFG turns backlog tickets into verified pull requests: specs before code, any model, isolated sandboxes, tests and evals on every PR, and governance your team controls. Open source, in your VPC or on-prem.",
+  title: "LFG | Ship verified software faster with an AI software factory",
+  description: "Open-source, model-agnostic AI software factory. Set it up on your repos with me in a 2-week founding pilot, or hire me to ship your next production AI or web system on top of it.",
   path: "/",
   image: "/public/images/screenshots/app/chat-tickets-light.webp",
 })}
+${turnstileSiteKey ? html`<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ""}
 <style>
-  /* Homepage top: white, near-black type, 1px grey rules */
+  /* Homepage top: crisp light neutral, near-black type, 1px hairline rules */
   .h-top { background:#FAFAFA; }
   .h-top + .h-top { border-top:1px solid #E5E7EB; }
   .h-top.h-flush { border-top:0 !important; }
@@ -94,11 +165,15 @@ ${SiteHead({
   .h-btn-primary:hover { background:#27272A; }
   .h-btn-secondary { background:#fff; color:#0A0A0A; border:1px solid #E5E7EB; }
   .h-btn-secondary:hover { border-color:#A1A1AA; }
-  .h-card { background:#fff; border:1px solid #E5E7EB; transition:border-color .2s ease, transform .2s ease; }
+  .h-btn-accent { background:#4F46E5; color:#fff; border:1px solid #4F46E5; }
+  .h-btn-accent:hover { background:#4338CA; }
+  .h-card { background:#fff; border:1px solid #E5E7EB; transition:border-color .2s ease, transform .2s ease, box-shadow .2s ease; }
   .h-card:hover { border-color:#A5B4FC; transform:translateY(-2px); box-shadow:0 14px 30px -18px rgba(79,70,229,.35); }
-  /* A few touches of the brand indigo, nothing more */
+  .h-offer { background:#fff; border:1px solid #E5E7EB; transition:border-color .2s ease, box-shadow .2s ease; }
+  .h-offer-featured { border-color:#C7D2FE; box-shadow:0 20px 44px -28px rgba(79,70,229,.35); }
   .h-accent { color:#4F46E5; }
   .h-pill { background:#EEF2FF; color:#4338CA; border:1px solid #E0E7FF; }
+  .h-pill-emerald { background:#ECFDF5; color:#047857; border:1px solid #A7F3D0; }
   .h-pill-dot { width:6px; height:6px; border-radius:50%; background:#6366F1; box-shadow:0 0 0 3px rgba(99,102,241,.18); }
   .h-wash::before { content:""; position:absolute; inset:18% -4% -6% -4%; z-index:0; pointer-events:none; border-radius:48px; filter:blur(48px);
     background:radial-gradient(45% 55% at 20% 40%, rgba(99,102,241,.14), transparent 70%), radial-gradient(40% 50% at 82% 65%, rgba(20,184,166,.10), transparent 70%); }
@@ -106,33 +181,45 @@ ${SiteHead({
   .h-wash .showcase-tab[aria-selected="true"] { background:#4F46E5; border-color:#4F46E5; box-shadow:0 6px 16px -8px rgba(79,70,229,.7); }
   .h-wash .showcase-tab-n { color:#818CF8; }
   .h-wash .showcase-tab[aria-selected="true"] .showcase-tab-n { color:#C7D2FE; }
-  html.dark .h-accent { color:#818CF8 !important; }
-  html.dark .h-pill { background:rgba(99,102,241,.12); color:#A5B4FC; border-color:rgba(99,102,241,.28); }
-  html.dark .h-wash::before { opacity:.8; }
-  html.dark .h-wash .showcase-tab[aria-selected="true"] { background:#6366F1; border-color:#6366F1; color:#fff; }
   .h-nudge { transition:transform .2s ease; }
   .group:hover .h-nudge { transform:translateX(4px); }
+  .h-trust { color:#52525B; }
+  .h-trust i { color:#6366F1; }
+  .h-dark { background:#0A0A0A; }
+  .h-icon { background:#EEF2FF; color:#4F46E5; }
+  .h-chip { background:#fff; border:1px solid #E5E7EB; color:#3F3F46; }
+  .h-quiet { background:#F4F4F5; border:1px solid #E5E7EB; }
+  .intent-tab { background:#F4F4F5; color:#52525B; border:1px solid transparent; transition:all .15s ease; }
+  .intent-tab:hover { color:#0A0A0A; }
+  .intent-tab[aria-pressed="true"] { background:#0A0A0A; color:#fff; border-color:#0A0A0A; }
+
   html.dark .h-top { background:#0d1117; }
   html.dark .h-top + .h-top { border-top-color:rgba(255,255,255,.08); }
   html.dark .h-ink { color:#F4F4F5 !important; }
   html.dark .h-muted { color:#A1A1AA !important; }
   html.dark .h-rule { background:rgba(255,255,255,.08); }
+  html.dark .h-accent { color:#818CF8 !important; }
+  html.dark .h-pill { background:rgba(99,102,241,.14); color:#A5B4FC; border-color:rgba(99,102,241,.28); }
+  html.dark .h-pill-emerald { background:rgba(16,185,129,.12); color:#6EE7B7; border-color:rgba(16,185,129,.28); }
   html.dark .h-btn-primary { background:#F4F4F5; color:#0A0A0A; border-color:#F4F4F5; }
   html.dark .h-btn-primary:hover { background:#D4D4D8; }
   html.dark .h-btn-secondary { background:#161b22; color:#F4F4F5; border-color:rgba(255,255,255,.14); }
-  html.dark .h-card { background:#161b22; border-color:rgba(255,255,255,.08); }
+  html.dark .h-card, html.dark .h-offer { background:#161b22; border-color:rgba(255,255,255,.08); }
+  html.dark .h-offer-featured { border-color:rgba(129,140,248,.4); }
   html.dark .h-card:hover { border-color:rgba(255,255,255,.24); }
-  .h-trust { color:#52525B; }
-  .h-trust i { color:#6366F1; }
+  html.dark .h-wash::before { opacity:.8; }
+  html.dark .h-wash .showcase-tab[aria-selected="true"] { background:#6366F1; border-color:#6366F1; color:#fff; }
   html.dark .h-trust { color:#A1A1AA; }
   html.dark .h-trust i { color:#818CF8; }
-  .h-dark { background:#0A0A0A; }
   html.dark .h-dark { background:#07090c; }
-  .h-icon { background:#EEF2FF; color:#4F46E5; }
   html.dark .h-icon { background:rgba(99,102,241,.14); color:#A5B4FC; }
-  .h-quiet { background:#F4F4F5; border:1px solid #E5E7EB; }
+  html.dark .h-chip { background:#161b22; border-color:rgba(255,255,255,.1); color:#D4D4D8; }
   html.dark .h-quiet { background:#161b22; border-color:rgba(255,255,255,.08); }
-  #pipeline, #governance, #proof, #services, #start { scroll-margin-top:84px; }
+  html.dark .intent-tab { background:#1c2128; color:#A1A1AA; }
+  html.dark .intent-tab:hover { color:#F4F4F5; }
+  html.dark .intent-tab[aria-pressed="true"] { background:#6366F1; color:#fff; border-color:#6366F1; }
+
+  #proof, #pipeline, #governance, #offers, #founder, #start { scroll-margin-top:84px; }
 </style>
 </head>
 <body class="text-slate-900 font-sans selection:bg-brand-600 selection:text-white">
@@ -145,28 +232,33 @@ ${SiteNav({ active: "home" })}
   <section class="h-top pt-32 sm:pt-40 pb-20">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mx-auto text-center">
-        <p class="h-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] mb-7 animate-fade-up"><span class="h-pill-dot"></span>Open-source, model-agnostic software factory</p>
+        <p class="h-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] mb-7 animate-fade-up">
+          <span class="h-pill-dot"></span>Open-source AI software factory · Founder-led setups &amp; builds
+        </p>
         <h1 class="h-ink font-display font-semibold text-4xl sm:text-6xl leading-[1.05] tracking-tight animate-fade-up">
-          Set up an AI software factory <span class="h-accent">inside your org.</span>
+          Ship verified software faster — <span class="h-accent">without agency bloat.</span>
         </h1>
         <p class="h-muted text-lg sm:text-xl mt-6 leading-relaxed animate-fade-up">
-          Turn backlog tickets into verified pull requests without losing architectural control. Model-agnostic, sandboxed, and wired into your own repos, trackers, and infrastructure.
+          LFG turns backlog tickets into tested, previewed pull requests on the Claude and Codex plans you already pay for. Set up the factory on your repos with me in 2 weeks—or hire me to build your next production system on top of it.
         </p>
         <div class="flex flex-col sm:flex-row gap-3 justify-center mt-9 animate-fade-up">
-          <a href="${CONTACT_HREF}" data-intent="pilot" class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
-            Deploy a Pilot <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
+          <a href="${callHref}" ${callExternal ? html`target="_blank" rel="noopener noreferrer"` : html`data-intent="call" data-focus-form`} class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+            Book a 15-min call <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
           </a>
-          <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="h-btn-secondary px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
-            <i data-lucide="github" class="w-4 h-4"></i> View on GitHub
+          <a href="#offers" class="h-btn-secondary px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+            Two ways to work together
+          </a>
+          <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="h-btn-secondary px-5 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="github" class="w-4 h-4"></i> GitHub
           </a>
         </div>
-        <ul class="h-trust grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center gap-x-6 gap-y-3 mt-9 text-sm lg:-mx-24 animate-fade-up">
+        <ul class="h-trust grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center gap-x-6 gap-y-3 mt-9 text-sm lg:-mx-20 animate-fade-up">
           ${TRUST.map(([icon, label]) => html`<li class="inline-flex items-center gap-2 justify-center sm:justify-start"><i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i>${label}</li>`)}
         </ul>
       </div>
 
-      <!-- The product, one stage at a time -->
-      <div class="h-wash relative mt-20 animate-fade-up" style="animation-delay:.12s">
+      <!-- The product, opening on Tickets (stage 04) to match the backlog-to-PR promise -->
+      <div class="h-wash relative mt-16 sm:mt-20 animate-fade-up" style="animation-delay:.12s">
         ${showcase([
           { ...SHOTS.board, tab: "Whiteboard", stage: "Scope" },
           { ...SHOTS.flows, tab: "Key flows", stage: "Plan" },
@@ -178,20 +270,185 @@ ${SiteNav({ active: "home" })}
           { ...SHOTS.git, tab: "Git branches", stage: "Implement" },
           { ...SHOTS.evalPanel, tab: "Evals", stage: "Test" },
           { ...branchPreview(), stage: "QA" },
-        ], { mode: "carousel", flat: true, eager: true, stages: STAGES })}
+        ], { mode: "carousel", flat: true, eager: true, start: 4, stages: STAGES })}
+      </div>
+
+      <!-- Scannable stack & model compatibility strip -->
+      <div class="mt-14 pt-10 border-t border-slate-200/80 dark:border-white/10">
+        <p class="h-muted text-xs font-semibold uppercase tracking-[0.14em] text-center mb-5">Plugs into what your team already runs</p>
+        <div class="flex flex-wrap items-center justify-center gap-2 mb-6">
+          ${STACK_TAGS.map((tag) => html`<span class="h-chip text-xs font-semibold px-3 py-1.5 rounded-full">${tag}</span>`)}
+        </div>
+        ${ModelStrip()}
       </div>
     </div>
   </section>
 
   ${WalkthroughVideo()}
 
-  <!-- ═══════════ PROBLEM ═══════════ -->
+  <!-- ═══════════ REAL SHIPPED WORK (MOVED ABOVE THEORY) ═══════════ -->
+  <section id="proof" class="h-top py-24">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-12">
+        <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-4">Proven in production</p>
+        <h2 class="h-ink font-display font-semibold text-3xl md:text-4xl tracking-tight">Real client systems already shipped through this factory.</h2>
+        <p class="h-muted text-lg mt-4 leading-relaxed">
+          LFG wasn't built in a vacuum. I built it to deliver production software for real clients and my own products—every system below went from spec to production on this pipeline.
+        </p>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-5">
+        ${PROOF.map(proofCard)}
+      </div>
+
+      <!-- Own live products strip -->
+      <div class="h-quiet rounded-2xl p-5 sm:p-6 mt-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <span class="h-muted font-semibold text-xs uppercase tracking-[0.1em]">Also powering my own live products:</span>
+          ${OWN_PRODUCTS.map((op) => html`
+            <a href="/portfolio/${op.slug}/" class="h-ink hover:text-brand-600 font-semibold transition-colors inline-flex items-center gap-1.5">
+              ${op.name} <span class="h-muted font-normal hidden sm:inline">(${op.note})</span>
+            </a>`)}
+        </div>
+        <a href="/portfolio/" class="h-accent group shrink-0 inline-flex items-center gap-1.5 text-sm font-semibold">
+          All case studies <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ TWO WAYS TO WORK WITH ME (CORE DUAL-FRONT SECTION) ═══════════ -->
+  <section id="offers" class="h-top py-24">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-12">
+        <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-4">Work with me</p>
+        <h2 class="h-ink font-display font-semibold text-3xl md:text-4xl tracking-tight">Two concrete ways we can start.</h2>
+        <p class="h-muted text-lg mt-4 leading-relaxed">
+          No 6-month contracts or enterprise sales cycles. Whether you want your own team running this pipeline or need a production system shipped fast, we start small so you can judge the output first.
+        </p>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-6 items-stretch">
+
+        <!-- FRONT 1: FOUNDING FACTORY PILOT -->
+        <div class="h-offer h-offer-featured rounded-2xl p-7 sm:p-8 flex flex-col">
+          <div class="flex items-center justify-between gap-3 mb-5">
+            <span class="h-pill inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] px-3 py-1 rounded-full">
+              <span class="h-pill-dot"></span>Founding Pilot · 3 Spots
+            </span>
+            <span class="h-muted text-xs font-mono font-semibold">2 weeks</span>
+          </div>
+          <h3 class="h-ink font-display font-semibold text-2xl tracking-tight">Set up a software factory on your repos</h3>
+          <p class="h-muted text-sm sm:text-base leading-relaxed mt-3">
+            For engineering teams and software services firms who already use Claude Code or Codex, and want repeatable spec-to-verified-PR delivery across their backlog.
+          </p>
+
+          <div class="h-rule my-6"></div>
+
+          <ul class="space-y-4 text-sm">
+            <li class="flex items-start gap-3">
+              <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 font-mono text-xs font-bold">01</span>
+              <div>
+                <p class="h-ink font-semibold">Week 1 — Wired into your stack</p>
+                <p class="h-muted leading-relaxed mt-0.5">I personally install LFG on your infra (or hosted), connect GitHub/GitLab, Linear/Jira, your existing AI subscriptions, and configure your coding standards and review gates.</p>
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 font-mono text-xs font-bold">02</span>
+              <div>
+                <p class="h-ink font-semibold">Weeks 1–2 — Run one real backlog</p>
+                <p class="h-muted leading-relaxed mt-0.5">We put real tickets through the 7-stage pipeline into isolated sandboxes, with proven tests and live previews—your lead engineer holds the merge gate.</p>
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 font-mono text-xs font-bold">03</span>
+              <div>
+                <p class="h-ink font-semibold">End of week 2 — Measure &amp; keep it</p>
+                <p class="h-muted leading-relaxed mt-0.5">Compare delivery speed and review load against your own baseline. Keep the MIT setup running internally, or have me keep customizing and operating it.</p>
+              </div>
+            </li>
+          </ul>
+
+          <div class="h-quiet rounded-xl p-4 mt-6 text-xs sm:text-sm h-muted leading-relaxed">
+            <strong class="h-ink">Founding-team terms:</strong> Flexible/low-cost pilot pricing for my first 3 teams in exchange for candid feedback and a case study if it delivers.
+          </div>
+
+          <div class="mt-auto pt-7 flex flex-col sm:flex-row sm:items-center gap-3">
+            <a href="/?intent=pilot#start" data-intent="pilot" data-focus-form class="h-btn-accent group px-5 py-3 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+              Apply for a founding pilot <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
+            </a>
+            <div class="flex items-center justify-center sm:justify-start gap-4 text-xs font-semibold h-muted">
+              <a href="/software-services/" class="hover:text-brand-600 transition-colors">For agencies</a>
+              <span aria-hidden="true">&middot;</span>
+              <a href="/self-host/" class="hover:text-brand-600 transition-colors">Self-host</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- FRONT 2: SELECT CLIENT BUILDS -->
+        <div class="h-offer rounded-2xl p-7 sm:p-8 flex flex-col">
+          <div class="flex items-center justify-between gap-3 mb-5">
+            <span class="h-pill-emerald inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] px-3 py-1 rounded-full">
+              Select Client Builds
+            </span>
+            <span class="h-muted text-xs font-mono font-semibold">1–6 weeks</span>
+          </div>
+          <h3 class="h-ink font-display font-semibold text-2xl tracking-tight">Have me build your next production system</h3>
+          <p class="h-muted text-sm sm:text-base leading-relaxed mt-3">
+            For founders and operators who need production AI agents, operational automation, or multi-tenant web apps—shipped fast by a principal engineer using the factory.
+          </p>
+
+          <div class="h-rule my-6"></div>
+
+          <ul class="space-y-4 text-sm">
+            <li class="flex items-start gap-3">
+              <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="zap" class="w-3.5 h-3.5"></i></span>
+              <div>
+                <p class="h-ink font-semibold">Start with a 1-week scoped sprint</p>
+                <p class="h-muted leading-relaxed mt-0.5">Test me on one contained feature, workflow agent, or architecture slice. You see real code, tests, and a live preview before committing to a full build.</p>
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="layers" class="w-3.5 h-3.5"></i></span>
+              <div>
+                <p class="h-ink font-semibold">2–6 week production delivery</p>
+                <p class="h-muted leading-relaxed mt-0.5">Written spec and acceptance criteria up front so there are zero surprises. Every milestone ships to a clickable preview URL you can verify yourself.</p>
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="h-icon w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="git-branch" class="w-3.5 h-3.5"></i></span>
+              <div>
+                <p class="h-ink font-semibold">100% yours from the first commit</p>
+                <p class="h-muted leading-relaxed mt-0.5">All code, tests, docs, and infra configs land directly in your GitHub/GitLab repository. Easy to hand off to an in-house team anytime.</p>
+              </div>
+            </li>
+          </ul>
+
+          <div class="h-quiet rounded-xl p-4 mt-6 text-xs sm:text-sm h-muted leading-relaxed">
+            <strong class="h-ink">Best fit:</strong> Production AI/voice agents, back-office automation, developer tools, and full-stack SaaS—not brochure sites or staff augmentation.
+          </div>
+
+          <div class="mt-auto pt-7 flex flex-col sm:flex-row sm:items-center gap-3">
+            <a href="/?intent=project#start" data-intent="project" data-focus-form class="h-btn-primary group px-5 py-3 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+              Discuss a build <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
+            </a>
+            <a href="/services/" class="text-xs font-semibold h-muted hover:text-brand-600 transition-colors text-center sm:text-left">
+              How client engagements work &rarr;
+            </a>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ PROBLEM (DARK CONTRAST BAND) ═══════════ -->
   <section class="h-dark py-24">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <p class="text-xs font-semibold uppercase tracking-[0.14em] mb-4" style="color:#A5B4FC">The bottleneck shifted</p>
+      <p class="text-xs font-semibold uppercase tracking-[0.14em] mb-4" style="color:#A5B4FC">Already using Claude Code or Codex?</p>
       <h2 class="font-display font-semibold text-3xl md:text-4xl lg:text-[2.6rem] text-white leading-tight tracking-tight">Writing code got fast.<br class="hidden sm:block"> <span style="color:#A5B4FC">Everything around it broke.</span></h2>
       <p class="text-lg mt-6 max-w-3xl leading-relaxed" style="color:#A1A1AA">
-        Coding agents can generate thousands of lines a day. Without triage, specs, isolated verification, and governance, your senior engineers just become full-time PR babysitters.
+        Coding agents make one developer faster at one file—they don't scope requirements, sequence dependent tickets, prove tests catch regressions, or spin up previews. LFG doesn't replace Claude Code or Codex; it puts a repeatable delivery pipeline around them.
       </p>
       <div class="mt-14 grid md:grid-cols-2 gap-6">
         <div class="rounded-2xl border border-white/10 p-8">
@@ -207,6 +464,11 @@ ${SiteNav({ active: "home" })}
           </ul>
         </div>
       </div>
+      <div class="mt-8">
+        <a href="/vs-coding-agents/" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-300 hover:text-white transition-colors">
+          Read the full comparison: LFG vs. Claude Code &amp; Codex <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </a>
+      </div>
     </div>
   </section>
 
@@ -214,9 +476,9 @@ ${SiteNav({ active: "home" })}
   <section id="pipeline" class="h-top py-24">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl">
-        <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-4">How the factory works</p>
+        <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-4">Under the hood</p>
         <h2 class="h-ink font-display font-semibold text-3xl md:text-4xl tracking-tight">From backlog ticket to verified pull request.</h2>
-        <p class="h-muted text-lg mt-4 leading-relaxed">Wire LFG into your existing issue tracker, git repos, and CI. Every run follows a deterministic, inspectable pipeline.</p>
+        <p class="h-muted text-lg mt-4 leading-relaxed">Wire LFG into your existing issue tracker, git repos, and CI. Every run follows a deterministic, inspectable seven-stage pipeline.</p>
       </div>
       <ol class="mt-10 flex flex-wrap items-center gap-x-2 gap-y-3" aria-label="The pipeline's stages">
         ${STAGES.map((st, i) => html`<li class="inline-flex items-center gap-2"><span class="h-card inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm" style="transform:none"><span class="h-accent font-mono text-xs font-semibold">0${i + 1}</span><span class="h-ink font-medium">${st}</span></span>${i < STAGES.length - 1 ? html`<i data-lucide="chevron-right" class="h-muted w-4 h-4"></i>` : ""}</li>`)}
@@ -229,52 +491,75 @@ ${SiteNav({ active: "home" })}
           <p class="h-muted leading-relaxed mt-2">${p.body}</p>
         </div>`)}
       </div>
-    </div>
-  </section>
-
-  <!-- ═══════════ PROOF ═══════════ -->
-  <section id="proof" class="h-top py-24">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="max-w-3xl mb-10">
-        <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-4">Built on the factory</p>
-        <h2 class="h-ink font-display font-semibold text-3xl md:text-4xl tracking-tight">Production systems shipped with LFG.</h2>
-        <p class="h-muted text-lg mt-4 leading-relaxed">We run the same factory internally to build and maintain production software across regulated and high-volume environments.</p>
-      </div>
-      <div class="grid md:grid-cols-3 gap-5">
-        ${PROOF.map(proofCard)}
-      </div>
-      <a href="/portfolio/" class="h-ink group inline-flex items-center gap-1.5 mt-8 text-sm font-semibold">View all builds <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
-    </div>
-  </section>
-
-  <!-- ═══════════ CUSTOM BUILDS ═══════════ -->
-  <section id="services" class="h-top h-flush pb-20">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="h-quiet rounded-2xl px-6 py-6 sm:px-8 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
-        <div class="max-w-2xl">
-          <h2 class="h-ink font-display font-semibold text-lg">Want us to build it for you instead?</h2>
-          <p class="h-muted text-sm leading-relaxed mt-1">We take on a limited number of custom builds (AI agents, platform architecture, and cloud infrastructure) delivered by our team on top of the LFG factory.</p>
-        </div>
-        <a href="${CONTACT_HREF}" data-intent="project" class="h-btn-secondary shrink-0 px-5 py-2.5 rounded-full text-sm font-semibold inline-flex items-center justify-center transition-colors">Talk about a custom build</a>
+      <div class="mt-8 flex flex-wrap gap-6 text-sm font-semibold">
+        <a href="/how-it-works/" class="h-ink group inline-flex items-center gap-1.5">Walk through all 7 stages <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
+        <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="h-muted hover:text-brand-600 inline-flex items-center gap-1.5 transition-colors"><i data-lucide="github" class="w-4 h-4"></i> Inspect the MIT codebase</a>
       </div>
     </div>
   </section>
 
+  <!-- ═══════════ WHO YOU WORK WITH ═══════════ -->
   ${CredibilityStrip()}
 
-  <!-- ═══════════ FINAL CTA ═══════════ -->
+  <!-- ═══════════ RECENT WRITING (USES LOADED BLOG POSTS IF PRESENT) ═══════════ -->
+  ${posts.length > 0 ? html`
+  <section class="h-top py-20">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+        <div>
+          <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-2">Notes from building</p>
+          <h2 class="h-ink font-display font-semibold text-2xl sm:text-3xl tracking-tight">How I think about software factories.</h2>
+        </div>
+        <a href="/blog/" class="h-ink group inline-flex items-center gap-1.5 text-sm font-semibold">All articles <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
+      </div>
+      <div class="grid md:grid-cols-3 gap-5">
+        ${posts.slice(0, 3).map((post) => html`
+        <a href="/blog/${post.slug}/" class="h-card group rounded-2xl p-6 flex flex-col">
+          <p class="h-muted text-xs font-medium">${post.dateDisplay}${post.readingMinutes ? html` &middot; ${post.readingMinutes} min read` : ""}</p>
+          <h3 class="h-ink font-display font-semibold text-base leading-snug mt-2 group-hover:text-brand-600 transition-colors">${post.title}</h3>
+          <p class="h-muted text-sm leading-relaxed mt-2 line-clamp-3">${post.excerpt}</p>
+          <span class="h-ink mt-auto pt-5 text-xs font-semibold inline-flex items-center gap-1.5">Read <i data-lucide="arrow-right" class="h-nudge w-3.5 h-3.5"></i></span>
+        </a>`)}
+      </div>
+    </div>
+  </section>` : ""}
+
+  <!-- ═══════════ FINAL LOW-FRICTION CTA ═══════════ -->
   <section id="start" class="h-top py-24">
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="text-center mb-10">
-        <h2 class="h-ink font-display font-semibold text-3xl md:text-5xl tracking-tight leading-tight">Deploy a software factory pilot in your org.</h2>
-        <p class="h-muted text-lg leading-relaxed mt-5">Wire it into one repo, run it on your models, and measure verified PR throughput in weeks.</p>
-        <div class="flex flex-col sm:flex-row gap-3 justify-center mt-8">
-          <a href="#start-form" data-intent="pilot" data-focus-form class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">Book a Pilot Setup <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
-          <a href="${GITHUB}#readme" target="_blank" rel="noopener noreferrer" class="h-btn-secondary px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors"><i data-lucide="book-open" class="w-4 h-4"></i> Read the Docs</a>
-        </div>
+        <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-3">Start a conversation</p>
+        <h2 id="start-heading" class="h-ink font-display font-semibold text-3xl md:text-5xl tracking-tight leading-tight">Let's talk for 15 minutes.</h2>
+        <p id="start-sub" class="h-muted text-lg leading-relaxed mt-4 max-w-2xl mx-auto">
+          Tell me whether you want to test a 2-week factory pilot on your repo or have me build a system for you. A sentence or two is plenty—I'll reply personally within one business day.
+        </p>
+        ${FOUNDER.bookingUrl ? html`
+        <div class="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
+          <a href="${FOUNDER.bookingUrl}" target="_blank" rel="noopener noreferrer" class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="calendar" class="w-4 h-4"></i> Pick a 15-min slot on my calendar <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
+          </a>
+        </div>` : ""}
       </div>
+
       <div class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xl">
-        <form id="start-form" class="space-y-4">
+        <form id="start-form" class="space-y-5">
+          <!-- Segmented intent picker -->
+          <div>
+            <label class="text-xs font-semibold text-slate-600 mb-2 block">What would you like to talk about?</label>
+            <input type="hidden" name="intent" id="intent-input" value="call" />
+            <div class="grid sm:grid-cols-3 gap-2" role="group" aria-label="Conversation topic">
+              <button type="button" class="intent-tab rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-center cursor-pointer" data-pick-intent="call" aria-pressed="true">
+                15-min intro call
+              </button>
+              <button type="button" class="intent-tab rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-center cursor-pointer" data-pick-intent="pilot" aria-pressed="false">
+                2-week factory pilot
+              </button>
+              <button type="button" class="intent-tab rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-center cursor-pointer" data-pick-intent="project" aria-pressed="false">
+                Custom build / services
+              </button>
+            </div>
+          </div>
+
           <div class="grid sm:grid-cols-2 gap-3">
             <div>
               <label class="text-xs font-semibold text-slate-600 mb-1 block">Name *</label>
@@ -285,34 +570,27 @@ ${SiteNav({ active: "home" })}
               <input name="email" type="email" required placeholder="you@company.com" class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none bg-white" />
             </div>
           </div>
-          <div class="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label class="text-xs font-semibold text-slate-600 mb-1 block">Company</label>
-              <input name="company" placeholder="Company name" class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none bg-white" />
-            </div>
-            <div>
-              <label class="text-xs font-semibold text-slate-600 mb-1 block">What are you after?</label>
-              <select name="intent" class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none bg-white text-slate-700">
-                <option value="pilot">A factory pilot for my team</option>
-                <option value="project">A custom build</option>
-                <option value="other">Something else</option>
-              </select>
-            </div>
-          </div>
+
           <div>
-            <label class="text-xs font-semibold text-slate-600 mb-1 block">What repo, ticket, or workflow do you want to test it on? *</label>
-            <textarea name="brief" required rows="5" placeholder="For a pilot: the repo, the kind of tickets you would start with, and the models you use. For a custom build: what you need built." class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none bg-white resize-none"></textarea>
+            <label id="brief-label" class="text-xs font-semibold text-slate-600 mb-1 block">Quick note (optional for a call)</label>
+            <textarea name="brief" id="brief-input" rows="3" placeholder="A sentence or two is plenty—your repo/team size, what you're looking to build, or preferred times for a 15-min chat." class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none bg-white resize-none"></textarea>
           </div>
-          <div class="flex flex-col sm:flex-row gap-3">
-            <button type="submit" class="flex-1 inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 text-white py-3 rounded-lg font-semibold text-sm transition-colors">
-              <i data-lucide="send" class="w-4 h-4"></i><span class="btn-text">Send it over</span>
+
+          ${turnstileSiteKey ? html`<div class="cf-turnstile" data-sitekey="${turnstileSiteKey}"></div>` : ""}
+
+          <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+            <button type="submit" class="flex-1 inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 text-white py-3 px-6 rounded-lg font-semibold text-sm transition-colors">
+              <i data-lucide="send" class="w-4 h-4"></i><span class="btn-text">Send note to Jitin</span>
             </button>
-            <a href="/auth/register" class="flex-1 inline-flex items-center justify-center gap-2 border border-slate-300 bg-white text-slate-800 py-3 rounded-lg font-semibold text-sm hover:border-brand-400 hover:text-brand-700 transition-colors">
-              Or try it yourself, free
+            <a href="mailto:${FOUNDER.email}" class="inline-flex items-center justify-center gap-2 border border-slate-200 bg-white text-slate-700 py-3 px-5 rounded-lg font-semibold text-sm hover:border-brand-400 hover:text-brand-700 transition-colors whitespace-nowrap">
+              <i data-lucide="mail" class="w-4 h-4"></i> Or email ${FOUNDER.email}
             </a>
           </div>
+
+          <p class="text-xs text-slate-500 text-center">No sales sequence—you'll hear back directly from Jitin within one business day.</p>
+
           <div id="start-success" class="hidden text-center py-2 text-sm font-semibold text-emerald-600">
-            <i data-lucide="check-circle" class="w-4 h-4 inline mr-1"></i>Got it. We will reply within one business day.
+            <i data-lucide="check-circle" class="w-4 h-4 inline mr-1"></i>Got it—I'll reply personally within one business day.
           </div>
           <div id="start-error" class="hidden text-center py-2 text-sm text-red-500"></div>
         </form>
@@ -325,25 +603,89 @@ ${SiteNav({ active: "home" })}
 ${SiteFooter()}
 
 <script>
-
-
-  // ── Pilot and custom-build links preselect what the form is about ──
+  // ── Intent state: works from URL (?intent=pilot|project|call), CTAs, and tabs ──
   (function () {
+    var COPY = {
+      call: {
+        heading: "Let's talk for 15 minutes.",
+        sub: "No pitch deck—tell me what you're shipping or what's slowing your team down, and I'll be straight about whether LFG or a custom build is a fit.",
+        label: "Quick note (optional)",
+        placeholder: "A sentence or two is plenty—your team/project, or a couple times that work for a 15-min chat.",
+        required: false,
+        btn: "Request a 15-min call"
+      },
+      pilot: {
+        heading: "Apply for a 2-week founding factory pilot.",
+        sub: "I'm working hands-on with 3 founding teams to wire LFG into one repo on your existing Claude or Codex plans and measure verified PR output in two weeks.",
+        label: "What repo or backlog would we pilot on? *",
+        placeholder: "Rough team size, stack (e.g. TypeScript/Go/Python), tracker (Linear/Jira), and the kind of tickets you'd start with.",
+        required: true,
+        btn: "Apply for founding pilot"
+      },
+      project: {
+        heading: "Tell me what you want to ship.",
+        sub: "Start with a 1-week scoped sprint or a 2–6 week production build. You get a written spec up front, live previews, and 100% of the code in your repo.",
+        label: "What are you looking to build? *",
+        placeholder: "A short description of the workflow, AI agent, or product—and roughly when you want it live.",
+        required: true,
+        btn: "Send project note"
+      }
+    };
+
+    var input = document.getElementById('intent-input');
+    var heading = document.getElementById('start-heading');
+    var sub = document.getElementById('start-sub');
+    var briefLabel = document.getElementById('brief-label');
+    var brief = document.getElementById('brief-input');
+    var btnText = document.querySelector('#start-form .btn-text');
+    var tabs = document.querySelectorAll('[data-pick-intent]');
+
+    function setIntent(key) {
+      var k = COPY[key] ? key : 'call';
+      var cfg = COPY[k];
+      if (input) input.value = k;
+      if (heading) heading.textContent = cfg.heading;
+      if (sub) sub.textContent = cfg.sub;
+      if (briefLabel) briefLabel.textContent = cfg.label;
+      if (brief) {
+        brief.placeholder = cfg.placeholder;
+        brief.required = cfg.required;
+      }
+      if (btnText) btnText.textContent = cfg.btn;
+      tabs.forEach(function (t) {
+        t.setAttribute('aria-pressed', t.getAttribute('data-pick-intent') === k ? 'true' : 'false');
+      });
+    }
+
+    tabs.forEach(function (t) {
+      t.addEventListener('click', function () { setIntent(t.getAttribute('data-pick-intent')); });
+    });
+
+    // Apply ?intent=... on page load (handles cross-page links from /services/, /portfolio/, etc.)
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var fromUrl = params.get('intent');
+      if (fromUrl && COPY[fromUrl]) setIntent(fromUrl);
+      else setIntent('call');
+    } catch (e) { setIntent('call'); }
+
+    // Same-page CTA clicks smoothly scroll and preselect intent
     document.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest('[data-intent]');
       if (!a) return;
-      var sel = document.querySelector('#start-form select[name="intent"]');
-      if (sel) sel.value = a.getAttribute('data-intent');
-      if (a.hasAttribute('data-focus-form')) {
+      var intent = a.getAttribute('data-intent');
+      if (intent) setIntent(intent);
+      if (a.hasAttribute('data-focus-form') || a.getAttribute('href') === '/?intent=' + intent + '#start') {
         e.preventDefault();
+        var formEl = document.getElementById('start');
         var first = document.querySelector('#start-form input[name="name"]');
-        document.getElementById('start-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
         if (first) setTimeout(function () { first.focus({ preventScroll: true }); }, 450);
       }
     });
   })();
 
-  // ── Project intake ────────────────────────────────────────────
+  // ── Intake submission ─────────────────────────────────────────
   (function () {
     var form = document.getElementById('start-form');
     if (!form) return;
@@ -351,6 +693,7 @@ ${SiteFooter()}
       e.preventDefault();
       var btn = form.querySelector('button[type="submit"]');
       var btnText = form.querySelector('.btn-text');
+      var prevLabel = btnText.textContent;
       var ok = document.getElementById('start-success');
       var err = document.getElementById('start-error');
       ok.classList.add('hidden');
@@ -358,10 +701,11 @@ ${SiteFooter()}
       btn.disabled = true;
       btnText.textContent = 'Sending...';
       try {
+        var payload = Object.fromEntries(new FormData(form).entries());
         var res = await fetch('/api/start', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(Object.fromEntries(new FormData(form).entries()))
+          body: JSON.stringify(payload)
         });
         if (res.ok) {
           form.reset();
@@ -373,11 +717,11 @@ ${SiteFooter()}
           err.classList.remove('hidden');
         }
       } catch (e2) {
-        err.textContent = 'Unable to submit. Email us at hello@lfg.run';
+        err.textContent = 'Unable to submit. Email me directly at hello@lfg.run';
         err.classList.remove('hidden');
       } finally {
         btn.disabled = false;
-        btnText.textContent = 'Send it over';
+        btnText.textContent = prevLabel;
       }
     });
   })();

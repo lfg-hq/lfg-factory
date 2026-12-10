@@ -1,38 +1,54 @@
 import { html } from "hono/html";
-import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
+import { SiteHead, SiteNav, SiteFooter, GITHUB } from "../components/site.tsx";
+import { FounderCard } from "../components/trust.tsx";
 import { PORTFOLIO, type PortfolioProject } from "../../data/portfolio.ts";
 
 /**
  * /portfolio/ and /portfolio/:slug/.
  *
- * The portfolio leads with shipped work: client systems first, then our own
- * products, then the Software Factory that built them all as the closing pitch. Every claim is concrete and comes from the real build. Outcome numbers only appear once measured (see
- * src/data/portfolio.ts).
+ * The portfolio is proof for the homepage's pitch: client systems built on the
+ * factory from the first commit, then our own products (honest about which ones
+ * moved onto the factory and which predate it), then a short bridge to the
+ * factory itself. Every claim comes from the real build; outcome numbers only
+ * appear once measured (see src/data/portfolio.ts).
  */
 
-/** Screenshot when we have one, otherwise a calm gradient panel with the project's icon. */
+/** Where the contact form lives; the homepage reads ?intent= to preselect what the enquiry is about. */
+const contact = (intent: "pilot" | "project") => `/?intent=${intent}#start`;
+
+/** The factory's seven stages, as on the homepage. */
+const STAGES = ["Scope", "Plan", "Document", "Ticket", "Implement", "Test", "QA"];
+
+/** Screenshot when we have one, otherwise a quiet panel with the project's icon and name. */
 const visual = (p: PortfolioProject, size: "card" | "hero") => p.image
   ? html`<img src="${p.image}" alt="${p.name}" loading="lazy" class="w-full h-full object-cover object-top" />`
   : html`
-    <div class="relative w-full h-full bg-gradient-to-br ${p.gradient} flex items-center justify-center overflow-hidden">
-      <div class="absolute inset-0 opacity-20" style="background-image: radial-gradient(circle at 1px 1px, white 1px, transparent 0); background-size: 18px 18px;"></div>
-      <div class="absolute -bottom-16 -right-16 w-56 h-56 rounded-full bg-white/10"></div>
-      <div class="relative ${size === "hero" ? "w-20 h-20 rounded-3xl" : "w-14 h-14 rounded-2xl"} bg-white/15 border border-white/30 backdrop-blur flex items-center justify-center">
-        <i data-lucide="${p.icon}" class="${size === "hero" ? "w-10 h-10" : "w-7 h-7"} text-white"></i>
+    <div class="relative w-full h-full bg-slate-100 flex items-center justify-center overflow-hidden">
+      <div class="absolute inset-0 opacity-60" style="background-image: radial-gradient(circle at 1px 1px, #cbd5e1 1px, transparent 0); background-size: 18px 18px;"></div>
+      <div class="relative flex flex-col items-center gap-3">
+        <div class="${size === "hero" ? "w-20 h-20 rounded-3xl" : "w-14 h-14 rounded-2xl"} bg-white border border-slate-200 shadow-sm flex items-center justify-center">
+          <i data-lucide="${p.icon}" class="${size === "hero" ? "w-10 h-10" : "w-7 h-7"} text-brand-600"></i>
+        </div>
+        <span class="font-display font-semibold text-slate-700 ${size === "hero" ? "text-xl" : "text-base"}">${p.name}</span>
       </div>
     </div>`;
 
 const FACTORY = PORTFOLIO.find((p) => p.slug === "software-factory");
 const CLIENT_WORK = PORTFOLIO.filter((p) => p.group === "client");
 const OWN_PRODUCTS = PORTFOLIO.filter((p) => p.group === "own");
+/** The order the index page shows them in; "Next project" follows it too. */
+const ORDER = [...CLIENT_WORK, ...OWN_PRODUCTS, ...(FACTORY ? [FACTORY] : [])];
 
-/** One card per project: eyebrow (who it is for), name, what it does, how the factory delivered it. */
+const proofLabel = (p: PortfolioProject) => p.proofLabel ?? "Built on the factory";
+const beforeFactory = (p: PortfolioProject) => proofLabel(p) === "Before the factory";
+
+/** One card per project: who it is for, the name, what it does, and how the factory delivered it. */
 export const portfolioCard = (p: PortfolioProject) => html`
-  <a href="/portfolio/${p.slug}/" class="group flex flex-col rounded-2xl border border-slate-200 bg-white overflow-hidden hover:border-brand-300 hover:-translate-y-0.5 transition-all">
-    <div class="h-48 border-b border-slate-100 bg-slate-50">${visual(p, "card")}</div>
+  <a href="/portfolio/${p.slug}/" class="group flex flex-col rounded-2xl border border-slate-200 bg-white overflow-hidden hover:border-slate-300 hover:-translate-y-0.5 transition-all">
+    <div class="aspect-[16/10] border-b border-slate-100 bg-slate-50 overflow-hidden">${visual(p, "card")}</div>
     <div class="p-6 flex flex-col flex-1">
-      <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">${p.eyebrow ?? p.client}</p>
-      <h3 class="font-display font-bold text-xl sm:text-2xl text-slate-900 group-hover:text-brand-700 transition-colors mb-2">${p.name}</h3>
+      <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">${p.eyebrow ?? p.client}</p>
+      <h3 class="font-display font-semibold text-xl sm:text-2xl tracking-tight text-slate-900 mb-2">${p.name}</h3>
       <p class="text-slate-600 leading-relaxed mb-5">${p.summary}</p>
       ${p.quote ? html`
       <blockquote class="border-l-2 border-brand-300 pl-4 mb-5">
@@ -40,143 +56,86 @@ export const portfolioCard = (p: PortfolioProject) => html`
         <footer class="text-xs text-slate-500 mt-1.5">${p.quote.who}</footer>
       </blockquote>` : ""}
       ${p.proof ? html`
-      <div class="flex items-start gap-3 rounded-xl bg-brand-50 border border-brand-100 px-4 py-3 mb-5">
-        <i data-lucide="factory" class="w-4 h-4 text-brand-600 mt-0.5 shrink-0"></i>
-        <p class="text-sm leading-snug"><span class="block text-[11px] font-bold uppercase tracking-wider text-brand-600 mb-0.5">Built on the factory</span><span class="font-semibold text-slate-800">${p.proof}</span></p>
+      <div class="flex items-start gap-3 rounded-xl ${beforeFactory(p) ? "bg-slate-50 border border-slate-200" : "bg-brand-50 border border-brand-100"} px-4 py-3 mb-5">
+        <i data-lucide="${beforeFactory(p) ? "history" : "factory"}" class="w-4 h-4 ${beforeFactory(p) ? "text-slate-500" : "text-brand-600"} mt-0.5 shrink-0"></i>
+        <p class="text-sm leading-snug"><span class="block text-[11px] font-bold uppercase tracking-wider ${beforeFactory(p) ? "text-slate-500" : "text-brand-600"} mb-0.5">${proofLabel(p)}</span><span class="font-semibold text-slate-800">${p.proof}</span></p>
       </div>` : ""}
       <p class="text-xs text-slate-400 mb-5">${p.stack.slice(0, 5).join(" · ")}</p>
-      <span class="mt-auto inline-flex items-center gap-2 font-semibold text-brand-700 group-hover:gap-3 transition-all">Read the case study <i data-lucide="arrow-right" class="w-4 h-4"></i></span>
+      <span class="mt-auto inline-flex items-center gap-2 font-semibold text-slate-900 group-hover:gap-3 transition-all">Read the case study <i data-lucide="arrow-right" class="w-4 h-4"></i></span>
     </div>
   </a>`;
 
-const cta = (heading: string, body: string) => html`
+/** Closing call to action. A case study asks about a build; the factory's own page asks for a pilot. */
+const cta = (kind: "project" | "factory") => kind === "factory" ? html`
   <section class="band py-20">
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-      <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-4">${heading}</h2>
-      <p class="text-slate-600 text-lg leading-relaxed mb-8">${body}</p>
+      <h2 class="font-display font-semibold tracking-tight text-3xl md:text-4xl text-slate-900 mb-4">Run the factory on your own repos.</h2>
+      <p class="text-slate-600 text-lg leading-relaxed mb-8">Open source under MIT, model-agnostic, and deployed in your VPC or on-prem. Start with a pilot on one real repository and one real ticket.</p>
       <div class="flex flex-col sm:flex-row gap-3 justify-center">
-        <a href="/#start" class="px-7 py-3.5 rounded-full bg-slate-900 text-white font-semibold hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-2">
-          Talk to us about a project <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        <a href="${contact("pilot")}" class="px-7 py-3.5 rounded-full bg-slate-900 text-white font-semibold hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-2">
+          Book a factory pilot <i data-lucide="arrow-right" class="w-4 h-4"></i>
         </a>
-        <a href="/services/" class="px-7 py-3.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold hover:border-brand-400 hover:text-brand-700 transition-colors inline-flex items-center justify-center gap-2">
-          How we work with clients
+        <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="px-7 py-3.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold hover:border-slate-400 transition-colors inline-flex items-center justify-center gap-2">
+          <i data-lucide="github" class="w-4 h-4"></i> View on GitHub
+        </a>
+      </div>
+    </div>
+  </section>` : html`
+  <section class="band py-20">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <h2 class="font-display font-semibold tracking-tight text-3xl md:text-4xl text-slate-900 mb-4">Have a process like this?</h2>
+      <p class="text-slate-600 text-lg leading-relaxed mb-8">Tell us what is costing your team the most time. We will show you how we would scope it, build it on the factory and get it into production. Or run the factory yourself.</p>
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <a href="${contact("project")}" class="px-7 py-3.5 rounded-full bg-slate-900 text-white font-semibold hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-2">
+          Talk to us about a build <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </a>
+        <a href="${contact("pilot")}" class="px-7 py-3.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold hover:border-slate-400 transition-colors inline-flex items-center justify-center gap-2">
+          Pilot the factory for your team
         </a>
       </div>
     </div>
   </section>`;
 
-/** What the factory adds for a team. Positive framing: more capacity for the people you have. */
-const FACTORY_VALUE: [string, string, string][] = [
-  ["gauge", "Higher productivity", "Scoping, implementation and QA run in parallel across isolated sandboxes, so the same team ships more every sprint."],
-  ["coins", "More output, less spend", "Runs on the AI plans you already pay for, with a model policy per project that matches the right model to each task and keeps token spend predictable."],
-  ["shield-check", "Fewer mistakes in production", "Nothing merges unchecked. Every change is built, tested and exercised in a live preview before a person reviews it."],
-  ["workflow", "Guardrails by default", "Your architecture, definition of done and review gates are enforced at every stage. AI drafts; rules decide."],
-  ["users", "Capacity without matching headcount", "Take on more work and more clients without growing the team at the same rate. Senior engineers supervise several streams instead of hand-writing each."],
-  ["scroll-text", "A trail on every change", "Every merged change traces back to the requirement, ticket, tests and approval that produced it."],
-];
-
-const FACTORY_NEEDS: [string, string][] = [
-  ["Your code on GitHub or GitLab", "We work on branches; nothing changes in how you merge."],
-  ["An AI plan you already have", "Claude or ChatGPT team plans, or API keys."],
-  ["Somewhere for sandboxes to run", "A server of yours with Docker, or our hosted microVMs."],
-  ["One senior engineer to own the gates", "They approve verified changes and hold the architecture."],
-  ["A first project or backlog", "Real work to pilot on, so the value shows from the start."],
-];
-
-const FACTORY_STEPS: [string, string][] = [
-  ["Connect", "Link repositories, tracker, AI plans and sandboxes. Nothing to migrate."],
-  ["Configure", "Set your templates, definition of done, review gates and stack conventions."],
-  ["Pilot", "Run one real project through the pipeline alongside your team."],
-  ["Scale", "We train your engineers to hold the gates, or keep running it and own the outcome."],
-];
-
-const factorySection = () => html`
+/** A short bridge to the factory: the homepage tells the full story, so this only connects the proof to it. */
+const factoryBridge = () => html`
   <section id="factory" class="band py-16 scroll-mt-24">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="rounded-3xl bg-slate-900 text-white overflow-hidden">
-        <div class="grid lg:grid-cols-[1.1fr_1fr] gap-10 p-6 sm:p-10 lg:p-12">
-          <div>
-            <p class="text-xs font-bold uppercase tracking-wider text-brand-300 mb-3">The core product</p>
-            <h2 class="font-display font-bold text-3xl sm:text-4xl leading-tight mb-4">Software Factory: do more with the team you have.</h2>
-            <p class="text-slate-300 text-lg leading-relaxed mb-8">An agentic delivery pipeline that plugs into your repositories, trackers and cloud, and takes work from a scoped request to a verified pull request. Your engineers stay in charge; the factory multiplies what they can deliver. Every product on this page was built on it.</p>
-            <p class="text-slate-200 font-semibold mb-8">Scoped tickets in, verified pull requests out, on the AI plans you already pay for.</p>
-            <div class="flex flex-col sm:flex-row sm:flex-wrap gap-3">
-              <a href="/#start" class="sm:whitespace-nowrap text-center px-6 py-3 rounded-full bg-white text-slate-900 font-semibold hover:bg-slate-100 transition-colors inline-flex items-center justify-center gap-2">
-                Deploy the factory for your team <i data-lucide="arrow-right" class="w-4 h-4"></i>
-              </a>
-              <a href="/portfolio/software-factory/" class="sm:whitespace-nowrap text-center px-6 py-3 rounded-full border border-white/25 text-white font-semibold hover:border-white/60 transition-colors inline-flex items-center justify-center gap-2">
-                Read the case study
-              </a>
-            </div>
-          </div>
-          <div class="flex flex-col gap-4">
-            ${FACTORY?.image ? html`<div class="rounded-2xl overflow-hidden border border-white/10 bg-slate-800"><img src="${FACTORY.image}" alt="The Software Factory pipeline" loading="lazy" class="w-full h-auto" /></div>` : ""}
-            <div class="rounded-2xl bg-brand-600 p-5">
-              <div class="flex items-center gap-2 mb-1.5"><i data-lucide="wallet" class="w-5 h-5 shrink-0"></i><h3 class="font-semibold text-lg">Works with your existing subscription plans</h3></div>
-              <p class="text-white/85 text-sm leading-relaxed">Agents run on the Claude and ChatGPT plans your team already pays for, or on API keys. No new model contract and no surprise bill.</p>
-            </div>
-            <div class="rounded-2xl bg-white/5 border border-white/10 p-5">
-              <div class="flex items-center gap-2 mb-1.5"><i data-lucide="sliders-horizontal" class="w-5 h-5 text-brand-300 shrink-0"></i><h3 class="font-semibold text-lg">Customisations available</h3></div>
-              <p class="text-slate-300 text-sm leading-relaxed">Document templates, definition of done, review gates, approval rules and stack conventions, set per team or per client. It can also run under your own brand and domain.</p>
-            </div>
+      <div class="rounded-3xl bg-slate-950 text-white p-6 sm:p-10 lg:p-12 grid lg:grid-cols-[1.2fr_1fr] gap-10 items-center">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-[0.14em] text-brand-300 mb-3">The factory behind every build</p>
+          <h2 class="font-display font-semibold text-3xl sm:text-4xl tracking-tight leading-tight mb-4">One pipeline, from scope to QA.</h2>
+          <p class="text-slate-300 text-lg leading-relaxed mb-8">The open-source, model-agnostic software factory that built the systems above. Agents work in isolated sandboxes on their own branches, tests and evals gate every pull request, and a person approves every verified change. It runs in your VPC or on-prem.</p>
+          <div class="flex flex-col sm:flex-row sm:flex-wrap gap-3">
+            <a href="/#pipeline" class="sm:whitespace-nowrap px-6 py-3 rounded-full bg-white text-slate-900 font-semibold hover:bg-slate-100 transition-colors inline-flex items-center justify-center gap-2">
+              See how it works <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </a>
+            <a href="/portfolio/software-factory/" class="sm:whitespace-nowrap px-6 py-3 rounded-full border border-white/25 text-white font-semibold hover:border-white/60 transition-colors inline-flex items-center justify-center gap-2">
+              The factory case study
+            </a>
+            <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="sm:whitespace-nowrap px-6 py-3 rounded-full border border-white/25 text-white font-semibold hover:border-white/60 transition-colors inline-flex items-center justify-center gap-2">
+              <i data-lucide="github" class="w-4 h-4"></i> GitHub
+            </a>
           </div>
         </div>
-
-        <div class="border-y border-white/10 grid sm:grid-cols-2 lg:grid-cols-3 gap-px bg-white/10">
-          ${FACTORY_VALUE.map(([icon, title, text]) => html`
-            <div class="bg-slate-900 p-6 sm:p-7">
-              <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center mb-3"><i data-lucide="${icon}" class="w-5 h-5 text-brand-300"></i></div>
-              <h3 class="font-semibold mb-1.5">${title}</h3>
-              <p class="text-sm text-slate-400 leading-relaxed">${text}</p>
-            </div>`)}
-        </div>
-
-        <div class="grid lg:grid-cols-2 gap-10 p-6 sm:p-10 lg:p-12">
-          <div>
-            <h3 class="text-xs font-bold uppercase tracking-wider text-brand-300 mb-5">What you need to start</h3>
-            <ul class="space-y-4">
-              ${FACTORY_NEEDS.map(([title, text]) => html`
-                <li class="flex gap-3">
-                  <span class="w-6 h-6 rounded-full bg-emerald-500/20 flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-300"></i></span>
-                  <span><span class="block font-semibold">${title}</span><span class="block text-sm text-slate-400">${text}</span></span>
-                </li>`)}
-              <li class="flex gap-3">
-                <span class="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="plus" class="w-3.5 h-3.5 text-slate-300"></i></span>
-                <span><span class="block font-semibold text-slate-300">Optional: Jira or Linear, and MCP tools</span><span class="block text-sm text-slate-400">Connect them if you use them; not needed to start.</span></span>
-              </li>
-            </ul>
-          </div>
-          <div>
-            <h3 class="text-xs font-bold uppercase tracking-wider text-brand-300 mb-5">How we get you running</h3>
-            <ol class="space-y-5">
-              ${FACTORY_STEPS.map(([title, text], n) => html`
-                <li class="flex gap-4">
-                  <span class="w-9 h-9 rounded-full bg-brand-600 font-display font-bold flex items-center justify-center shrink-0">${n + 1}</span>
-                  <span><span class="block font-semibold text-lg">${title}</span><span class="block text-sm text-slate-400 leading-relaxed">${text}</span></span>
-                </li>`)}
-            </ol>
-            <p class="text-sm text-slate-400 mt-6">Runs hosted by us, self-hosted on your cloud or data centre, or set up and operated for you.</p>
-          </div>
-        </div>
+        <ol class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${STAGES.map((s, n) => html`
+            <li class="flex items-center gap-3 rounded-xl bg-white/5 border border-white/10 px-4 py-3 ${n === STAGES.length - 1 ? "sm:col-span-2" : ""}">
+              <span class="w-7 h-7 rounded-lg bg-brand-600 font-display font-semibold text-sm flex items-center justify-center shrink-0">${n + 1}</span>
+              <span class="font-medium">${s}</span>
+            </li>`)}
+        </ol>
       </div>
     </div>
   </section>`;
 
-const group = (id: string, label: string, intro: string, list: PortfolioProject[], cols: string) => html`
+const group = (id: string, label: string, intro: string, list: PortfolioProject[]) => html`
   <div id="${id}" class="scroll-mt-24">
     <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-6">
-      <h3 class="font-display font-bold text-2xl text-slate-900">${label}</h3>
+      <h2 class="font-display font-semibold tracking-tight text-2xl sm:text-3xl text-slate-900">${label}</h2>
       <p class="text-slate-500 sm:text-right sm:max-w-md">${intro}</p>
     </div>
-    <div class="grid ${cols} gap-6">${list.map(portfolioCard)}</div>
+    <div class="grid md:grid-cols-2 gap-6">${list.map(portfolioCard)}</div>
   </div>`;
-
-const PILLARS: [string, string, string][] = [
-  ["users", "Built with the people who use it", "Real documents, calls and workflows feed the factory's scope and document stages, so the spec reflects how the work is actually done."],
-  ["shield-check", "Rules where it matters", "AI reads and drafts. Deterministic code and guardrails make the decisions that must be right, and agents cannot merge unverified work."],
-  ["file-check-2", "Tested, then shipped", "Isolated sandboxes, live preview QA with recorded walkthroughs, and edge cases that become permanent automated tests."],
-  ["server", "Yours to run", "Hosted or self-hosted, on the AI plans you already have, with full code ownership and audit trails from day one."],
-];
 
 export const PortfolioIndexPage = () => html`
 <!DOCTYPE html>
@@ -184,7 +143,7 @@ export const PortfolioIndexPage = () => html`
 <head>
 ${SiteHead({
   title: "Portfolio | Built on the LFG Software Factory",
-  description: "The LFG Software Factory takes engineering teams from scoped tickets to verified pull requests on the AI plans they already pay for. See the production systems it has shipped for clients and for our own products.",
+  description: "Production systems built on LFG's open-source, model-agnostic software factory: client systems shipped from the first commit, and the products we run on it ourselves.",
   path: "/portfolio/",
 })}
 </head>
@@ -193,71 +152,37 @@ ${SiteHead({
 ${SiteNav({ active: "portfolio" })}
 
 <main>
-  <section class="relative pt-28 sm:pt-36 pb-14 overflow-hidden mesh">
-    <div class="absolute -top-10 right-[8%] w-72 h-72 rounded-full bg-brand-100 blur-3xl animate-drift"></div>
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass shadow-sm mb-7 animate-fade-up">
-        <span class="w-2 h-2 rounded-full bg-brand-500 animate-pulse"></span>
-        <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">Portfolio · Built on the Software Factory</span>
-      </div>
-      <h1 class="font-display font-semibold text-4xl sm:text-5xl lg:text-6xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up max-w-4xl">
-        Production software,
-        <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-500">shipped on the factory.</span>
+  <section class="pt-28 sm:pt-36 pb-14 bg-[#FAFAFA]">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <p class="text-xs font-semibold uppercase tracking-[0.14em] text-brand-600 mb-5">Portfolio</p>
+      <h1 class="font-display font-semibold text-4xl sm:text-5xl lg:text-6xl leading-[1.05] tracking-tight text-slate-950 max-w-4xl">
+        Production systems, <span class="text-brand-600">shipped on the factory.</span>
       </h1>
-      <p class="text-lg text-slate-600 mt-6 max-w-2xl leading-relaxed animate-fade-up">
-        Systems we built for clients, and the products we run ourselves. Every one went from requirement to production through the same pipeline.
+      <p class="text-lg text-slate-600 mt-6 max-w-2xl leading-relaxed">
+        Client systems built on our open-source software factory from the first commit, and the products we run and keep improving with it. Each case study shows what was built and how the factory delivered it.
       </p>
       <div class="flex flex-wrap gap-2 mt-8">
-        ${[["#clients", "briefcase", "Built for clients"], ["#own", "boxes", "Our own products"], ["#factory", "factory", "The Software Factory"]].map(([href, icon, label]) => html`<a href="${href}" class="inline-flex items-center gap-1.5 text-sm font-medium px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:border-brand-300 hover:text-brand-700 transition-colors"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${label}</a>`)}
+        ${[["#clients", "briefcase", "Built for clients"], ["#own", "boxes", "Our own products"], ["#factory", "factory", "The factory"]].map(([href, icon, label]) => html`<a href="${href}" class="inline-flex items-center gap-1.5 text-sm font-medium px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:border-slate-400 hover:text-slate-900 transition-colors"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${label}</a>`)}
       </div>
     </div>
   </section>
 
   <section class="band-tint pt-12 pb-16">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
-      ${group("clients", "Built for clients", "Operations teams that needed a system in production, not a prototype.", CLIENT_WORK, "md:grid-cols-2 lg:grid-cols-3")}
-      ${group("own", "Our own products", "We run our own developer platforms and SaaS products on the factory every day.", OWN_PRODUCTS, "md:grid-cols-2")}
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
+      ${group("clients", "Built for clients", "Built on the factory from the first commit, with the people who use them.", CLIENT_WORK)}
+      ${group("own", "Our own products", "The platforms we run ourselves. KiteReach and Mags moved onto the factory as it matured; Easylogs predates it.", OWN_PRODUCTS)}
     </div>
   </section>
 
-  ${factorySection()}
+  ${factoryBridge()}
 
-  <section class="band py-16">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <h2 class="font-display font-bold text-2xl sm:text-3xl text-slate-900 mb-2 text-center">How every one of these was delivered</h2>
-      <p class="text-slate-600 text-center mb-8">Four principles, built into the factory.</p>
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        ${PILLARS.map(([icon, title, text]) => html`
-          <div class="rounded-2xl border border-slate-200 bg-white p-6">
-            <i data-lucide="${icon}" class="w-6 h-6 text-brand-600 mb-3"></i>
-            <h3 class="font-semibold text-slate-900 mb-1.5">${title}</h3>
-            <p class="text-sm text-slate-600 leading-relaxed">${text}</p>
-          </div>`)}
-      </div>
+  <section class="band-tint py-16">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <p class="text-xs font-semibold uppercase tracking-[0.14em] text-brand-600 mb-3">Who builds these</p>
+      ${FounderCard()}
     </div>
   </section>
 
-  <section class="band-tint py-20">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-10 text-center">Put the factory to work for your team.</h2>
-      <div class="grid md:grid-cols-2 gap-6">
-        <a href="/#start" class="group rounded-3xl bg-slate-900 text-white p-8 flex flex-col hover:-translate-y-0.5 transition-all">
-          <div class="w-12 h-12 rounded-2xl bg-brand-600 flex items-center justify-center mb-5"><i data-lucide="factory" class="w-6 h-6"></i></div>
-          <h3 class="font-display font-bold text-2xl mb-1">Deploy the factory for your team</h3>
-          <p class="text-sm font-semibold text-brand-300 mb-3">For software services firms and engineering teams</p>
-          <p class="text-slate-300 leading-relaxed mb-6">Works with your existing subscription plans and is customised to your process. Hosted, self-hosted or operated for you.</p>
-          <span class="mt-auto inline-flex items-center gap-2 font-semibold group-hover:gap-3 transition-all">Talk to us <i data-lucide="arrow-right" class="w-4 h-4"></i></span>
-        </a>
-        <a href="/services/" class="group rounded-3xl border border-slate-200 bg-white p-8 flex flex-col hover:border-brand-300 hover:-translate-y-0.5 transition-all">
-          <div class="w-12 h-12 rounded-2xl bg-brand-50 flex items-center justify-center mb-5"><i data-lucide="rocket" class="w-6 h-6 text-brand-600"></i></div>
-          <h3 class="font-display font-bold text-2xl text-slate-900 mb-1">Have us ship your first system</h3>
-          <p class="text-sm font-semibold text-brand-600 mb-3">For operations teams who want an outcome, not a tool</p>
-          <p class="text-slate-600 leading-relaxed mb-6">We scope it with your people, build it on the factory and take it all the way to production.</p>
-          <span class="mt-auto inline-flex items-center gap-2 font-semibold text-brand-700 group-hover:gap-3 transition-all">See how we work <i data-lucide="arrow-right" class="w-4 h-4"></i></span>
-        </a>
-      </div>
-    </div>
-  </section>
 </main>
 
 ${SiteFooter()}
@@ -266,9 +191,36 @@ ${SiteFooter()}
 </html>
 `;
 
+/** "Delivery on the factory": the measured facts of the build, the stages it ran through, and what people held. */
+const deliveryBlock = (p: PortfolioProject) => p.delivery ? html`
+  <section class="band py-14">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <p class="text-xs font-semibold uppercase tracking-[0.14em] text-brand-600 mb-2">Delivery on the factory</p>
+      <h2 class="font-display font-semibold tracking-tight text-2xl sm:text-3xl text-slate-900 mb-6">How the factory built it</h2>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
+        ${p.delivery.stats.map((s) => html`
+          <div class="rounded-2xl border border-slate-200 bg-white p-5">
+            <p class="font-display font-semibold text-3xl tracking-tight text-brand-600">${s.value}</p>
+            <p class="text-sm text-slate-500 mt-1 leading-snug">${s.label}</p>
+          </div>`)}
+      </div>
+      <ol class="flex flex-wrap items-center gap-x-1.5 gap-y-2 mb-8" aria-label="The factory's stages">
+        ${STAGES.map((s, n) => html`
+          <li class="inline-flex items-center gap-1.5">
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-900 text-white text-xs font-semibold px-3 py-1.5"><i data-lucide="check" class="w-3 h-3 text-brand-300"></i>${s}</span>
+            ${n < STAGES.length - 1 ? html`<i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-400"></i>` : ""}
+          </li>`)}
+      </ol>
+      <ul class="space-y-3">
+        ${p.delivery.points.map((pt) => html`
+          <li class="flex gap-3 text-slate-700"><i data-lucide="factory" class="w-4 h-4 text-brand-600 mt-1 shrink-0"></i><span class="leading-relaxed">${pt}</span></li>`)}
+      </ul>
+    </div>
+  </section>` : "";
+
 export const PortfolioProjectPage = ({ project: p }: { project: PortfolioProject }) => {
-  const i = PORTFOLIO.findIndex((x) => x.slug === p.slug);
-  const next = PORTFOLIO[(i + 1) % PORTFOLIO.length];
+  const i = ORDER.findIndex((x) => x.slug === p.slug);
+  const next = ORDER[(i + 1) % ORDER.length];
   return html`
 <!DOCTYPE html>
 <html lang="en" class="scroll-smooth">
@@ -285,20 +237,19 @@ ${SiteHead({
 ${SiteNav({ active: "portfolio" })}
 
 <main>
-  <section class="relative pt-28 sm:pt-36 pb-12 overflow-hidden mesh">
-    <div class="absolute -top-10 right-[8%] w-72 h-72 rounded-full bg-brand-100 blur-3xl animate-drift"></div>
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+  <section class="pt-28 sm:pt-36 pb-12 bg-[#FAFAFA]">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
       <a href="/portfolio/" class="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-brand-600 transition-colors mb-6">
         <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> All work
       </a>
       ${p.group ? html`
-      <a href="/portfolio/#factory" class="flex w-fit items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-100 text-xs font-bold uppercase tracking-wider text-brand-700 hover:border-brand-300 transition-colors mb-4">
-        <i data-lucide="factory" class="w-3.5 h-3.5"></i> Built on the Software Factory
+      <a href="/portfolio/#factory" class="flex w-fit items-center gap-1.5 px-3 py-1 rounded-full ${beforeFactory(p) ? "bg-slate-100 border border-slate-200 text-slate-600" : "bg-brand-50 border border-brand-100 text-brand-700"} text-xs font-bold uppercase tracking-wider hover:border-slate-300 transition-colors mb-4">
+        <i data-lucide="${beforeFactory(p) ? "history" : "factory"}" class="w-3.5 h-3.5"></i> ${p.group === "client" ? "Built on the Software Factory" : proofLabel(p)}
       </a>` : ""}
       <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-3">${p.tagline}</p>
-      <h1 class="font-display font-semibold text-4xl sm:text-5xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up">${p.name}</h1>
+      <h1 class="font-display font-semibold text-4xl sm:text-5xl leading-[1.05] tracking-tight text-slate-950">${p.name}</h1>
       <p class="text-base font-medium text-slate-500 mt-3">${p.client}</p>
-      <p class="text-lg text-slate-600 mt-6 leading-relaxed animate-fade-up">${p.overview}</p>
+      <p class="text-lg text-slate-600 mt-6 leading-relaxed">${p.overview}</p>
       ${p.quote ? html`
       <blockquote class="mt-6 border-l-4 border-brand-400 pl-5 max-w-3xl">
         <p class="text-lg text-slate-800 italic leading-relaxed">&ldquo;${p.quote.text}&rdquo;</p>
@@ -318,7 +269,7 @@ ${SiteNav({ active: "portfolio" })}
           <span class="shot-dot bg-red-400/70"></span><span class="shot-dot bg-amber-400/70"></span><span class="shot-dot bg-emerald-400/70"></span>
           <span class="ml-2 text-xs font-mono text-slate-400">${p.slug}</span>
         </div>
-        <div class="${p.image ? "" : "h-64 sm:h-80"}">${visual(p, "hero")}</div>
+        <div class="aspect-[16/10]">${visual(p, "hero")}</div>
       </div>
     </div>
   </section>
@@ -340,7 +291,9 @@ ${SiteNav({ active: "portfolio" })}
     </div>
   </section>
 
-  <section class="band py-16">
+  ${deliveryBlock(p)}
+
+  <section class="band-tint py-16">
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
       <div>
         <h2 class="font-display font-bold text-2xl sm:text-3xl text-slate-900 mb-4">The challenge</h2>
@@ -388,7 +341,7 @@ ${SiteNav({ active: "portfolio" })}
     </div>
   </section>
 
-  <section class="band-tint py-16">
+  <section class="band py-16">
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
       <div>
         <h2 class="font-display font-bold text-2xl sm:text-3xl text-slate-900 mb-6">Results</h2>
@@ -417,7 +370,7 @@ ${SiteNav({ active: "portfolio" })}
   </section>
 
   ${next && next.slug !== p.slug ? html`
-  <section class="band py-10">
+  <section class="band-tint py-10">
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
       <a href="/portfolio/${next.slug}/" class="group flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 hover:border-brand-300 transition-colors">
         <span>
@@ -430,7 +383,7 @@ ${SiteNav({ active: "portfolio" })}
     </div>
   </section>` : ""}
 
-  ${cta("Have a process like this?", "Tell us what is costing your team the most time. We will show you how we would scope it, build it and get it into production.")}
+  ${cta(p.group ? "project" : "factory")}
 </main>
 
 ${SiteFooter()}

@@ -157,14 +157,15 @@ export const SiteHead = ({ title, description, path, image = "/public/images/scr
 
 type NavItem = [href: string, icon: string, label: string, sub: string];
 
-/** Where "Deploy a Pilot" and "Talk to us" land: the pilot and custom-build form on the homepage. */
+/** Where "Book a call" and "Work with me" land: the intake section on the homepage. */
 export const CONTACT_HREF = "/#start";
 
-/** The main nav: the factory's story on the homepage, then the repo, then custom builds kept quiet. */
+/** The main nav: shipped proof, how it works, the two ways to work together, and the open-source repo. */
 const NAV: Array<[href: string, label: string]> = [
+  ["/#proof", "Shipped work"],
   ["/#pipeline", "How it works"],
-  ["/#governance", "Governance"],
-  ["/#proof", "Proof"],
+  ["/#offers", "Work with me"],
+  ["/blog/", "Blog"],
 ];
 
 export const GITHUB = "https://github.com/lfg-hq/lfg";
@@ -216,14 +217,14 @@ export const SiteNav = ({ active = "none", venture = false, signedIn = false }: 
     <div class="hidden lg:flex items-center gap-7">
       ${NAV.map(([href, label]) => html`<a href="${href}" class="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors">${label}</a>`)}
       <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors inline-flex items-center gap-1.5">${GITHUB_ICON}GitHub</a>
-      <a href="/#services" class="text-sm font-medium text-slate-400 hover:text-slate-700 transition-colors nav-quiet">Custom Builds</a>
 
       <div class="flex items-center gap-4 ml-1">
         <button id="theme-toggle" onclick="window.toggleTheme && window.toggleTheme()" class="text-slate-500 hover:text-slate-900 transition-colors" aria-label="Toggle dark mode">
           <i data-lucide="moon" class="w-5 h-5"></i>
         </button>
         <span class="w-px h-5 bg-slate-200 nav-divider" aria-hidden="true"></span>
-        <a href="${CONTACT_HREF}" data-intent="pilot" class="bg-slate-900 hover:bg-brand-700 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all whitespace-nowrap">Deploy a Pilot</a>
+        <a href="/auth/login" class="text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors whitespace-nowrap">Log in</a>
+        <a href="/?intent=call#start" data-intent="call" class="bg-slate-900 hover:bg-brand-700 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all whitespace-nowrap">Book a 15-min call</a>
       </div>
     </div>
 
@@ -238,10 +239,9 @@ export const SiteNav = ({ active = "none", venture = false, signedIn = false }: 
   <div id="mobile-menu" class="hidden lg:hidden absolute top-full left-0 w-full bg-white border-b border-slate-200 px-5 py-4 shadow-xl max-h-[80vh] overflow-y-auto">
     ${NAV.map(([href, label]) => html`<a href="${href}" class="block py-2 text-base font-medium text-slate-700 m-link">${label}</a>`)}
     <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="block py-2 text-base font-medium text-slate-700 m-link">GitHub</a>
-    <a href="/#services" class="block py-2 text-base font-medium text-slate-400 m-link">Custom Builds</a>
     <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-2">
-      <a href="${CONTACT_HREF}" data-intent="pilot" class="bg-slate-900 text-white w-full py-3 rounded-lg font-semibold text-center block m-link">Deploy a Pilot</a>
-      <a href="/auth/register" class="block py-2 text-center text-base font-medium text-slate-700 m-link">Try LFG free</a>
+      <a href="/?intent=call#start" data-intent="call" class="bg-slate-900 text-white w-full py-3 rounded-lg font-semibold text-center block m-link">Book a 15-min call</a>
+      <a href="/auth/login" class="block py-2 text-center text-base font-medium text-slate-700 m-link">Log in</a>
     </div>
   </div>
 </nav>
@@ -319,7 +319,7 @@ export const SiteFooter = () => html`
           <li><a href="/portfolio/" class="hover:text-white transition-colors">Portfolio</a></li>
           <li><a href="/about/" class="hover:text-white transition-colors">About</a></li>
           <li><a href="/blog/" class="hover:text-white transition-colors">Blog</a></li>
-          <li><a href="/#start" class="hover:text-white transition-colors">Book a pilot</a></li>
+          <li><a href="/#start" class="hover:text-white transition-colors">Contact</a></li>
         </ul>
       </div>
     </div>

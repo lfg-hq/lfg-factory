@@ -109,12 +109,16 @@ document.addEventListener('DOMContentLoaded', function() {
         lastDownX = e.clientX;
         resizeHandle.classList.add('active');
         
-        // Prevent text selection during resize
+        // Prevent text selection during resize, and stop iframes (the Preview) from
+        // swallowing the mouse: a release over an iframe never reaches this document,
+        // which left the divider stuck to the pointer.
         document.body.style.userSelect = 'none';
+        document.body.classList.add('lfg-panel-resizing');
         
         // Add event listeners for mouse movement and release
         document.addEventListener('mousemove', handleMouseMove);
         document.addEventListener('mouseup', handleMouseUp);
+        window.addEventListener('blur', handleMouseUp);
         
         e.preventDefault();
     });
@@ -180,6 +184,8 @@ document.addEventListener('DOMContentLoaded', function() {
     
     function handleMouseMove(e) {
         if (!isResizing) return;
+        // Button already released (the mouseup went somewhere we could not hear): stop.
+        if (e.buttons === 0) { handleMouseUp(); return; }
         
         // Calculate new width (right panel, so we subtract)
         const offsetX = lastDownX - e.clientX;
@@ -210,10 +216,12 @@ document.addEventListener('DOMContentLoaded', function() {
             
             // Re-enable text selection
             document.body.style.userSelect = '';
+            document.body.classList.remove('lfg-panel-resizing');
             
             // Remove event listeners
             document.removeEventListener('mousemove', handleMouseMove);
             document.removeEventListener('mouseup', handleMouseUp);
+            window.removeEventListener('blur', handleMouseUp);
         }
     }
     

@@ -93,6 +93,16 @@
     z-index: 92;
 }
 
+/* While dragging the divider, iframes must not capture the pointer, or the
+   mouse release is lost and the divider stays stuck to the cursor. */
+body.lfg-panel-resizing iframe,
+body.lfg-panel-resizing webview {
+    pointer-events: none !important;
+}
+body.lfg-panel-resizing {
+    cursor: ew-resize !important;
+}
+
 .resize-handle:hover, 
 .resize-handle.active {
     background-color: rgba(187, 134, 252, 0.2);
