@@ -161,9 +161,9 @@ type NavItem = [href: string, icon: string, label: string, sub: string];
 /** Where "Talk to us" and "Work with us" land: the intake section on the homepage. */
 export const CONTACT_HREF = "/#start";
 
-/** The main nav: shipped proof, how it works, the two ways to work together, and the open-source repo. */
+/** The main nav: the portfolio, how it works, the two ways to work together, and the open-source repo. */
 const NAV: Array<[href: string, label: string]> = [
-  ["/#proof", "Shipped work"],
+  ["/portfolio/", "Portfolio"],
   ["/#pipeline", "How it works"],
   ["/#offers", "Work with us"],
   ["/blog/", "Blog"],

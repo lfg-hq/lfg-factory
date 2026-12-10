@@ -21,10 +21,10 @@ import type { BlogPost } from "../../utils/blog.ts";
  */
 
 const TRUST: Array<[icon: string, label: string]> = [
-  ["wallet", "Free to self-host (MIT core)"],
-  ["server", "Runs on your repos & infra"],
-  ["flask-conical", "Proven tests + live previews"],
-  ["users", "Built and run by one team"],
+  ["wallet", "Uses your existing AI plans"],
+  ["server", "Your repos, MIT core"],
+  ["flask-conical", "End-to-end tests and previews"],
+  ["users", "Set up by our engineers"],
 ];
 
 const STACK_TAGS = [
@@ -195,8 +195,8 @@ export const HomePage = ({ posts = [], turnstileSiteKey = "" }: { posts?: BlogPo
 <html lang="en" class="scroll-smooth">
 <head>
 ${SiteHead({
-  title: "LFG | Ship verified software faster with an AI software factory",
-  description: "Open-source, model-agnostic AI software factory. Set it up on your repos with our team in a 2-week pilot, or have us ship your next production AI or web system on top of it.",
+  title: "LFG | Turn your coding agents into a software factory",
+  description: "LFG is the open-source software factory around Claude Code and Codex: scoping, planning, ticketing, implementation and end-to-end testing on your own repos. Our team sets it up in a 2-week pilot, or builds your next production system on it.",
   path: "/",
   image: "/public/images/social/home-og.jpg",
 })}
@@ -290,13 +290,13 @@ ${SiteNav({ active: "home" })}
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mx-auto text-center">
         <p class="h-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] mb-7 animate-fade-up">
-          <span class="h-pill-dot"></span>Open-source AI software factory · Free to self-host
+          <span class="h-pill-dot"></span>Open-source software factory · Runs on Claude Code and Codex
         </p>
         <h1 class="h-ink font-display font-semibold text-4xl sm:text-6xl leading-[1.05] tracking-tight animate-fade-up">
-          Ship verified software faster <span class="h-accent">on the AI plans you already pay for.</span>
+          Turn your coding agents into a <span class="h-accent">software factory.</span>
         </h1>
         <p class="h-muted text-lg sm:text-xl mt-6 leading-relaxed animate-fade-up">
-          LFG turns backlog tickets into tested, previewed pull requests on your own repos, using your team's Claude Code and Codex subscriptions, with an engineer approving every merge. We set it up with your team in a 2-week pilot.
+          Claude Code and Codex write code. LFG runs the rest of delivery around them: it scopes the work, plans it, breaks it into tickets, builds each one in its own sandbox and tests it end to end. Your engineers approve tested, previewed pull requests. We set it up on your repos in 2 weeks.
         </p>
         <div class="flex flex-col sm:flex-row gap-3 justify-center mt-9 animate-fade-up">
           <a href="/?intent=pilot#start" data-intent="pilot" data-focus-form class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
@@ -318,7 +318,6 @@ ${SiteNav({ active: "home" })}
           { ...SHOTS.analysis, tab: "Technical analysis", stage: "Scope" },
           { ...SHOTS.flows, tab: "Key flows", stage: "Plan" },
           { ...SHOTS.design, tab: "Design preview", stage: "Plan" },
-          { ...SHOTS.prd, tab: "PRD", stage: "Document" },
           { ...SHOTS.tickets, tab: "Tickets", stage: "Ticket" },
           { ...SHOTS.ticketBoard, tab: "Board", stage: "Ticket" },
           { ...SHOTS.execution, tab: "Agent at work", stage: "Implement" },
@@ -341,7 +340,37 @@ ${SiteNav({ active: "home" })}
 
   ${WalkthroughVideo()}
 
-  <!-- ═══════════ REAL SHIPPED WORK (MOVED ABOVE THEORY) ═══════════ -->
+  <!-- ═══════════ WHY A FACTORY WHEN YOU ALREADY HAVE CODING AGENTS (DARK BAND, STRAIGHT AFTER THE HERO) ═══════════ -->
+  <section class="h-dark py-24">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <p class="text-xs font-semibold uppercase tracking-[0.14em] mb-4" style="color:#A5B4FC">Already using Claude Code or Codex?</p>
+      <h2 class="font-display font-semibold text-3xl md:text-4xl lg:text-[2.6rem] text-white leading-tight tracking-tight">Writing code got fast.<br class="hidden sm:block"> <span style="color:#A5B4FC">Everything around it broke.</span></h2>
+      <p class="text-lg mt-6 max-w-3xl leading-relaxed" style="color:#A1A1AA">
+        Coding agents make one developer faster at one file. They don't scope requirements, sequence dependent tickets, prove tests catch regressions, or spin up previews. LFG doesn't replace Claude Code or Codex; it puts a repeatable delivery pipeline around them.
+      </p>
+      <div class="mt-14 grid md:grid-cols-2 gap-6">
+        <div class="rounded-2xl border border-white/10 p-8">
+          <p class="text-xs font-semibold uppercase tracking-[0.12em] mb-6" style="color:#71717A">Ad-hoc coding agents</p>
+          <ul class="space-y-4">
+            ${ADHOC.map((t) => html`<li class="flex items-start gap-3"><span class="mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0" style="background:rgba(255,255,255,.08);color:#A1A1AA"><i data-lucide="x" class="w-3 h-3"></i></span><span class="leading-snug" style="color:#A1A1AA">${t}</span></li>`)}
+          </ul>
+        </div>
+        <div class="rounded-2xl p-8" style="border:1px solid rgba(129,140,248,.4);background:rgba(99,102,241,.07)">
+          <p class="text-xs font-semibold uppercase tracking-[0.12em] mb-6" style="color:#A5B4FC">The LFG Software Factory</p>
+          <ul class="space-y-4">
+            ${FACTORY.map((t) => html`<li class="flex items-start gap-3"><span class="mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0" style="background:#6366F1;color:#fff"><i data-lucide="check" class="w-3 h-3"></i></span><span class="text-white leading-snug">${t}</span></li>`)}
+          </ul>
+        </div>
+      </div>
+      <div class="mt-8">
+        <a href="/vs-coding-agents/" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-300 hover:text-white transition-colors">
+          Read the full comparison: LFG vs. Claude Code &amp; Codex <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ REAL SHIPPED WORK ═══════════ -->
   <section id="proof" class="h-top py-24">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mb-12">
@@ -485,36 +514,6 @@ ${SiteNav({ active: "home" })}
           </div>
         </div>
 
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══════════ PROBLEM (DARK CONTRAST BAND) ═══════════ -->
-  <section class="h-dark py-24">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <p class="text-xs font-semibold uppercase tracking-[0.14em] mb-4" style="color:#A5B4FC">Already using Claude Code or Codex?</p>
-      <h2 class="font-display font-semibold text-3xl md:text-4xl lg:text-[2.6rem] text-white leading-tight tracking-tight">Writing code got fast.<br class="hidden sm:block"> <span style="color:#A5B4FC">Everything around it broke.</span></h2>
-      <p class="text-lg mt-6 max-w-3xl leading-relaxed" style="color:#A1A1AA">
-        Coding agents make one developer faster at one file. They don't scope requirements, sequence dependent tickets, prove tests catch regressions, or spin up previews. LFG doesn't replace Claude Code or Codex; it puts a repeatable delivery pipeline around them.
-      </p>
-      <div class="mt-14 grid md:grid-cols-2 gap-6">
-        <div class="rounded-2xl border border-white/10 p-8">
-          <p class="text-xs font-semibold uppercase tracking-[0.12em] mb-6" style="color:#71717A">Ad-hoc coding agents</p>
-          <ul class="space-y-4">
-            ${ADHOC.map((t) => html`<li class="flex items-start gap-3"><span class="mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0" style="background:rgba(255,255,255,.08);color:#A1A1AA"><i data-lucide="x" class="w-3 h-3"></i></span><span class="leading-snug" style="color:#A1A1AA">${t}</span></li>`)}
-          </ul>
-        </div>
-        <div class="rounded-2xl p-8" style="border:1px solid rgba(129,140,248,.4);background:rgba(99,102,241,.07)">
-          <p class="text-xs font-semibold uppercase tracking-[0.12em] mb-6" style="color:#A5B4FC">The LFG Software Factory</p>
-          <ul class="space-y-4">
-            ${FACTORY.map((t) => html`<li class="flex items-start gap-3"><span class="mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0" style="background:#6366F1;color:#fff"><i data-lucide="check" class="w-3 h-3"></i></span><span class="text-white leading-snug">${t}</span></li>`)}
-          </ul>
-        </div>
-      </div>
-      <div class="mt-8">
-        <a href="/vs-coding-agents/" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-300 hover:text-white transition-colors">
-          Read the full comparison: LFG vs. Claude Code &amp; Codex <i data-lucide="arrow-right" class="w-4 h-4"></i>
-        </a>
       </div>
     </div>
   </section>
