@@ -1,7 +1,7 @@
 ---
 title: Software Factories
 date: 2026-08-29
-excerpt: "\"AI coding agent\" will eventually feel like a transitional term. The next important abstraction above coding agents is not a better coding agent — it is the factory that coordinates them."
+excerpt: "\"AI coding agent\" will eventually feel like a transitional term. The next important abstraction above coding agents is not a better coding agent. It is the factory that coordinates them."
 slug: software-factories
 ---
 

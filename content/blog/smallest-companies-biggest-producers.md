@@ -1,7 +1,7 @@
 ---
 title: The Smallest Companies May Become the Biggest Producers
 date: 2026-08-30
-excerpt: "For most of software history, output scaled with headcount. AI breaks that relationship — and the manager of tomorrow may supervise 200 agents rather than 10 people."
+excerpt: "For most of software history, output scaled with headcount. AI breaks that relationship, and the manager of tomorrow may supervise 200 agents rather than 10 people."
 slug: smallest-companies-biggest-producers
 ---
 

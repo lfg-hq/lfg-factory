@@ -1,7 +1,7 @@
 ---
 title: AI Will Collapse Organizational Complexity
 date: 2026-08-31
-excerpt: "Companies did not grow large only because there was a lot of work to do. They grew large because coordinating the work was expensive — and that is the cost AI removes."
+excerpt: "Companies did not grow large only because there was a lot of work to do. They grew large because coordinating the work was expensive, and that is the cost AI removes."
 slug: ai-will-collapse-organizational-complexity
 ---
 
