@@ -691,6 +691,7 @@ export const PORTFOLIO: PortfolioProject[] = [
     overview:
       "A US dental practice was losing calls when its front desk was closed or busy. It had already proved, with a set of deployment scripts, that a voice agent could check a calendar and book a slot. What it lacked was a product: something a clinic could sign up for, configure without touching an API, and trust with patient calls. We built RingDesk, a multi-tenant web app in which each clinic onboards in four steps, connects its Cal.com calendar and gets a provisioned phone number answered by a voice agent. Mid-call, the agent checks real availability, books confirmed appointments, takes messages and directs emergencies to 911 and the clinic's emergency line. Every call lands in a dashboard with its transcript, outcome and any booking, and urgent messages trigger an email alert to staff. The working product was built in five days of active development, from scaffold to live phone number.",
     icon: "phone-call",
+    image: "/public/images/screenshots/ringdesk.png",
     gradient: "from-sky-500 to-indigo-600",
     stack: ["Next.js 16", "TypeScript", "Postgres (Neon)", "Drizzle ORM", "Better Auth", "Retell AI", "Cal.com API", "Resend"],
     glance: [
@@ -915,6 +916,7 @@ export const PORTFOLIO: PortfolioProject[] = [
     overview:
       "A software testing services firm in India wanted to cut the manual work of writing and maintaining UI tests for the web applications it tests for its own customers. Generic AI test generators write a whole script against a page they have never seen, so the tests break on the first hidden element, duplicate label or login step. We built TIA. A user story with acceptance criteria comes in from Jira, Azure DevOps or GitHub, and a test designer turns it into scenarios, including the cases that should be refused or come back empty. A grounding agent then drives a real browser through the app one step at a time: it reads the page, takes one action with a stated expected result, and checks the result against a fresh snapshot of the page. Only the path that actually worked is compiled into a plain Playwright test. Tests run in isolated Docker runners, and each failure comes with a plain explanation, a classification (application defect, firewall, CAPTCHA, login, or the tool's own mistake) and a heal that is never allowed to weaken an assertion. The work ran for eight months, from first commit to a running platform, in weekly iterations on the firm's real customer applications.",
     icon: "flask-conical",
+    image: "/public/images/screenshots/tia.png",
     gradient: "from-teal-500 to-emerald-600",
     stack: ["TypeScript", "NestJS", "Next.js", "PostgreSQL", "BullMQ / Redis", "Playwright + MCP", "Claude / Gemini", "Docker"],
     glance: [

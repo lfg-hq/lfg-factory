@@ -183,27 +183,6 @@ ${SiteNav({ active: "portfolio" })}
     </div>
   </section>
 
-  <section class="band py-20">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <h2 class="font-display font-semibold tracking-tight text-3xl md:text-4xl text-slate-900 mb-10 text-center">Two ways to work with us.</h2>
-      <div class="grid md:grid-cols-2 gap-6">
-        <a href="${contact("pilot")}" class="group rounded-3xl bg-slate-950 text-white p-8 flex flex-col hover:-translate-y-0.5 transition-all">
-          <div class="w-12 h-12 rounded-2xl bg-brand-600 flex items-center justify-center mb-5"><i data-lucide="factory" class="w-6 h-6"></i></div>
-          <h3 class="font-display font-semibold tracking-tight text-2xl mb-1">Deploy the factory for your team</h3>
-          <p class="text-sm font-semibold text-brand-300 mb-3">For engineering teams and software services firms</p>
-          <p class="text-slate-300 leading-relaxed mb-6">Open source, model-agnostic and running in your VPC or on-prem. We set it up on one real repository and one real ticket.</p>
-          <span class="mt-auto inline-flex items-center gap-2 font-semibold group-hover:gap-3 transition-all">Book a factory pilot <i data-lucide="arrow-right" class="w-4 h-4"></i></span>
-        </a>
-        <a href="${contact("project")}" class="group rounded-3xl border border-slate-200 bg-white p-8 flex flex-col hover:border-slate-300 hover:-translate-y-0.5 transition-all">
-          <div class="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mb-5"><i data-lucide="rocket" class="w-6 h-6 text-slate-900"></i></div>
-          <h3 class="font-display font-semibold tracking-tight text-2xl text-slate-900 mb-1">Have us ship your first system</h3>
-          <p class="text-sm font-semibold text-brand-600 mb-3">For operations teams who want an outcome, not a tool</p>
-          <p class="text-slate-600 leading-relaxed mb-6">We scope it with your people, build it on the factory and take it all the way to production, like the client systems above.</p>
-          <span class="mt-auto inline-flex items-center gap-2 font-semibold text-slate-900 group-hover:gap-3 transition-all">Talk to us about a build <i data-lucide="arrow-right" class="w-4 h-4"></i></span>
-        </a>
-      </div>
-    </div>
-  </section>
 </main>
 
 ${SiteFooter()}
