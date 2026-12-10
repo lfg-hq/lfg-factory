@@ -72,16 +72,8 @@ const PILLARS: Array<{ id?: string; icon: string; title: string; body: string }>
 /** The factory's five stages, in order; the showcase groups its screens under them. */
 const STAGES = ["Scope", "Plan", "Ticket", "Implement", "Test"];
 
-/** Four real client systems shipped through the factory. Each card reads as one sentence: the figure, then what it measures. */
+/** Three real client systems shipped through the factory, shown side by side. Each card reads as one sentence: the figure, then what it measures. */
 const PROOF: Array<{ slug: string; metric: string; submetric: string; name: string; client: string; body: string }> = [
-  {
-    slug: "tia",
-    metric: "8 months",
-    submetric: "of continuous weekly releases",
-    name: "TIA: AI Test Automation",
-    client: "Software Testing Services Firm · India",
-    body: "Playwright automation platform that observes live web apps step by step, compiles working paths into plain tests, and heals locators without weakening assertions.",
-  },
   {
     slug: "accounts-payable-automation",
     metric: "3 weeks",
@@ -170,10 +162,8 @@ const proofCard = (c: (typeof PROOF)[number]) => {
   const href = p ? `/portfolio/${p.slug}/` : "/portfolio/";
   return html`
   <a href="${href}" class="h-card group flex flex-col rounded-2xl p-6 sm:p-7">
-    <div class="flex items-center justify-between gap-3">
-      <p class="h-muted text-xs font-semibold uppercase tracking-[0.08em]">${c.client}</p>
-      <span class="h-pill text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0">Client build</span>
-    </div>
+    <span class="h-pill self-start text-[11px] font-semibold px-2.5 py-0.5 rounded-full">Client build</span>
+    <p class="h-muted text-xs font-semibold uppercase tracking-[0.08em] mt-3">${c.client}</p>
     <p class="h-accent font-display font-semibold text-3xl sm:text-4xl tracking-tight mt-5">${c.metric}</p>
     <p class="h-muted text-sm font-medium mt-1">${c.submetric}</p>
     <div class="h-rule my-5"></div>
@@ -374,7 +364,7 @@ ${SiteNav({ active: "home" })}
         </p>
       </div>
 
-      <div class="grid md:grid-cols-2 gap-5">
+      <div class="grid md:grid-cols-3 gap-5">
         ${PROOF.map(proofCard)}
       </div>
 
