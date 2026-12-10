@@ -5,7 +5,7 @@ import { SoftwareServicesPage } from "../templates/pages/software-services.tsx";
 import { StartupsPage } from "../templates/pages/startups.tsx";
 import { DevelopmentServicesPage } from "../templates/pages/development-services.tsx";
 import { PortfolioIndexPage, PortfolioProjectPage } from "../templates/pages/portfolio-pages.tsx";
-import { getPortfolioProject } from "../data/portfolio.ts";
+import { getPortfolioProject, PORTFOLIO } from "../data/portfolio.ts";
 import { AgentPage } from "../templates/pages/agent.tsx";
 import { SelfHostPage } from "../templates/pages/self-host.tsx";
 import { WhiteLabelPage } from "../templates/pages/white-label.tsx";
@@ -95,6 +95,32 @@ const landing = new Hono();
 landing.get("/", (c) => {
   const posts = loadBlogPosts().slice(0, 3);
   return c.html(HomePage({ posts, turnstileSiteKey: env.TURNSTILE_SITE_KEY }));
+});
+
+// Crawlers: which marketing pages exist, and where the app's own endpoints are off limits.
+const SITE = "https://lfg.run";
+const SITEMAP_PAGES = [
+  "/", "/how-it-works/", "/agent/", "/self-host/", "/vs-coding-agents/",
+  "/software-services/", "/white-label/", "/startups/", "/services/",
+  "/portfolio/", "/about/", "/blog/", "/build-sprint", "/privacy/", "/terms/",
+];
+
+landing.get("/robots.txt", (c) =>
+  c.text(["User-agent: *", "Allow: /", "Disallow: /api/", "Disallow: /auth/", "", `Sitemap: ${SITE}/sitemap.xml`, ""].join("\n")));
+
+landing.get("/sitemap.xml", (c) => {
+  const xmlEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const entries: Array<{ loc: string; lastmod?: string }> = [
+    ...SITEMAP_PAGES.map((loc) => ({ loc })),
+    ...PORTFOLIO.map((p) => ({ loc: `/portfolio/${p.slug}/` })),
+    ...loadBlogPosts().map((p) => ({ loc: `/blog/${p.slug}/`, lastmod: p.date ? p.date.toISOString().slice(0, 10) : undefined })),
+  ];
+  const body = entries
+    .map((e) => `  <url><loc>${xmlEscape(SITE + e.loc)}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ""}</url>`)
+    .join("\n");
+  return c.body(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`, 200, {
+    "Content-Type": "application/xml; charset=utf-8",
+  });
 });
 
 landing.get("/how-it-works", (c) => c.redirect("/how-it-works/"));
