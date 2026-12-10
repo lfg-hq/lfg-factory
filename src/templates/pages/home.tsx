@@ -1,5 +1,5 @@
-import { html } from "hono/html";
-import { SiteHead, SiteNav, SiteFooter, GITHUB } from "../components/site.tsx";
+import { html, raw } from "hono/html";
+import { SiteHead, SiteNav, SiteFooter, GITHUB, GITHUB_ICON } from "../components/site.tsx";
 import { SHOTS, showcase, branchPreview } from "../components/app-shots.tsx";
 import { WalkthroughVideo, CredibilityStrip, FOUNDER } from "../components/trust.tsx";
 import { ModelStrip } from "../components/model-strip.tsx";
@@ -21,8 +21,8 @@ import type { BlogPost } from "../../utils/blog.ts";
  */
 
 const TRUST: Array<[icon: string, label: string]> = [
-  ["wallet", "Uses your Claude / Codex plans"],
-  ["server", "Your repos & infra (MIT core)"],
+  ["wallet", "Free to self-host (MIT core)"],
+  ["server", "Runs on your repos & infra"],
   ["flask-conical", "Proven tests + live previews"],
   ["user-check", "Founder-led, zero handoffs"],
 ];
@@ -121,6 +121,57 @@ const OWN_PRODUCTS = [
   { slug: "easylogs", name: "Easylogs", note: "Go log search, metrics & alerting" },
 ];
 
+/**
+ * The questions a buyer has before booking a call. Answers stay inside what the
+ * rest of the site already claims; they also feed the FAQPage structured data.
+ */
+const FAQ: Array<{ q: string; a: string; link?: [href: string, label: string] }> = [
+  {
+    q: "What does it cost?",
+    a: "LFG itself is free: the core is MIT-licensed and you can self-host it without ever talking to me. Model usage is billed to your own Claude, Codex or API accounts and is never resold through me. What you pay for is my time. Pilot setup is at reduced founding rates for the first three teams, and client builds are quoted against a written scope before any work starts.",
+  },
+  {
+    q: "You're one person. What happens if you're unavailable?",
+    a: "The factory does not depend on me to keep running. It is MIT-licensed, installed on your infrastructure, and wired to your own repos, tracker and model accounts, so the pilot ends with a setup your team can operate without me. On client builds, all code, tests, docs and infra config land in your repository from the first commit, so any engineer can pick the work up.",
+  },
+  {
+    q: "Does our code leave our infrastructure?",
+    a: "Self-hosted, LFG, its database and its sandboxes all run on your own servers. The only thing that leaves is what the coding agents send to the model provider you choose, under the accounts and data terms you already have with that provider. You pick the model for each stage, including open-weight models.",
+    link: ["/self-host/", "How self-hosting works"],
+  },
+  {
+    q: "We already use Claude Code or Codex. Why add this?",
+    a: "Keep them: LFG runs Claude Code and Codex as its workers. What it adds is the pipeline around them. Specs and acceptance criteria are written before code, a separate QA step writes tests proven to fail before the change and pass after, every ticket gets an isolated branch with a live preview, and a human approves every pull request.",
+    link: ["/vs-coding-agents/", "LFG vs. Claude Code and Codex"],
+  },
+  {
+    q: "What happens after the two-week pilot, and what if it doesn't work for us?",
+    a: "You compare delivery speed and review load against your own baseline, on your own tickets, and decide from that. If it works, keep running the MIT setup yourself or have me keep customising and operating it. If it doesn't, you stop there. There is no lock-in contract either way, and nothing merged without your own engineer approving it.",
+  },
+  {
+    q: "Can I try it before talking to you?",
+    a: "Yes. Clone the repository and run it on your own machine or server, or sign up for the hosted app. Both are open without a call.",
+    link: ["/auth/register", "Try the hosted app"],
+  },
+];
+
+const FAQ_JSONLD = JSON.stringify({
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      name: "LFG",
+      url: "https://lfg.run/",
+      logo: "https://lfg.run/public/images/logo_lfg.png",
+      sameAs: [GITHUB],
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+    },
+  ],
+}).replace(/</g, "\\u003c");
+
 const proofCard = (c: (typeof PROOF)[number]) => {
   const p = getPortfolioProject(c.slug);
   const href = p ? `/portfolio/${p.slug}/` : "/portfolio/";
@@ -150,8 +201,9 @@ ${SiteHead({
   title: "LFG | Ship verified software faster with an AI software factory",
   description: "Open-source, model-agnostic AI software factory. Set it up on your repos with me in a 2-week founding pilot, or hire me to ship your next production AI or web system on top of it.",
   path: "/",
-  image: "/public/images/screenshots/app/chat-tickets-light.webp",
+  image: "/public/images/social/home-og.jpg",
 })}
+<script type="application/ld+json">${raw(FAQ_JSONLD)}</script>
 ${turnstileSiteKey ? html`<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ""}
 <style>
   /* Homepage top: crisp light neutral, near-black type, 1px hairline rules */
@@ -189,6 +241,12 @@ ${turnstileSiteKey ? html`<script src="https://challenges.cloudflare.com/turnsti
   .h-icon { background:#EEF2FF; color:#4F46E5; }
   .h-chip { background:#fff; border:1px solid #E5E7EB; color:#3F3F46; }
   .h-quiet { background:#F4F4F5; border:1px solid #E5E7EB; }
+  .h-faq { background:#fff; border:1px solid #E5E7EB; }
+  .h-faq[open] { border-color:#C7D2FE; }
+  .h-faq summary { list-style:none; }
+  .h-faq summary::-webkit-details-marker { display:none; }
+  .h-faq-icon { transition:transform .2s ease; }
+  .h-faq[open] .h-faq-icon { transform:rotate(45deg); }
   .intent-tab { background:#F4F4F5; color:#52525B; border:1px solid transparent; transition:all .15s ease; }
   .intent-tab:hover { color:#0A0A0A; }
   .intent-tab[aria-pressed="true"] { background:#0A0A0A; color:#fff; border-color:#0A0A0A; }
@@ -215,11 +273,13 @@ ${turnstileSiteKey ? html`<script src="https://challenges.cloudflare.com/turnsti
   html.dark .h-icon { background:rgba(99,102,241,.14); color:#A5B4FC; }
   html.dark .h-chip { background:#161b22; border-color:rgba(255,255,255,.1); color:#D4D4D8; }
   html.dark .h-quiet { background:#161b22; border-color:rgba(255,255,255,.08); }
+  html.dark .h-faq { background:#161b22; border-color:rgba(255,255,255,.08); }
+  html.dark .h-faq[open] { border-color:rgba(129,140,248,.4); }
   html.dark .intent-tab { background:#1c2128; color:#A1A1AA; }
   html.dark .intent-tab:hover { color:#F4F4F5; }
   html.dark .intent-tab[aria-pressed="true"] { background:#6366F1; color:#fff; border-color:#6366F1; }
 
-  #proof, #pipeline, #governance, #offers, #founder, #start { scroll-margin-top:84px; }
+  #proof, #pipeline, #governance, #offers, #founder, #faq, #start { scroll-margin-top:84px; }
 </style>
 </head>
 <body class="text-slate-900 font-sans selection:bg-brand-600 selection:text-white">
@@ -233,26 +293,31 @@ ${SiteNav({ active: "home" })}
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="max-w-3xl mx-auto text-center">
         <p class="h-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] mb-7 animate-fade-up">
-          <span class="h-pill-dot"></span>Open-source AI software factory · Founder-led setups &amp; builds
+          <span class="h-pill-dot"></span>Open-source AI software factory · Free to self-host
         </p>
         <h1 class="h-ink font-display font-semibold text-4xl sm:text-6xl leading-[1.05] tracking-tight animate-fade-up">
-          Ship verified software faster — <span class="h-accent">without agency bloat.</span>
+          Ship verified software faster — <span class="h-accent">on the AI plans you already pay for.</span>
         </h1>
         <p class="h-muted text-lg sm:text-xl mt-6 leading-relaxed animate-fade-up">
-          LFG turns backlog tickets into tested, previewed pull requests on the Claude and Codex plans you already pay for. Set up the factory on your repos with me in 2 weeks—or hire me to build your next production system on top of it.
+          LFG turns backlog tickets into tested, previewed pull requests on your own repos, using your team's Claude Code and Codex subscriptions, with an engineer approving every merge. I set it up with your team in a 2-week pilot.
         </p>
         <div class="flex flex-col sm:flex-row gap-3 justify-center mt-9 animate-fade-up">
           <a href="${callHref}" ${callExternal ? html`target="_blank" rel="noopener noreferrer"` : html`data-intent="call" data-focus-form`} class="h-btn-primary group px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
             Book a 15-min call <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i>
           </a>
           <a href="#offers" class="h-btn-secondary px-6 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
-            Two ways to work together
+            See the 2-week pilot
           </a>
-          <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="h-btn-secondary px-5 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
-            <i data-lucide="github" class="w-4 h-4"></i> GitHub
+          <a href="/self-host/" class="h-btn-secondary px-5 py-3.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+            ${GITHUB_ICON} Self-host it free
           </a>
         </div>
-        <ul class="h-trust grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center gap-x-6 gap-y-3 mt-9 text-sm lg:-mx-20 animate-fade-up">
+        <p class="h-muted text-sm mt-5 animate-fade-up">
+          Not ready for a call? <a href="/auth/register" class="h-ink font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-indigo-400">Try the hosted app</a>
+          <span class="mx-1.5" aria-hidden="true">&middot;</span>
+          Need a system built for you instead? <a href="#offers" class="h-ink font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-indigo-400">See client builds</a>
+        </p>
+        <ul class="h-trust grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center gap-x-6 gap-y-3 mt-8 text-sm lg:-mx-20 animate-fade-up">
           ${TRUST.map(([icon, label]) => html`<li class="inline-flex items-center gap-2 justify-center sm:justify-start"><i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i>${label}</li>`)}
         </ul>
       </div>
@@ -370,7 +435,7 @@ ${SiteNav({ active: "home" })}
           </ul>
 
           <div class="h-quiet rounded-xl p-4 mt-6 text-xs sm:text-sm h-muted leading-relaxed">
-            <strong class="h-ink">Founding-team terms:</strong> Flexible/low-cost pilot pricing for my first 3 teams in exchange for candid feedback and a case study if it delivers.
+            <strong class="h-ink">What it costs:</strong> The software is free (MIT) and model usage stays on your own Claude or Codex accounts. The only fee is my setup time, at reduced founding rates for my first 3 teams in exchange for candid feedback and a case study if it delivers.
           </div>
 
           <div class="mt-auto pt-7 flex flex-col sm:flex-row sm:items-center gap-3">
@@ -493,7 +558,7 @@ ${SiteNav({ active: "home" })}
       </div>
       <div class="mt-8 flex flex-wrap gap-6 text-sm font-semibold">
         <a href="/how-it-works/" class="h-ink group inline-flex items-center gap-1.5">Walk through all 7 stages <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>
-        <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="h-muted hover:text-brand-600 inline-flex items-center gap-1.5 transition-colors"><i data-lucide="github" class="w-4 h-4"></i> Inspect the MIT codebase</a>
+        <a href="${GITHUB}" target="_blank" rel="noopener noreferrer" class="h-muted hover:text-brand-600 inline-flex items-center gap-1.5 transition-colors">${GITHUB_ICON} Inspect the MIT codebase</a>
       </div>
     </div>
   </section>
@@ -523,6 +588,27 @@ ${SiteNav({ active: "home" })}
       </div>
     </div>
   </section>` : ""}
+
+  <!-- ═══════════ QUESTIONS BEFORE THE CALL ═══════════ -->
+  <section id="faq" class="h-top py-24">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <p class="h-accent text-xs font-semibold uppercase tracking-[0.14em] mb-4">Before you book</p>
+      <h2 class="h-ink font-display font-semibold text-3xl md:text-4xl tracking-tight">Questions worth asking first.</h2>
+      <div class="mt-10 space-y-3">
+        ${FAQ.map((f, i) => html`
+        <details class="h-faq rounded-2xl" ${i === 0 ? "open" : ""}>
+          <summary class="h-ink flex items-center justify-between gap-4 cursor-pointer px-6 py-5 font-display font-semibold text-base sm:text-lg">
+            ${f.q}
+            <i data-lucide="plus" class="h-faq-icon h-muted w-5 h-5 shrink-0"></i>
+          </summary>
+          <div class="px-6 pb-6 -mt-1">
+            <p class="h-muted leading-relaxed">${f.a}</p>
+            ${f.link ? html`<a href="${f.link[0]}" class="h-accent group inline-flex items-center gap-1.5 text-sm font-semibold mt-3">${f.link[1]} <i data-lucide="arrow-right" class="h-nudge w-4 h-4"></i></a>` : ""}
+          </div>
+        </details>`)}
+      </div>
+    </div>
+  </section>
 
   <!-- ═══════════ FINAL LOW-FRICTION CTA ═══════════ -->
   <section id="start" class="h-top py-24">
@@ -720,6 +806,7 @@ ${SiteFooter()}
         err.textContent = 'Unable to submit. Email me directly at hello@lfg.run';
         err.classList.remove('hidden');
       } finally {
+        if (window.turnstile) { try { turnstile.reset(); } catch (e3) {} }
         btn.disabled = false;
         btnText.textContent = prevLabel;
       }
@@ -730,4 +817,3 @@ ${SiteFooter()}
 </body>
 </html>
 `;
-        if (window.turnstile) { try { turnstile.reset(); } catch (e3) {} }
