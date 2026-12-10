@@ -41,12 +41,13 @@ export function ChatPage({
   <link rel="stylesheet" href="/public/css/theme-variables.css" />
   <link rel="stylesheet" href="/public/css/common.css" />
   <link rel="stylesheet" href="/public/css/sidebar.css?v=20261118-rail" />
-  <link rel="stylesheet" href="/public/css/artifacts.css?v=20261118-no-shadow" />
+  <link rel="stylesheet" href="/public/css/artifacts.css?v=20261124-doc-toolbar" />
   <link rel="stylesheet" href="/public/css/git-tab.css?v=20261118" />
-  <link rel="stylesheet" href="/public/css/document-comments.css" />
-  <link rel="stylesheet" href="/public/css/workspace-status.css?v=20261118" />
-  <link rel="stylesheet" href="/public/css/chat-artifacts.css?v=20261022-build-rows" />
-  <link rel="stylesheet" href="/public/css/chat.css?v=20261118-composer-fit" />
+  <link rel="stylesheet" href="/public/css/document-comments.css?v=20261124-read-comments" />
+  <link rel="stylesheet" href="/public/css/workspace-status.css?v=20261121-icons-more" />
+  <link rel="stylesheet" href="/public/css/doc-editor.css?v=20261113-modes" />
+  <link rel="stylesheet" href="/public/css/chat-artifacts.css?v=20261124-ticket-set" />
+  <link rel="stylesheet" href="/public/css/chat.css?v=20261124-screen-strip" />
   <link rel="stylesheet" href="/public/css/artifacts-fix.css" />
   <link rel="stylesheet" href="${fresh("/public/css/boards-tab.css")}" />
   <link rel="stylesheet" href="${fresh("/public/css/evals.css")}" />
@@ -56,13 +57,17 @@ export function ChatPage({
   <style>
     /* "Chat with ticket" log entries */
     #ta-log .ta-user { align-self:flex-end; max-width:85%; background:#7c3aed; color:#fff; padding:8px 13px; border-radius:12px 12px 3px 12px; font-size:13.5px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
-    #ta-log .ta-agent { align-self:flex-start; margin:10px 0; max-width:92%; background:var(--card-bg,#161616); border:1px solid var(--border-color,#2a2a2a); border-left:3px solid #34d399; padding:10px 13px; border-radius:10px; font-size:13.5px; line-height:1.55; }
-    #ta-log .ta-agent-label { font-size:10.5px; text-transform:uppercase; letter-spacing:.5px; color:#34d399; font-weight:700; margin-bottom:4px; }
+    /* The agent's notes between actions: a plain line with a small dot, aligned with the actions. */
+    #ta-log .ta-agent { align-self:stretch; position:relative; margin:2px 0; padding:4px 8px 4px 32px; font-size:13px; line-height:1.5; color:var(--text-color,#e2e8f0); }
+    #ta-log .ta-agent::before { content:""; position:absolute; left:12px; top:11px; width:6px; height:6px; border-radius:50%; background:#34d399; }
+    #ta-log .ta-agent-label { display:none; }
+    #ta-log .ta-agent .markdown-content p { margin:0; }
+    #ta-log .ta-agent code { font-size:11.5px; padding:1px 5px; border-radius:4px; }
     #ta-log .ta-cmd { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; color:var(--text-secondary,#9ca3af); padding:2px 0; }
     #ta-log .ta-out { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px; color:var(--text-color,#cbd5e1); background:var(--background-surface,#141414); border:1px solid var(--border-color,#2a2a2a); border-radius:6px; padding:8px 10px; white-space:pre-wrap; word-break:break-word; max-height:220px; overflow:auto; }
     #ta-log .ta-thinking { align-self:flex-start; color:var(--text-secondary,#9ca3af); font-size:12.5px; padding:4px 2px; }
     #ta-log .markdown-content p { margin:.3em 0; }
-    #ta-log .ta-agent-fail { border-left-color:#f87171; }
+    #ta-log .ta-agent-fail::before { background:#f87171; }
     #ta-log .ta-error { align-self:flex-start; max-width:92%; background:rgba(248,113,113,.08); border:1px solid rgba(248,113,113,.28); color:#fca5a5; padding:8px 12px; border-radius:8px; font-size:13px; line-height:1.5; }
     #ta-log .ta-question { align-self:flex-start; max-width:92%; background:rgba(245,158,11,.08); border:1px solid rgba(245,158,11,.30); border-left:3px solid #f59e0b; padding:10px 13px; border-radius:10px; font-size:13.5px; line-height:1.55; }
     #ta-log .ta-question-label { font-size:10.5px; text-transform:uppercase; letter-spacing:.5px; color:#f59e0b; font-weight:700; margin-bottom:4px; display:flex; align-items:center; gap:6px; }
@@ -72,7 +77,7 @@ export function ChatPage({
     #ta-log .ta-qopt:disabled { opacity:.45; cursor:default; }
     #ta-log .ta-cmdrow { align-self:stretch; }
     /* One row per action: verb icon, what happened, a short result, optional details. */
-    #ta-log .ta-cmd-header { display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--text-color,#cbd5e1); padding:5px 8px; border-radius:7px; min-height:28px; }
+    #ta-log .ta-cmd-header { display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--text-secondary,#94a3b8); padding:3px 8px; border-radius:6px; min-height:24px; }
     #ta-log .ta-cmd-header[data-ta-toggle] { cursor:pointer; }
     #ta-log .ta-cmd-header[data-ta-toggle]:hover { background:var(--border-color,#1f1f1f); }
     #ta-log .ta-verb { width:14px; text-align:center; font-size:11px; color:var(--text-secondary,#94a3b8); flex:none; }
@@ -124,9 +129,10 @@ export function ChatPage({
     #ta-pane-git .ta-git-file pre { margin:0; padding:10px 12px; font-size:11.5px; line-height:1.5; overflow:auto; max-height:420px; white-space:pre; border-top:1px solid var(--border-color,#e5e7eb); background:rgba(128,128,128,.04); }
     #ta-log .ta-cmd-body { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px; color:var(--text-color,#cbd5e1); background:var(--background-surface,#141414); border:1px solid var(--border-color,#2a2a2a); border-radius:6px; padding:8px 10px; margin:4px 0 0 20px; white-space:pre-wrap; word-break:break-word; max-height:260px; overflow:auto; }
   </style>
+  <script src="/public/js/session-guard.js?v=1"></script>
   <script src="/public/js/theme-switcher.js"></script>
 <link rel="stylesheet" href="/public/css/build-notifications.css?v=4" />
-  <link rel="stylesheet" href="/public/css/calm.css?v=2" />
+  <link rel="stylesheet" href="/public/css/calm.css?v=5" />
 </head>
 <body data-user-id="${user.id}"
   data-user-name="${user.name}"
@@ -281,6 +287,7 @@ export function ChatPage({
           <span style="flex:1;"></span>
           <button id="ta-delete" title="Delete this ticket" style="height:32px;width:34px;border-radius:8px;cursor:pointer;background:transparent;color:#f87171;border:1px solid var(--border-color,#333);font-size:12px;display:inline-flex;align-items:center;justify-content:center;"><i class="fas fa-trash"></i></button>
         </div>
+        <button id="ta-testbar" type="button" title="Open this ticket's test report"></button>
         <style>
           #ta-tabs { display:flex; gap:2px; padding:0 12px; flex:none; border-bottom:1px solid var(--border-color,#2a2a2a); background:var(--card-bg,#141414); }
           .ta-tab { padding:9px 13px; border:none; background:transparent; color:var(--text-secondary,#9ca3af); font-size:12.5px; font-weight:500; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; display:inline-flex; align-items:center; gap:6px; }
@@ -343,10 +350,10 @@ export function ChatPage({
     <div class="artifacts-tabs artifacts-tabs-managed" style="display:flex;justify-content:space-between;align-items:center;">
       <div class="artifacts-tabs-list" id="artifacts-tabs-list">
         <button class="tab-button active" data-tab="filebrowser">Docs</button>
-        <button class="tab-button" data-tab="boards">Boards</button>
-        <button class="tab-button" data-tab="evals">Evals</button>
         <button class="tab-button" data-tab="checklist">Tickets</button>
         <button class="tab-button" data-tab="preview">Preview</button>
+        <button class="tab-button" data-tab="boards">Boards</button>
+        <button class="tab-button" data-tab="evals">Evals</button>
         <button class="tab-button" data-tab="git">Git</button>
         <button class="tab-button" data-tab="env">Env</button>
         <button class="tab-button" data-tab="notes">Notes</button>
@@ -581,18 +588,19 @@ export function ChatPage({
     window.__WS_PATH__ = '/ws/chat';
   </script>
   <script src="/public/js/marked.min.js"></script>
-  <script src="/public/js/markdown-config.js?v=20261118-retry2"></script>
+  <script src="/public/js/markdown-config.js?v=20261124-read-expand"></script>
   <!-- PDF libraries load on demand when exporting a document. -->
-  <script src="/public/js/design-preview.js"></script>
-  <script src="/public/js/artifacts-loader.js?v=20261118-docs-repaint"></script>
-  <script src="/public/js/document-comments.js"></script>
-  <script src="/public/js/artifacts.js?v=20261118-panel-fit"></script>
-  <link rel="stylesheet" href="/public/css/ticket-action-phases.css?v=20261022-checks-view" />
-<script src="/public/js/ticket-action-phases.js?v=20261022-followup-logs2"></script>
-<script src="/public/js/preview-tab.js?v=20261005-start-state"></script>
-    <script src="/public/js/ticket-agent.js?v=20261118-build-with"></script>
-  <script src="/public/js/workspace-status.js?v=20261118"></script>
-  <script src="/public/js/env-tab.js?v=20261004-env-apply"></script>
+  <script src="/public/js/design-preview.js?v=20261124-screen-links"></script>
+  <script src="/public/js/doc-editor.js?v=20261121-diagrams"></script>
+  <script src="/public/js/artifacts-loader.js?v=20261124-doc-toolbar"></script>
+  <script src="/public/js/document-comments.js?v=20261124-highlights"></script>
+  <script src="/public/js/artifacts.js?v=20261121-ticket-in-panel"></script>
+  <link rel="stylesheet" href="/public/css/ticket-action-phases.css?v=20261126-not-checked2" />
+<script src="/public/js/ticket-action-phases.js?v=20261126-not-checked2"></script>
+<script src="/public/js/preview-tab.js?v=20261203-surface"></script>
+    <script src="/public/js/ticket-agent.js?v=20261203-surface"></script>
+  <script src="/public/js/workspace-status.js?v=20261121-icons-more"></script>
+  <script src="/public/js/env-tab.js?v=20261121-one-restart"></script>
   <script src="/public/js/notes-tab.js?v=20261022-notes-quiet"></script>
   <script src="/public/js/tab-overflow.js"></script>
   <script src="/public/js/git-tab.js?v=20261118-describe"></script>
@@ -603,7 +611,8 @@ export function ChatPage({
   <script src="${fresh("/public/js/evals.js")}"></script>
   <script src="${fresh("/public/js/chat-artifacts.js")}"></script>
   <script src="/public/js/chatgpt-connection.js?v=20261018"></script>
-  <script src="/public/js/chat.js?v=20261118-open-url2"></script>
+  <script src="/public/js/computer-signin.js?v=20261202"></script>
+  <script src="/public/js/chat.js?v=20261202-signin"></script>
   <script src="/public/js/voice-mode.js?v=20261016-voice-hidden" data-disabled="true"></script>
   <script src="/public/js/mobile-menu.js"></script>
 

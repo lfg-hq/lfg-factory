@@ -75,3 +75,28 @@
 .ca-build-row[data-stage="ready"] .ca-build-stage{background:rgba(22,163,74,.12);color:#15803d}
 .ca-build-row:is([data-stage="failed"],[data-stage="stopped"]) .ca-build-stage{background:rgba(220,38,38,.1);color:#b91c1c}
 @media(max-width:520px){.chat-artifact-card .ca-build-row{grid-template-columns:12px minmax(0,1fr)}.ca-build-stage{grid-column:2;justify-self:start}}
+/* Documents show as an inline link, like a reference in text: an icon and an underlined
+   title, no box or accent colour. The reply below already summarises the document. */
+.chat-artifact-card[data-artifact-kind="document"]{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;width:auto;max-width:min(100%,760px);margin:6px 0 10px;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;overflow:visible}
+.chat-artifact-card .ca-doc-line{display:inline-flex!important;align-items:baseline;gap:6px;min-width:0;max-width:100%;text-align:left;padding:2px 0!important;border-radius:4px!important;color:var(--ca-ink)!important}
+.chat-artifact-card .ca-doc-line:hover{background:transparent!important}
+.chat-artifact-card .ca-doc-line .ca-document-icon{font-size:14px;color:var(--ca-muted);position:relative;top:1px}
+.ca-doc-title{font-size:15px;font-weight:500;color:var(--primary-color,#7c3aed);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--primary-color,#7c3aed) 35%,transparent);text-decoration-thickness:1.5px;text-underline-offset:4px;overflow-wrap:anywhere}
+.chat-artifact-card .ca-doc-line:hover .ca-doc-title{text-decoration-color:currentColor}
+.ca-doc-meta{font-size:12px;white-space:nowrap;flex:none}
+.ca-doc-arrow{display:none}
+.chat-artifact-card.is-draft .ca-doc-meta{font-style:italic}
+.chat-artifact-card[data-artifact-kind="document"] .ca-review-changes{color:var(--ca-muted);font-size:12px;white-space:nowrap;flex:none;padding:2px 4px!important;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:520px){.ca-doc-meta{display:none}}
+/* Ticket set: every ticket in build order, grouped into build steps, then the next step. */
+.ca-ticket-set{padding:0 10px 4px}
+.ca-step-label{font-size:12px;color:var(--ca-muted);margin:12px 0 2px}
+.ca-step-label:first-child{margin-top:2px}
+.ca-set-row{display:grid!important;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:34px;padding:6px 4px!important;text-align:left;border:0!important;border-bottom:1px solid var(--ca-border)!important;border-radius:0!important;background:transparent!important;cursor:pointer}
+.ca-set-row:last-child{border-bottom:0!important}
+.ca-set-row:hover{background:rgba(127,127,127,.07)!important}
+.ca-set-num{font-size:12px;color:var(--ca-muted);text-align:right}
+.ca-set-title{font-size:13.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ca-set-key{font-size:11px;color:var(--ca-muted);white-space:nowrap}
+.chat-artifact-card .ca-foot .ca-primary{background:var(--primary-color,#7c3aed)!important;color:#fff!important;border-radius:6px;padding:5px 12px;font-weight:500}
+.ca-set-after{font-size:11.5px;color:var(--ca-muted)}

@@ -321,7 +321,7 @@ export function EpicsPage({ project, user, epics, tickets, docs, conversations }
     @media(max-width:600px) { .epic-ticket-status { display:none; } }
   </style>
 <link rel="stylesheet" href="/public/css/build-notifications.css?v=4" />
-  <link rel="stylesheet" href="/public/css/calm.css?v=2" />
+  <link rel="stylesheet" href="/public/css/calm.css?v=5" />
 </head>
 <body>
   <div class="app-container">
@@ -567,7 +567,7 @@ export function EpicsPage({ project, user, epics, tickets, docs, conversations }
   </div>
 
 <script src="/public/js/marked.min.js"></script>
-<script src="/public/js/markdown-config.js"></script>
+<script src="/public/js/markdown-config.js?v=20261121-diagrams"></script>
 <script src="/public/js/epic-content.js?v=20260923-reader"></script>
 <script src="/public/js/sidebar.js?v=20261118-peek"></script>
 <script src="/public/js/sidebar-chats.js?v=20260908-initials"></script>

@@ -139,6 +139,26 @@ export function detectPlan(dir: string): PreviewPlan | null {
   return null;
 }
 
+/** Scripts an app ships to bring its database schema up to date, in the order LFG prefers them. */
+const MIGRATE_SCRIPTS = ["db:migrate", "migrate", "migrate:deploy", "db:migrate:deploy"];
+
+/**
+ * The app's own schema-update command, when the plan lists none. A saved plan can miss it
+ * (the cloud copy got its tables by hand), and then this computer's database never gets new
+ * tables: the app starts, and the feature that needs them fails. These scripts are the app's
+ * own and are meant to run on every deploy, so running them on each start is safe.
+ */
+export function withRepoMigrations(plan: PreviewPlan, dir: string): PreviewPlan {
+  if (plan.migrations?.length || !existsSync(join(dir, "package.json"))) return plan;
+  let scripts: Record<string, string> = {};
+  try { scripts = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).scripts ?? {}; } catch { return plan; }
+  const script = MIGRATE_SCRIPTS.find(s => typeof scripts[s] === "string" && scripts[s].trim());
+  if (!script) return plan;
+  const has = (f: string) => existsSync(join(dir, f));
+  const pm = has("bun.lock") || has("bun.lockb") ? "bun" : has("pnpm-lock.yaml") ? "pnpm" : has("yarn.lock") ? "yarn" : "npm";
+  return { ...plan, migrations: [`${pm} run ${script}`] };
+}
+
 /** Point commands written for the cloud sandbox at this computer: its folder, and 127.0.0.1 only. */
 export function localizeCommand(cmd: string, dir: string): string {
   return cmd.replace(/\/data\/project\b/g, dir).replace(/\b0\.0\.0\.0\b/g, "127.0.0.1");
@@ -146,7 +166,27 @@ export function localizeCommand(cmd: string, dir: string): string {
 
 // ── One running preview ──────────────────────────────────────────────
 
-interface Meta { branch: string | null; installedCommit?: string; installedNode?: string; seeded?: string[]; secrets?: Record<string, string> }
+interface Meta { branch: string | null; installedCommit?: string; installedNode?: string; installedDeps?: string; seeded?: string[]; secrets?: Record<string, string> }
+
+/** Files whose change means the app's libraries must be installed again (any folder depth). */
+const DEPENDENCY_FILES = ["package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb",
+  ".npmrc", ".nvmrc", ".node-version", "requirements*.txt", "pyproject.toml", "uv.lock", "poetry.lock", "Pipfile.lock", "Gemfile", "Gemfile.lock",
+  "composer.json", "composer.lock", "go.sum", "*.csproj", "packages.lock.json"];
+
+/**
+ * A fingerprint of what the install step depends on: the dependency files' committed
+ * contents, the install command and the Node.js version. Same fingerprint, same
+ * libraries, so a new commit that only changed app code skips the reinstall.
+ * null when it can't be worked out (then always install).
+ */
+export async function dependencyFingerprint(dir: string, installCmd: string, node: string | null, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  const listed = await run("git", ["ls-files", "-s", "--", ...DEPENDENCY_FILES.map(f => `:(glob)**/${f}`)], { cwd: dir, env });
+  if (listed.code !== 0) return null;
+  // Uncommitted edits to those files (rare in a preview folder) also count.
+  const dirty = await run("git", ["status", "--porcelain", "--", ...DEPENDENCY_FILES.map(f => `:(glob)**/${f}`)], { cwd: dir, env });
+  if (dirty.code !== 0 || dirty.stdout.trim()) return null;
+  return createHash("sha256").update(JSON.stringify([installCmd, node, listed.stdout])).digest("hex").slice(0, 32);
+}
 
 export class PreviewStopped extends Error { constructor() { super("Stopped"); } }
 
@@ -158,6 +198,8 @@ export class LocalPreview {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private exitHandlers: Array<(error: string) => void> = [];
   private isRunning = false;
+  /** The app's environment once it runs (database settings, Node.js on PATH): data operations use it. */
+  private appEnv: NodeJS.ProcessEnv | null = null;
   readonly dir: string;
   private readonly metaFile: string;
   private readonly repoDir: string;
@@ -167,6 +209,14 @@ export class LocalPreview {
     this.dir = join(ctx.workRoot, "previews", name);
     this.metaFile = join(ctx.workRoot, "previews", `.${name}.json`);
     this.repoDir = join(ctx.workRoot, "repos", createHash("sha1").update(payload.repoUrl).digest("hex").slice(0, 12));
+  }
+
+  /** Its steps so far, to report again after a reconnect. */
+  currentSteps(): PreviewStep[] { return this.steps.map(s => ({ ...s })); }
+
+  /** Where and with what environment to run a data operation on this preview: only while it runs. */
+  dataTarget(): { dir: string; env: NodeJS.ProcessEnv } | null {
+    return this.isRunning && this.appEnv && !this.stopped ? { dir: this.dir, env: this.appEnv } : null;
   }
 
   /** Called with a plain reason if the app stops by itself after it was running. */
@@ -282,9 +332,11 @@ export class LocalPreview {
     }
     this.writeMeta({ ...(meta ?? {}), branch: p.branch, ...(refresh ? { installedCommit: undefined } : {}) });
 
-    const plan = p.plan ?? detectPlan(this.dir);
+    const found = p.plan ?? detectPlan(this.dir);
+    const plan = found ? withRepoMigrations(found, this.dir) : null;
     if (!plan) throw new Error("LFG has no saved way to run this app yet, and couldn't work one out on this computer. Run the preview once in the cloud so LFG can work out the setup, then switch back to your computer.");
     if (!p.plan) this.log(`No saved plan; running it as a ${plan.stack ?? "detected"} app: ${plan.runCmd}`);
+    if (!found!.migrations?.length && plan.migrations?.length) this.log(`The plan lists no database update; running the app's own: ${plan.migrations.join(" && ")}.`);
 
     // 2. Databases.
     const appEnv: NodeJS.ProcessEnv = { ...env, ...p.env, HOST: "127.0.0.1" };
@@ -332,8 +384,13 @@ export class LocalPreview {
       this.log(`Switching from Node ${before.installedNode} to ${fmt(node)}: reinstalling dependencies.`);
       rmSync(join(this.dir, "node_modules"), { recursive: true, force: true });
     }
+    // A new commit that left the dependency files alone keeps what's installed: npm ci
+    // throws node_modules away and reinstalls everything, which is most of a restart.
+    const deps = plan.installCmd ? await dependencyFingerprint(this.dir, plan.installCmd, node ? fmt(node) : null, appEnv).catch(() => null) : null;
+    const libsMissing = usesNode && !existsSync(join(this.dir, "node_modules"));
+    const installNeeded = fresh && (!deps || before?.installedDeps !== deps || libsMissing);
     if (plan.installCmd) {
-      if (fresh) {
+      if (installNeeded) {
         await this.step("install", "Install dependencies", "installing", async () => {
           await this.shell(plan.installCmd!, appEnv);
           // Installed packages can need a newer Node than the project says (Next.js 16: >= 20.9).
@@ -347,14 +404,15 @@ export class LocalPreview {
             }
           }
         }, plan.installCmd);
-      } else this.skip("install", "Install dependencies", "already installed for this commit");
+      } else this.skip("install", "Install dependencies", fresh ? "dependencies unchanged since the last install" : "already installed for this commit");
     }
     const builds = [plan.buildCmd, ...(plan.services ?? []).map(s => s.buildCmd)].filter((c): c is string => !!c);
     if (builds.length) {
       if (fresh) await this.step("build", "Build", "installing", async () => { for (const b of builds) await this.shell(b, appEnv); }, builds.join(" && "));
       else this.skip("build", "Build", "already built for this commit");
     }
-    this.writeMeta({ ...(this.readMeta() ?? { branch: p.branch }), installedCommit: commit, ...(node ? { installedNode: fmt(node) } : {}) });
+    const installedDeps = plan.installCmd ? await dependencyFingerprint(this.dir, plan.installCmd, node ? fmt(node) : null, appEnv).catch(() => null) : null;
+    this.writeMeta({ ...(this.readMeta() ?? { branch: p.branch }), installedCommit: commit, ...(node ? { installedNode: fmt(node) } : {}), installedDeps: installedDeps ?? undefined });
 
     // 5. Schema and seed data.
     if (plan.migrations?.length) {
@@ -381,6 +439,7 @@ export class LocalPreview {
       urls.push({ name: a.name, url, port: Number(new URL(url).port), primary: a.primary });
     }
     this.isRunning = true;
+    this.appEnv = appEnv;
     this.log(`Running on this computer: ${urls.map(u => u.url).join(", ")}`);
     this.report({ status: "running", urls, error: "" });
     return urls;

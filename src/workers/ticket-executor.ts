@@ -195,7 +195,7 @@ import { matchKnowledgeForPrompt } from "../ai/knowledge/matcher.ts";
 import { broadcastToUser } from "../ws/connection-manager.ts";
 import { logActivity } from "../services/activity-log.ts";
 import { ACTIVITY_TYPES } from "../db/schema/activities.ts";
-import { eq, and, asc, desc, inArray, ne } from "drizzle-orm";
+import { eq, and, asc, desc, inArray, ne, notInArray } from "drizzle-orm";
 
 /** Find a stage by name for a project and move the ticket to it. */
 async function moveTicketToStage(ticketId: string, projectId: string, stageName: string): Promise<string | null> {
@@ -1059,26 +1059,25 @@ async function buildTargetFor(ticketId: string, actorId: string | undefined) {
   // A build queued without a person (a chat retry, the queue after a restart) belongs to
   // whoever requested it, else the project owner. With nobody, it always went to the cloud,
   // ignoring the project's "Build tickets: on each person's computer".
-  if (!actorId) {
-    const { getBuildOrigin } = await import("../services/build-reporting.ts");
-    actorId = (await getBuildOrigin(ticketId)).userId ?? undefined;
-  }
+  const { getBuildOrigin } = await import("../services/build-reporting.ts");
+  const origin = await getBuildOrigin(ticketId);
+  if (!actorId) actorId = origin.userId ?? undefined;
   if (!actorId) {
     const [owner] = await db.select({ ownerId: projects.ownerId }).from(projectTickets)
       .innerJoin(projects, eq(projects.id, projectTickets.projectId)).where(eq(projectTickets.id, ticketId)).limit(1);
     actorId = owner?.ownerId ?? undefined;
   }
-  const { resolveBuildTarget, projectRunOn } = await import("../services/runner/build-target.ts");
-  const [row] = await db.select({ details: projectTickets.details, runOn: projects.runOn }).from(projectTickets)
-    .innerJoin(projects, eq(projects.id, projectTickets.projectId)).where(eq(projectTickets.id, ticketId)).limit(1);
-  return { ...(await resolveBuildTarget(actorId, row?.details, projectRunOn(row?.runOn))), actorId };
+  // Started in LFG Desktop: their computer. On the web: the cloud (services/surface.ts).
+  const { resolveBuildTarget } = await import("../services/runner/build-target.ts");
+  const [row] = await db.select({ details: projectTickets.details }).from(projectTickets).where(eq(projectTickets.id, ticketId)).limit(1);
+  return { ...(await resolveBuildTarget(actorId, row?.details, origin.surface)), actorId };
 }
 
 /** Hand a build or a ticket-chat follow-up to the person's own computer. */
-async function sendToTheirComputer(ticketId: string, projectId: string, actorId: string, opts: { notes?: string; fromQueue?: boolean; followUp?: string; agent?: import("../services/runner/protocol.ts").AgentKind }): Promise<void> {
+async function sendToTheirComputer(ticketId: string, projectId: string, actorId: string, opts: { notes?: string; fromQueue?: boolean; followUp?: string; agent?: import("../services/runner/protocol.ts").AgentKind }): Promise<{ id: string } | null> {
   const { startTicketOnRunner, RunnerJobError } = await import("../services/runner/ticket-job.ts");
   try {
-    await startTicketOnRunner({ projectId, ticketId, actorId, ...opts });
+    return await startTicketOnRunner({ projectId, ticketId, actorId, ...opts });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const [owner] = await db.select({ ownerId: projects.ownerId }).from(projects).where(eq(projects.id, projectId)).limit(1);
@@ -1091,15 +1090,45 @@ async function sendToTheirComputer(ticketId: string, projectId: string, actorId:
       ? "Your computer is still working on this ticket. Send the message again when it finishes."
       : `Couldn't run this on your computer: ${message}`;
     await addLog(ticketId, text, "cli_error", owner?.ownerId);
+    return null;
   }
 }
 
-export async function startTicketWorker() {
-  // Reset any tickets stuck in executing state from a previous crash
+/** Wait for a job on someone's computer to finish (a ticket follow-up), with its outcome. */
+async function runnerJobOutcome(jobId: string, timeoutMs = 3 * 60 * 60_000): Promise<{ ok: boolean; summary?: string; error?: string }> {
+  const { watchJob } = await import("../services/runner/hub.ts");
+  const { runnerJobs } = await import("../db/schema/runners.ts");
+  const [already] = await db.select().from(runnerJobs).where(eq(runnerJobs.id, jobId)).limit(1);
+  if (already && ["succeeded", "failed", "cancelled", "rejected"].includes(already.status)) return { ok: already.status === "succeeded", summary: already.summary ?? undefined, error: already.error ?? already.status };
+  return new Promise(resolve => {
+    const stop = watchJob(jobId, update => {
+      if (update.type === "rejected") { done(); resolve({ ok: false, error: `Your computer didn't run it: ${update.reason ?? "declined"}` }); }
+      if (update.type === "finished") { done(); resolve({ ok: update.ok, summary: update.summary, error: update.error }); }
+    });
+    const timer = setTimeout(() => { done(); resolve({ ok: false, error: "No result from your computer after 3 hours." }); }, timeoutMs);
+    function done() { clearTimeout(timer); stop(); }
+  });
+}
+
+/**
+ * Reset tickets stuck in executing state from a previous crash. A ticket building on
+ * someone's computer is not stuck: that build carries on through a restart of this server
+ * and reports back when it reconnects. Resetting it let the build run send the same ticket
+ * out a second time while the first build was still working in the same folder.
+ */
+export async function resetStuckTickets(): Promise<void> {
+  const { runnerJobs } = await import("../db/schema/runners.ts");
+  const onComputers = await db.selectDistinct({ ticketId: runnerJobs.ticketId }).from(runnerJobs)
+    .where(inArray(runnerJobs.status, ["queued", "offered", "running"]));
+  const keep = onComputers.map(j => j.ticketId).filter((id): id is string => !!id);
   await db
     .update(projectTickets)
     .set({ queueStatus: "none", updatedAt: new Date() })
-    .where(eq(projectTickets.queueStatus, "executing"));
+    .where(keep.length ? and(eq(projectTickets.queueStatus, "executing"), notInArray(projectTickets.id, keep)) : eq(projectTickets.queueStatus, "executing"));
+}
+
+export async function startTicketWorker() {
+  await resetStuckTickets();
 
   // Re-queue tickets that were queued before the crash/restart
   const pendingQueued = await db
@@ -1309,7 +1338,15 @@ export async function startTicketWorker() {
     if (actorId && chatTarget?.where === "computer") {
       const projectId = await resolveProjectIdForTicket(ticketId);
       if (projectId) {
-        await withTicketOperation(operationId, () => sendToTheirComputer(ticketId, projectId, actorId, { followUp: message, agent: chatTarget.agent }));
+        // Handing it over is not the outcome: wait for the computer to finish, then report what
+        // it did. (Returning straight away marked every follow-up "failed" within a second.)
+        await withTicketOperation(operationId, async () => {
+          const job = await sendToTheirComputer(ticketId, projectId, actorId, { followUp: message, agent: chatTarget.agent });
+          if (!job) { await updateTicketOperation("failed", "Couldn't send this to your computer; the ticket's log says why."); return; }
+          const outcome = await runnerJobOutcome(job.id);
+          await updateTicketOperation(outcome.ok ? "completed" : "failed",
+            outcome.ok ? (outcome.summary?.trim() || "Done on your computer.").slice(0, 3000) : `Didn't finish on your computer: ${outcome.error ?? "unknown error"}`);
+        });
         return;
       }
     }

@@ -69,7 +69,7 @@ export function AgentDetailPage({
   <link rel="stylesheet" href="/public/css/theme-variables.css" />
   <link rel="stylesheet" href="/public/css/common.css" />
   <link rel="stylesheet" href="/public/css/sidebar.css?v=20261118-rail" />
-  <link rel="stylesheet" href="/public/css/chat.css?v=20261118-composer-fit" />
+  <link rel="stylesheet" href="/public/css/chat.css?v=20261124-screen-strip" />
   <link rel="stylesheet" href="/public/css/artifacts.css" />
   <link rel="stylesheet" href="/public/css/agents.css" />
   <link rel="stylesheet" href="/public/css/polish.css" />
@@ -77,7 +77,7 @@ export function AgentDetailPage({
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
   <script src="/public/js/theme-switcher.js"></script>
 <link rel="stylesheet" href="/public/css/build-notifications.css?v=4" />
-  <link rel="stylesheet" href="/public/css/calm.css?v=2" />
+  <link rel="stylesheet" href="/public/css/calm.css?v=5" />
 </head>
 <body
   data-user-id="${user.id}"
@@ -514,12 +514,13 @@ export function AgentDetailPage({
     window.__AGENT_MODE__ = true;
   </script>
   <script src="/public/js/marked.min.js"></script>
-  <script src="/public/js/markdown-config.js"></script>
+  <script src="/public/js/markdown-config.js?v=20261121-diagrams"></script>
   <script src="/public/js/sidebar.js?v=20261118-peek"></script>
-  <link rel="stylesheet" href="/public/css/chat-artifacts.css?v=20261018-document-actions" />
-  <script src="/public/js/chat-artifacts.js?v=20261018-document-actions"></script>
+  <link rel="stylesheet" href="/public/css/chat-artifacts.css?v=20261124-ticket-set" />
+  <script src="/public/js/chat-artifacts.js?v=20261124-ticket-set"></script>
   <script src="/public/js/chatgpt-connection.js?v=20261018"></script>
-  <script src="/public/js/chat.js?v=20261118-open-url2"></script>
+  <script src="/public/js/computer-signin.js?v=20261202"></script>
+  <script src="/public/js/chat.js?v=20261202-signin"></script>
   <script src="/public/js/agents.js"></script>
 
   <script>

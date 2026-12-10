@@ -11,7 +11,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, like, ne } from "drizzle-orm";
 import { db } from "../../config/db.ts";
 import { runnerDevices, runnerJobs } from "../../db/schema/runners.ts";
 import { projectTickets } from "../../db/schema/tickets.ts";
@@ -20,7 +20,7 @@ import { addLog, attachLogOutput, formatToolUse } from "../ticket-logs.ts";
 import { broadcastToUser } from "../../ws/connection-manager.ts";
 import { emit } from "../../events/bus.ts";
 import { localAgentUsage, recordLocalAgentUsage } from "./opt-in.ts";
-import { AGENT_LABELS, RUNNER_PROTOCOL_VERSION, isAgentKind, type AgentEvent, type ChatTurnPayload, type ClaudeTaskPayload, type PreviewPayload, type RunnerToServer, type ServerToRunner } from "./protocol.ts";
+import { AGENT_LABELS, RUNNER_PROTOCOL_VERSION, SIGNED_OUT_RE, isAgentKind, type AgentEvent, type AgentInfo, type AgentKind, type BuildCheck, type ChatTurnPayload, type ClaudeTaskPayload, type PreviewPayload, type PreviewDataPayload, type RunnerToServer, type ServerToRunner } from "./protocol.ts";
 
 export interface RunnerConn {
   deviceId: string;
@@ -44,6 +44,8 @@ export type JobUpdate =
   | { type: "offered"; deviceName: string }
   | { type: "accepted"; deviceName: string }
   | { type: "rejected"; reason?: string }
+  /** The computer's agent is signed out: the job waits until they sign in again. */
+  | { type: "signed_out"; deviceId: string; deviceName: string; agent: AgentKind }
   | { type: "event"; event: AgentEvent }
   | { type: "finished"; ok: boolean; summary?: string; error?: string; sessionId?: string };
 const watchers = new Map<string, Set<(update: JobUpdate) => void>>();
@@ -58,6 +60,68 @@ function notify(jobId: string, update: JobUpdate) {
   for (const fn of watchers.get(jobId) ?? []) { try { fn(update); } catch (e) { console.error("[runner] watcher failed:", e); } }
 }
 const agentLabel = (job: { agent: string | null }) => (isAgentKind(job.agent) ? AGENT_LABELS[job.agent] : "Claude Code");
+
+// ── Agent sign-in ────────────────────────────────────────────────────
+// A computer says whether each agent's CLI is signed in (LFG Desktop checks its login).
+// While one is signed out, work for it waits instead of failing with the CLI's own error,
+// and the person is told once, plainly, with a way to sign in. Signing in sends it on.
+
+const agentState = new Map<string, AgentInfo[]>();
+/** Jobs already told they're waiting for a sign-in (one notice each). */
+const heldForSignIn = new Set<string>();
+
+const cleanAgents = (list: unknown): AgentInfo[] => (Array.isArray(list) ? list : [])
+  .filter(a => isAgentKind(a?.kind))
+  .map(a => ({ kind: a.kind as AgentKind, version: String(a.version ?? "").slice(0, 80), ...(typeof a.signedIn === "boolean" ? { signedIn: a.signedIn } : {}) }));
+
+/** Plain words for the person: which agent, on which computer, and that work is waiting. */
+export function signedOutOn(agent: AgentKind, deviceName: string): string {
+  return `${AGENT_LABELS[agent]} on ${deviceName} is signed out.`;
+}
+
+function agentSignedOut(deviceId: string, agent: AgentKind): boolean {
+  return agentState.get(deviceId)?.find(a => a.kind === agent)?.signedIn === false;
+}
+
+/** The person's connected computer, when the given agent is signed out on it. */
+export function signedOutComputer(userId: string, agent: AgentKind): { deviceId: string; deviceName: string } | null {
+  const conn = connectedRunnerFor(userId);
+  return conn && agentSignedOut(conn.deviceId, agent) ? { deviceId: conn.deviceId, deviceName: conn.deviceName } : null;
+}
+
+/** Each of this person's connected computers with its agents' sign-in, for the web page. */
+export function computersSignIn(userId: string): Array<{ deviceId: string; deviceName: string; agents: AgentInfo[] }> {
+  return [...conns.values()].filter(c => c.userId === userId).map(c => ({ deviceId: c.deviceId, deviceName: c.deviceName, agents: agentState.get(c.deviceId) ?? [] }));
+}
+
+/** Open the agent's sign-in on the computer. False when it isn't connected or can't. */
+export function requestSignIn(userId: string, deviceId: string, agent: AgentKind): boolean {
+  const conn = conns.get(deviceId);
+  if (!conn || conn.userId !== userId) return false;
+  const info = agentState.get(deviceId)?.find(a => a.kind === agent);
+  if (!info || !("signedIn" in info)) return false; // an older LFG Desktop can't open it
+  conn.send({ type: "agent.sign_in", agent });
+  return true;
+}
+
+async function setAgents(conn: RunnerConn, agents: AgentInfo[]): Promise<void> {
+  const before = agentState.get(conn.deviceId);
+  agentState.set(conn.deviceId, agents);
+  const key = (list?: AgentInfo[]) => JSON.stringify((list ?? []).map(a => [a.kind, a.signedIn]));
+  if (key(before) === key(agents)) return;
+  await db.update(runnerDevices).set({ agents: JSON.stringify(agents) }).where(eq(runnerDevices.id, conn.deviceId));
+  broadcastToUser(conn.userId, { type: "runner_agents", deviceId: conn.deviceId, deviceName: conn.deviceName, agents });
+  const signedBackIn = agents.some(a => a.signedIn === true && before?.find(b => b.kind === a.kind)?.signedIn === false);
+  if (signedBackIn) await dispatchQueued(conn.userId);
+}
+
+/** A job that has to wait for the person to sign in: tell whoever follows it, once. */
+async function holdForSignIn(job: typeof runnerJobs.$inferSelect, conn: RunnerConn, agent: AgentKind): Promise<void> {
+  if (heldForSignIn.has(job.id)) return;
+  heldForSignIn.add(job.id);
+  notify(job.id, { type: "signed_out", deviceId: conn.deviceId, deviceName: conn.deviceName, agent });
+  await logToTicket(job, `On hold: ${signedOutOn(agent, conn.deviceName)} Sign in to ${AGENT_LABELS[agent]} there (LFG Desktop's menu → Sign in to ${AGENT_LABELS[agent]}, or Settings → Computers) and this build starts again by itself.`, "agent_progress");
+}
 
 // ── Device tokens ────────────────────────────────────────────────────
 
@@ -87,7 +151,30 @@ export async function revokeRunnerDevice(userId: string, deviceId: string): Prom
     .where(and(eq(runnerDevices.id, deviceId), eq(runnerDevices.userId, userId), isNull(runnerDevices.revokedAt)))
     .returning({ id: runnerDevices.id });
   conns.get(deviceId)?.close(4001, "Device revoked");
+  if (updated.length) await endJobsOfRemovedDevices(userId);
   return updated.length > 0;
+}
+
+/**
+ * A computer removed from LFG (unpaired, or paired again as a new one) never reports back,
+ * so nothing it was given can finish by itself: a job still waiting goes back to the queue
+ * for another computer, and one it was running ends, saying why. Otherwise a preview there
+ * reads "Lost contact" forever.
+ */
+export async function endJobsOfRemovedDevices(userId: string): Promise<number> {
+  const orphaned = await db.select({ id: runnerJobs.id, deviceId: runnerJobs.deviceId, status: runnerJobs.status, name: runnerDevices.name })
+    .from(runnerJobs).innerJoin(runnerDevices, eq(runnerJobs.deviceId, runnerDevices.id))
+    .where(and(eq(runnerJobs.userId, userId), inArray(runnerJobs.status, [...ACTIVE]), isNotNull(runnerDevices.revokedAt)));
+  for (const job of orphaned) {
+    if (job.status === "offered") {
+      await db.update(runnerJobs).set({ status: "queued", deviceId: null })
+        .where(and(eq(runnerJobs.id, job.id), eq(runnerJobs.status, "offered")));
+      continue;
+    }
+    await finishJob(job.id, job.deviceId!, { ok: false, error: `Stopped: ${job.name} was removed from LFG, so this can't carry on there. Start it again.` });
+  }
+  if (orphaned.some(j => j.status === "offered")) await dispatchQueued(userId);
+  return orphaned.length;
 }
 
 export const isDeviceConnected = (deviceId: string) => conns.has(deviceId);
@@ -97,8 +184,14 @@ export const userHasConnectedRunner = (userId: string) => [...conns.values()].so
 const connProtocol = new WeakMap<RunnerConn, number>();
 const protocolOf = (conn: RunnerConn) => connProtocol.get(conn) ?? 2;
 /** Jobs only some runners understand, and the protocol they need. */
-const NEEDS_PROTOCOL: Record<string, number> = { preview: 3 };
+const NEEDS_PROTOCOL: Record<string, number> = { preview: 3, preview_data: 4 };
 const canRun = (conn: RunnerConn, type: string) => protocolOf(conn) >= (NEEDS_PROTOCOL[type] ?? 0);
+
+/** The protocol a connected computer speaks, or null when it isn't connected. */
+export function deviceProtocol(deviceId: string): number | null {
+  const conn = conns.get(deviceId);
+  return conn ? protocolOf(conn) : null;
+}
 
 /** This person's most recently connected computer that speaks at least `minProtocol`. */
 export function connectedRunnerFor(userId: string, minProtocol = 0): RunnerConn | null {
@@ -143,14 +236,17 @@ export async function runnerOpened(conn: RunnerConn): Promise<void> {
 export function runnerClosed(conn: RunnerConn): void {
   if (conns.get(conn.deviceId) !== conn) return; // an older, replaced connection
   conns.delete(conn.deviceId);
+  agentState.delete(conn.deviceId);
   broadcastToUser(conn.userId, { type: "runner_status", deviceId: conn.deviceId, connected: false });
   void (async () => {
     // Not yet accepted: hand it back so another of this person's computers can take it.
     await db.update(runnerJobs).set({ status: "queued", deviceId: null })
       .where(and(eq(runnerJobs.deviceId, conn.deviceId), eq(runnerJobs.status, "offered")));
     // Already running: the laptop may just be switching networks. Give it a while.
+    // A preview isn't failed for this: its app keeps running on the computer, which reports
+    // it again when it reconnects (the hello below settles it if the computer restarted).
     const running = await db.select({ id: runnerJobs.id }).from(runnerJobs)
-      .where(and(eq(runnerJobs.deviceId, conn.deviceId), eq(runnerJobs.status, "running")));
+      .where(and(eq(runnerJobs.deviceId, conn.deviceId), eq(runnerJobs.status, "running"), ne(runnerJobs.type, "preview")));
     for (const { id } of running) {
       if (lostTimers.has(id)) continue;
       lostTimers.set(id, setTimeout(() => {
@@ -179,6 +275,7 @@ async function handleRunnerMessage(conn: RunnerConn, raw: string | Buffer): Prom
   catch { conn.send({ type: "error", message: "Invalid JSON" }); return; }
 
   if (msg.type === "pong") return;
+  if (msg.type === "agents") { await setAgents(conn, cleanAgents(msg.agents)); return; }
   if (msg.type === "hello") {
     if (typeof msg.protocol === "number") connProtocol.set(conn, msg.protocol);
     await db.update(runnerDevices).set({
@@ -186,10 +283,24 @@ async function handleRunnerMessage(conn: RunnerConn, raw: string | Buffer): Prom
       platform: msg.platform?.slice(0, 40) ?? null,
       appVersion: msg.appVersion?.slice(0, 40) ?? null,
       claudeVersion: msg.claudeVersion?.slice(0, 80) ?? null,
-      agents: Array.isArray(msg.agents) ? JSON.stringify(msg.agents.filter(a => isAgentKind(a?.kind)).map(a => ({ kind: a.kind, version: String(a.version).slice(0, 80) }))) : null,
+      agents: Array.isArray(msg.agents) ? JSON.stringify(cleanAgents(msg.agents)) : null,
     }).where(eq(runnerDevices.id, conn.deviceId));
+    if (Array.isArray(msg.agents)) await setAgents(conn, cleanAgents(msg.agents));
     // Anything this device was running that it no longer knows about died with it.
     const active = new Set(msg.activeJobIds ?? []);
+    // A preview given up for dead while the computer was away (older servers did that), which
+    // the computer is in fact still running: take it back. The computer re-reports its state.
+    if (active.size) {
+      const revived = await db.update(runnerJobs).set({ status: "running", error: null, finishedAt: null })
+        .where(and(eq(runnerJobs.deviceId, conn.deviceId), eq(runnerJobs.type, "preview"), eq(runnerJobs.status, "failed"),
+          inArray(runnerJobs.id, [...active].filter(id => typeof id === "string").slice(0, 50)), like(runnerJobs.error, "Lost contact%")))
+        .returning({ id: runnerJobs.id });
+      if (revived.length) console.log(`[runner] ${conn.deviceName}: took back ${revived.length} preview(s) it kept running`);
+      // Likewise a build given up on while the computer slept or was offline: it carried on.
+      await resumeLostJobs(conn, [...active]);
+    }
+    // Work left on a computer since removed (this one paired again, say) can't come back.
+    await endJobsOfRemovedDevices(conn.userId);
     const mine = await db.select({ id: runnerJobs.id }).from(runnerJobs)
       .where(and(eq(runnerJobs.deviceId, conn.deviceId), eq(runnerJobs.status, "running")));
     for (const { id } of mine) {
@@ -271,7 +382,8 @@ async function jobForDevice(jobId: string, deviceId: string) {
 export async function enqueueJob(input:
   | { userId: string; projectId: string; ticketId: string | null; type?: "claude_task"; payload: ClaudeTaskPayload }
   | { userId: string; projectId: string; ticketId?: null; conversationId: string; type: "chat_turn"; payload: ChatTurnPayload }
-  | { userId: string; projectId: string; ticketId?: null; type: "preview"; payload: PreviewPayload }) {
+  | { userId: string; projectId: string; ticketId?: null; type: "preview"; payload: PreviewPayload }
+  | { userId: string; projectId: string; ticketId?: null; type: "preview_data"; payload: PreviewDataPayload; deviceId: string }) {
   const [job] = await db.insert(runnerJobs).values({
     userId: input.userId,
     projectId: input.projectId,
@@ -281,6 +393,8 @@ export async function enqueueJob(input:
     payload: JSON.stringify(input.payload),
     branch: "branch" in input.payload ? input.payload.branch : null,
     agent: "agent" in input.payload ? input.payload.agent ?? "claude" : null,
+    // Pinned to one computer (a data operation goes to the one running the preview).
+    ...("deviceId" in input ? { deviceId: input.deviceId } : {}),
   }).returning();
   await dispatchQueued(input.userId);
   const [fresh] = await db.select().from(runnerJobs).where(eq(runnerJobs.id, job!.id)).limit(1);
@@ -295,13 +409,18 @@ export async function dispatchQueued(userId: string): Promise<void> {
     .orderBy(asc(runnerJobs.createdAt));
   for (const job of queued) {
     // A job some computers can't run (a preview on an older LFG Desktop) waits for one that can.
-    const conn = connectedRunnerFor(userId, NEEDS_PROTOCOL[job.type] ?? 0);
+    const pinned = job.deviceId ? conns.get(job.deviceId) : undefined;
+    if (job.deviceId && pinned?.userId !== userId) continue;
+    const conn = pinned ?? connectedRunnerFor(userId, NEEDS_PROTOCOL[job.type] ?? 0);
     if (!conn || !canRun(conn, job.type)) continue;
+    const agent = job.type === "claude_task" || job.type === "chat_turn" ? (isAgentKind(job.agent) ? job.agent : "claude") : null;
+    if (agent && agentSignedOut(conn.deviceId, agent)) { await holdForSignIn(job, conn, agent); continue; }
+    heldForSignIn.delete(job.id);
     const claimed = await db.update(runnerJobs).set({ status: "offered", deviceId: conn.deviceId })
       .where(and(eq(runnerJobs.id, job.id), eq(runnerJobs.status, "queued")))
       .returning({ id: runnerJobs.id });
     if (!claimed.length) continue;
-    conn.send({ type: "job.offer", job: { id: job.id, type: job.type === "chat_turn" || job.type === "preview" ? job.type : "claude_task", payload: JSON.parse(job.payload) } as never });
+    conn.send({ type: "job.offer", job: { id: job.id, type: job.type === "chat_turn" || job.type === "preview" || job.type === "preview_data" ? job.type : "claude_task", payload: JSON.parse(job.payload) } as never });
     notify(job.id, { type: "offered", deviceName: conn.deviceName });
     await logToTicket(job, `Sent to ${conn.deviceName}. Waiting for it to start.`, "agent_progress");
   }
@@ -327,9 +446,58 @@ export async function cancelTicketJobs(ticketId: string): Promise<number> {
   return jobs.length;
 }
 
+/**
+ * Ticket jobs this computer is still running that the server gave up on while it was out of
+ * touch (asleep, offline). The computer kept them going, so take them back: running again,
+ * the ticket building, and a run paused on them carrying on. Their finish lands as usual.
+ */
+export async function resumeLostJobs(conn: Pick<RunnerConn, "deviceId" | "deviceName">, activeJobIds: unknown[]): Promise<number> {
+  const ids = activeJobIds.filter((id): id is string => typeof id === "string").slice(0, 50);
+  if (!ids.length) return 0;
+  const revived = await db.update(runnerJobs).set({ status: "running", error: null, finishedAt: null })
+    .where(and(eq(runnerJobs.deviceId, conn.deviceId), eq(runnerJobs.type, "claude_task"), eq(runnerJobs.status, "failed"),
+      inArray(runnerJobs.id, ids), like(runnerJobs.error, "Lost contact%")))
+    .returning();
+  for (const job of revived) {
+    notify(job.id, { type: "accepted", deviceName: conn.deviceName });
+    if (!job.ticketId) continue;
+    await ticketUpdate(job, { status: "in_progress", queueStatus: "executing" },
+      `Back in touch with ${conn.deviceName}. It kept building while it was away, so the build carries on.`);
+    let build = false;
+    try { build = !!(JSON.parse(job.payload) as { build?: boolean }).build; } catch { /* not a build */ }
+    if (build) {
+      const { ticketBuildResumed } = await import("../build-queue.ts");
+      await ticketBuildResumed(job.ticketId).catch(e => console.warn("[runner] resuming the build run failed:", (e as Error).message));
+    }
+  }
+  if (revived.length) console.log(`[runner] ${conn.deviceName}: took back ${revived.length} job(s) it kept running while away`);
+  return revived.length;
+}
+
 async function finishJob(jobId: string, deviceId: string,
-  result: { ok: boolean; branch?: string; commitSha?: string | null; summary?: string; error?: string; sessionId?: string; mergeSha?: string; mergeError?: string }): Promise<void> {
+  result: { ok: boolean; branch?: string; commitSha?: string | null; summary?: string; error?: string; sessionId?: string; mergeSha?: string; mergeError?: string; checks?: BuildCheck[] }): Promise<void> {
   clearTimeout(lostTimers.get(jobId)); lostTimers.delete(jobId);
+  // The agent's login ran out (an older LFG Desktop, or it ran out mid-run): not the
+  // ticket's failure. A build goes back to wait for the sign-in; a chat says so plainly.
+  if (!result.ok && result.error && SIGNED_OUT_RE.test(result.error) && result.error.length < 1500) {
+    const conn = conns.get(deviceId);
+    const [current] = await db.select().from(runnerJobs)
+      .where(and(eq(runnerJobs.id, jobId), eq(runnerJobs.deviceId, deviceId), inArray(runnerJobs.status, [...ACTIVE]))).limit(1);
+    if (conn && current && (current.type === "claude_task" || current.type === "chat_turn")) {
+      const agent: AgentKind = isAgentKind(current.agent) ? current.agent : "claude";
+      const known = agentState.get(deviceId) ?? [];
+      agentState.set(deviceId, known.some(a => a.kind === agent) ? known.map(a => a.kind === agent ? { ...a, signedIn: false } : a) : [...known, { kind: agent, version: "", signedIn: false }]);
+      broadcastToUser(conn.userId, { type: "runner_agents", deviceId, deviceName: conn.deviceName, agents: agentState.get(deviceId) });
+      if (current.type === "claude_task") {
+        const held = await db.update(runnerJobs).set({ status: "queued", deviceId: null, error: null })
+          .where(and(eq(runnerJobs.id, jobId), inArray(runnerJobs.status, [...ACTIVE]))).returning();
+        if (held[0]) { await holdForSignIn(held[0], conn, agent); return; }
+      } else {
+        notify(jobId, { type: "signed_out", deviceId, deviceName: conn.deviceName, agent });
+        result = { ...result, error: signedOutOn(agent, conn.deviceName) };
+      }
+    }
+  }
   const updated = await db.update(runnerJobs).set({
     status: result.ok ? "succeeded" : "failed",
     commitSha: result.commitSha?.slice(0, 64) ?? null,
@@ -345,6 +513,8 @@ async function finishJob(jobId: string, deviceId: string,
   for (const key of toolRows.keys()) if (key.startsWith(`${jobId}:`)) toolRows.delete(key);
   notify(jobId, { type: "finished", ok: result.ok, summary: result.summary, error: result.error, sessionId: result.sessionId ?? job.agentSession ?? undefined });
   if (job.type === "preview") { await (await previews()).previewJobChanged(job, { type: "finished", ok: result.ok, error: result.error }); return; }
+  if (job.type === "preview_data") return; // its caller is watching; no ticket to update
+  if (result.checks?.length) await recordChecks(job, result.checks, conns.get(deviceId)?.deviceName ?? "your computer");
 
   if (!result.ok) {
     await ticketUpdate(job, { status: "failed", queueStatus: "none" }, `Build on your computer failed: ${result.error ?? "unknown error"}`, "cli_error");
@@ -352,15 +522,42 @@ async function finishJob(jobId: string, deviceId: string,
     return;
   }
   const pushed = !!result.commitSha;
+  // Nothing new this time, but the branch's earlier work is on the epic branch: a retry that
+  // found the ticket already built and checked it. That's done, not a failure that pauses the run.
+  const alreadyBuilt = !pushed && !!result.mergeSha;
   await ticketUpdate(job,
     pushed
       ? { status: "review", queueStatus: "none", githubBranch: result.branch ?? job.branch, githubCommitSha: result.commitSha!, lastExecutionAt: new Date() }
-      : { status: "open", queueStatus: "none", lastExecutionAt: new Date() },
+      : alreadyBuilt
+        ? { status: "review", queueStatus: "none", githubBranch: result.branch ?? job.branch, lastExecutionAt: new Date() }
+        : { status: "open", queueStatus: "none", lastExecutionAt: new Date() },
     pushed
       ? `Pushed ${(result.commitSha ?? "").slice(0, 7)} to ${result.branch ?? job.branch}.`
-      : `${agentLabel(job)} finished without changing any files.`);
+      : alreadyBuilt
+        ? `${agentLabel(job)} found the work already on ${result.branch ?? job.branch} from an earlier attempt, checked it, and changed nothing.`
+        : `${agentLabel(job)} finished without changing any files.`);
   await recordMerge(job, result);
-  buildFinished(job, pushed ? "complete" : "failed");
+  buildFinished(job, pushed || alreadyBuilt ? "complete" : "failed");
+}
+
+/**
+ * The checks the build ran on the computer (tests, typecheck, lint, build), as the ticket's
+ * Validation step: one row each, then the outcome. A check that fails the same way without
+ * the ticket is shown as already failing, not as this ticket's failure.
+ */
+export function checksMessages(checks: BuildCheck[], deviceName: string): string[] {
+  const icon = { passed: "✓", failed: "✕", preexisting: "⚠" } as const;
+  const rows = checks.map(c => `[Validation] Validation check: ${icon[c.status]} ${c.name}${c.command ? ` (\`${c.command.slice(0, 120)}\`)` : ""}: ${c.status === "preexisting" ? "fails the same way without this ticket" : c.status}${c.detail ? ` — ${c.detail}` : ""}`);
+  const failed = checks.filter(c => c.status === "failed");
+  const already = checks.filter(c => c.status === "preexisting");
+  rows.push(failed.length
+    ? `[Validation] ❌ Checks failed on ${deviceName}: ${failed.map(c => c.name).join(", ")}.`
+    : `[Validation] ✅ Validation passed on ${deviceName}: ${checks.length - already.length} of ${checks.length} checks passed${already.length ? `; ${already.map(c => c.name).join(", ")} already failed before this ticket` : ""}.`);
+  return rows;
+}
+
+async function recordChecks(job: typeof runnerJobs.$inferSelect, checks: BuildCheck[], deviceName: string) {
+  for (const text of checksMessages(checks, deviceName)) await logToTicket(job, text, text.includes("❌") ? "cli_error" : "agent_progress");
 }
 
 /** The computer merged (or couldn't merge) the ticket branch into its epic branch. */
@@ -488,4 +685,6 @@ export function _resetRunnerHubForTests() {
   for (const t of lostTimers.values()) clearTimeout(t);
   lostTimers.clear();
   toolRows.clear();
+  agentState.clear();
+  heldForSignIn.clear();
 }

@@ -1,6 +1,7 @@
 /** Build origin belongs to the current operation, never to ticket creation.
  * Keep a durable routing record so workers can report after a restart.
  */
+import { currentSurface, isSurface, type Surface } from "./surface.ts";
 import { db } from '../config/db.ts';
 import { ticketLogs, projectTickets } from '../db/schema/tickets.ts';
 import { projects } from '../db/schema/projects.ts';
@@ -9,11 +10,14 @@ import { eq } from 'drizzle-orm';
 import { notify } from './notify.ts';
 import { broadcastToUser } from '../ws/connection-manager.ts';
 
-export interface BuildOrigin { conversationId: string | null; userId: string | null; inRun?: boolean }
+export interface BuildOrigin { conversationId: string | null; userId: string | null; inRun?: boolean; surface?: Surface }
 const originId = (ticketId: string) => `build-origin:${ticketId}`;
 /** `inRun`: the ticket is part of a build run, whose card and announcements report it. */
-export async function setBuildOrigin(ticketId: string, conversationId: string | null, userId: string | null = null, inRun = false) {
-  const output = JSON.stringify({ conversationId, userId, ...(inRun ? { inRun: true } : {}) });
+/** `surface`: started in LFG Desktop or on the web, which decides where it builds; the current request's by default. */
+export async function setBuildOrigin(ticketId: string, conversationId: string | null, userId: string | null = null, inRun = false, surface: Surface | undefined = currentSurface()) {
+  // Background steps (a merge retry, validation) don't know it: keep what the start recorded.
+  surface ??= (await getBuildOrigin(ticketId)).surface;
+  const output = JSON.stringify({ conversationId, userId, ...(inRun ? { inRun: true } : {}), ...(surface ? { surface } : {}) });
   await db.insert(ticketLogs).values({ id: originId(ticketId), ticketId, logType: 'execution_origin',
     command: conversationId ? 'Build requested from chat' : 'Build requested outside chat', output,
   }).onConflictDoUpdate({ target: ticketLogs.id, set: { output, command: conversationId ? "Build requested from chat" : "Build requested outside chat", createdAt: new Date() } });
@@ -24,6 +28,7 @@ export async function getBuildOrigin(ticketId: string): Promise<BuildOrigin> {
     conversationId: typeof value.conversationId === 'string' && value.conversationId ? value.conversationId : null,
     userId: typeof value.userId === 'string' ? value.userId : null,
     ...(value.inRun ? { inRun: true } : {}),
+    ...(isSurface(value.surface) ? { surface: value.surface } : {}),
   }; } catch { return { conversationId: null, userId: null }; }
 }
 

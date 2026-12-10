@@ -182,7 +182,10 @@
             const previous = pending.get(code);
             if (previous && previous.text === text && !(previous.failed && previous.tries < 3 && Date.now() >= previous.retryAt)) return previous.job;
             const tries = previous && previous.text === text ? previous.tries + 1 : 1;
-            if (code.closest('[contenteditable="true"], .codex-editor, .lfg-diagram, [data-streaming="true"], .orchestrator-streaming')) return;
+            // Skip blocks someone is typing in. A diagram block inside the document editor is
+            // its own non-editable island (contenteditable=false), so it is drawn.
+            if (code.closest('[contenteditable]')?.getAttribute('contenteditable') === 'true') return;
+            if (code.closest('.codex-editor, .lfg-diagram, [data-streaming="true"], .orchestrator-streaming')) return;
             const job = (async () => {
                 const pre = code.parentElement;
                 if (pre.dataset.diagramError) {
@@ -216,7 +219,6 @@
                     expand.className = 'lfg-diagram-expand';
                     expand.textContent = 'Expand';
                     expand.setAttribute('aria-label', 'Expand diagram');
-                    expand.addEventListener('click', () => expandDiagram(drawing, expand, code.textContent));
                     toolbar.appendChild(expand);
                     figure.append(toolbar, drawing, details);
                     pre.replaceWith(figure);
@@ -239,6 +241,16 @@
         }));
     }
     window.renderMermaidDiagrams = render;
+    // One listener for every Expand button, so a copy of a document (the full-screen
+    // reader clones the page, and clones lose their own listeners) can expand too.
+    document.addEventListener('click', event => {
+        const expand = event.target.closest?.('.lfg-diagram-expand');
+        if (!expand) return;
+        const figure = expand.closest('.lfg-diagram');
+        const drawing = figure?.querySelector('.lfg-diagram-drawing');
+        if (!drawing) return;
+        expandDiagram(drawing, expand, figure.querySelector('details pre code')?.textContent || '');
+    });
     window.prepareMermaidForExport = async root => {
         await render(root);
         // html2canvas does not reliably capture inline SVG. Decode an SVG image first.

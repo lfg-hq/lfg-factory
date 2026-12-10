@@ -203,7 +203,7 @@ const VISION_NATIVE = new Set(["anthropic", "openai", "google"]);
 // Read/inspect tools — grouped under a persistent "Gathering information…" status so the
 // user sees ONE steady indicator (not a flicker) with the SPECIFIC action beneath it.
 export const INVESTIGATION_TOOLS = new Set([
-  "queryCodebase", "compareBranches", "inspectPreview", "getFileContent", "getFileList",
+  "queryCodebase", "compareBranches", "inspectPreview", "getFileContent", "getFileList", "getDocumentComments", "getDocumentChanges",
   "getRecentActivities", "getTicketDetails", "getPendingTickets", "getProjectContext",
 ]);
 
@@ -771,8 +771,9 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
   const branchCtxPromise = internalProjectId && !req.mentionedTickets?.length
     ? buildPreviewBranchContext(internalProjectId)
     : Promise.resolve("");
+  // Reaches only the cloud sandbox: refuses when the person's preview is on their computer.
   const previewInspectPromise = productChat && internalProjectId
-    ? createPreviewInspectTool({ projectId: internalProjectId })
+    ? createPreviewInspectTool({ projectId: internalProjectId }).then(async t => (await import("../services/preview-where.ts")).cloudOnlyTools(t, userId, internalProjectId))
     : Promise.resolve({});
 
   // ── Branch awareness — pin the model to the branch the Preview is showing ──────
@@ -836,14 +837,15 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
       tools.getPreviewDiagnostics = previewDiagnosticsTool({projectId:internalProjectId,publicProjectId:projectId,userId});
     }
     if (projectId) Object.assign(tools, (await import('./tools/note-tools.ts')).noteTools({projectId:internalProjectId,userId}));
+    if (projectId) Object.assign(tools, (await import('./tools/comment-tools.ts')).commentTools({projectId:internalProjectId,userId}));
     // Whiteboards store the PUBLIC project id, like conversations do.
     if (projectId) Object.assign(tools, (await import('./tools/whiteboard-tools.ts')).whiteboardTools({projectId,userId}));
     // Evals for the AI agent the project is building (also keyed by the PUBLIC project id).
     if (projectId) Object.assign(tools, (await import('./tools/eval-tools.ts')).evalTools({projectId,userId}));
     if (projectId) tools.linkTicketDocuments = linkTicketDocumentsTool({projectId:internalProjectId,publicProjectId:projectId,userId});
     // A working shell in the preview for verification: run checks and scripts, report the evidence.
-    if (projectId && productChat) tools.runInPreview = createPreviewRunTool({projectId:internalProjectId,publicProjectId:projectId,userId,conversationId:convId!,abortSignal:abortController.signal,
-      onProgress: (detail) => { if (abortController.signal.aborted) return; req.onActivity?.(); noteActivity(detail, "runInPreview"); }});
+    if (projectId && productChat) tools.runInPreview = (await import("../services/preview-where.ts")).cloudOnlyTools({ runInPreview: createPreviewRunTool({projectId:internalProjectId,publicProjectId:projectId,userId,conversationId:convId!,abortSignal:abortController.signal,
+      onProgress: (detail) => { if (abortController.signal.aborted) return; req.onActivity?.(); noteActivity(detail, "runInPreview"); }}) }, userId, internalProjectId).runInPreview;
     if (projectId) tools.handlePreview = previewActionTool({projectId:internalProjectId,publicProjectId:projectId,userId,conversationId:convId!,abortSignal:abortController.signal,onActivity:req.onActivity,
       onProgress: (detail) => {
         if (abortController.signal.aborted) return;
@@ -931,6 +933,8 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
   let chunkBuffer = "";
   let lastFlush = Date.now();
   let streamError: Error | null = null;
+  // The agent on the person's computer is signed out: the chat shows a Sign in card.
+  let computerSignIn: { deviceId: string; deviceName: string; agent: string } | null = null;
   // Hoisted so we can read .response after the stream completes (for
   // tool-step persistence).
   // The server model's stream, or a turn on the person's computer: only .response is read.
@@ -1038,6 +1042,14 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
   tools = turnTools.tools;
   const repositoryCache = new Map<string, Response>();
   systemPrompt += READING_INSTRUCTIONS + CONTEXT_INSTRUCTIONS + (productChat ? PLAN_INSTRUCTIONS : "");
+  // Which copy of the preview the person uses (their computer or the cloud), so the agent
+  // fixes and checks that one and says which. Fresh every turn: it changes between messages.
+  if (internalProjectId && userId) {
+    try {
+      const { previewSituation, previewSituationText } = await import("../services/preview-where.ts");
+      systemPrompt += previewSituationText(await previewSituation(userId, internalProjectId));
+    } catch (e) { console.warn("[stream-handler] preview situation unavailable:", (e as Error).message); }
+  }
   try {
   const summaryCache = new Map<string, Promise<string>>();
   const summaryChars = summaryLimit(profile.budget);
@@ -1058,6 +1070,8 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
         chatDiagnostic('summary_helper_failed', { reason: safeErrorReason(error) });
       }
     }
+    // On the computer there is no server chat model to fall back on.
+    if (!model) throw new Error("No summary model: the helper model failed and this chat runs on the computer.");
     return (await generateText({ model, ...options })).text;
   };
   const summarize = (evidence: string, maxChars = summaryChars): Promise<string> => {
@@ -1070,10 +1084,12 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
   // turn). If that refresh has kept failing and the backlog outgrew what a turn loads, it
   // condenses now, visibly, rather than letting messages fall out of view unseen.
   let overdueCondense = false;
+  // On the computer the agent keeps its own session and condenses it itself; the server
+  // only reads a saved checkpoint, never summarizes (it has no chat model for that turn).
   const handoff = await loadConversationHandoff(convId!, (evidence, maxChars) => {
     if (!overdueCondense) { overdueCondense = true; req.onActivity?.(); noteActivity("Condensing earlier context", "compactContext"); condenseNotice("start"); }
     return summarize(evidence, maxChars);
-  }, undefined, { compact: 'overdue', budget: profile.budget });
+  }, undefined, { compact: useLocal ? false : 'overdue', budget: profile.budget });
   if (overdueCondense) condenseNotice("done");
   let handoffShift = 0;
   if (handoff) {
@@ -1754,6 +1770,7 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
       chatDiagnostic('stream_error', {outcome:'error', reason: safeErrorReason(err)});
       // A turn on the person's computer explains itself ("Claude Code isn't installed…").
       streamError = useLocal ? new Error(err instanceof Error ? err.message : String(err)) : new Error(providerErrorMessage(err, getProviderName(modelKey)));
+      if (useLocal && err?.signIn && typeof err.signIn.deviceId === "string") computerSignIn = err.signIn;
     }
   } finally {
     // Do not overlap a steered follow-up with a tool still changing app state.
@@ -1846,6 +1863,7 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
     end_reason: endReason,
     error_message: streamError?.message,
     check_chatgpt_connection: !!streamError && modelKey.startsWith("chatgpt/"),
+    ...(computerSignIn ? { computer_sign_in: computerSignIn } : {}),
     projectId: projectId ?? null,
   }));
 

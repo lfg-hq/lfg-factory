@@ -94,12 +94,24 @@
 
   // ── Text selection → floating "Comment" button ─────────────────────
 
+  function editorOwns(el) {
+    return !!(window.DocEditor && window.DocEditor.isActive(el));
+  }
+
   function setupSelectionListener() {
     var contentArea = document.querySelector(".shared-content, .file-content, .artifact-content, #content, #viewer-markdown");
-    if (!contentArea) return;
+    if (contentArea) bindSelection(contentArea);
+  }
+
+  function bindSelection(contentArea) {
+    // The viewer element is reused for every document; listen once.
+    if (contentArea.dataset.commentSelectionBound) return;
+    contentArea.dataset.commentSelectionBound = "1";
 
     contentArea.addEventListener("mouseup", function (e) {
       removeFloatingButton();
+      // An editable document has its own selection toolbar (doc-editor.js) with Comment in it.
+      if (editorOwns(contentArea)) return;
       var sel = window.getSelection();
       if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
 
@@ -127,17 +139,27 @@
       document.body.appendChild(btn);
     });
 
+    if (floatCloserBound) return;
+    floatCloserBound = true;
     document.addEventListener("mousedown", function (e) {
       if (e.target.id !== "comment-float-btn" && !e.target.closest("#comment-float-btn")) {
         removeFloatingButton();
       }
     });
   }
+  var floatCloserBound = false;
 
   function removeFloatingButton() {
     var existing = document.getElementById("comment-float-btn");
     if (existing) existing.remove();
   }
+
+  // doc-editor.js's selection toolbar opens the same popover. `range` only needs
+  // getBoundingClientRect().
+  window.openDocumentCommentInput = function (selectedText, range) {
+    if (!state.canComment || !state.fileId) return;
+    openCommentInput(selectedText, range);
+  };
 
   function openCommentInput(selectedText, range) {
     // Remove any existing input
@@ -230,43 +252,109 @@
   // ── Highlights ─────────────────────────────────────────────────────
 
   function renderHighlights() {
-    // Remove existing highlights
-    document.querySelectorAll("mark.comment-highlight").forEach(function (el) {
-      el.outerHTML = el.innerHTML;
-    });
+    var open = state.comments.filter(function (c) { return !c.isResolved && c.selectedText; });
+    // In the live editor, highlights are decorations — editing its DOM would count as a change.
+    if (window.DocEditor) {
+      window.DocEditor.setHighlights(open.map(function (c) { return { id: c.id, text: c.selectedText }; }), state.fileId);
+    }
+    extraAreas.forEach(function (a) { highlightArea(a, open); });
+    var area = document.querySelector("#viewer-markdown");
+    if (area && editorOwns(area)) return;
 
     var contentArea = document.querySelector(".shared-content, .file-content, .artifact-content, #content, #viewer-markdown");
     if (!contentArea) return;
-
-    state.comments.forEach(function (comment) {
-      if (comment.isResolved) return;
-      highlightText(contentArea, comment.selectedText, comment.id);
-    });
+    highlightArea(contentArea, open);
   }
 
+  function highlightArea(area, open) {
+    area.querySelectorAll("mark.comment-highlight").forEach(function (el) {
+      el.outerHTML = el.innerHTML;
+    });
+    open.forEach(function (comment) { highlightText(area, comment.selectedText, comment.id); });
+  }
+
+  // Other views of the same document (the full-screen reader) get selection-to-comment
+  // and highlights too. Returns false when no document's comments are loaded.
+  var extraAreas = [];
+  window.DocumentComments = {
+    attach: function (area) {
+      if (!state.fileId || !area) return false;
+      if (extraAreas.indexOf(area) < 0) extraAreas.push(area);
+      if (state.canComment) bindSelection(area);
+      highlightArea(area, state.comments.filter(function (c) { return !c.isResolved && c.selectedText; }));
+      return true;
+    },
+    detach: function (area) {
+      extraAreas = extraAreas.filter(function (a) { return a !== area; });
+      removeFloatingButton();
+      var pop = document.getElementById("comment-input-popover");
+      if (pop) pop.remove();
+    },
+    toggle: function () { window.toggleCommentsPanel(); },
+    unresolvedCount: function () { return state.comments.filter(function (c) { return !c.isResolved; }).length; },
+    onChange: null,
+  };
+
+  // Find the commented text even when it runs across formatting (a bold label followed by
+  // plain text, several list items) and mark each piece. Whitespace differences between
+  // the saved selection and the page (line breaks between blocks) are ignored.
   function highlightText(container, text, commentId) {
-    if (!text || text.length < 2) return;
+    var needle = String(text || "").replace(/\s+/g, " ").trim();
+    if (needle.length < 2) return;
 
-    var walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null, false);
+    var nodes = [];
+    var walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        var p = n.parentElement;
+        return p && p.closest("svg, script, style, .lfg-diagram, details") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      },
+    }, false);
     var node;
-    while ((node = walker.nextNode())) {
-      var idx = node.textContent.indexOf(text);
-      if (idx === -1) continue;
+    while ((node = walker.nextNode())) nodes.push(node);
 
+    // One normalised string over all text nodes, with each character's source position.
+    var flat = "", map = [], lastSpace = true;
+    nodes.forEach(function (n, ni) {
+      var t = n.textContent;
+      for (var i = 0; i < t.length; i++) {
+        var ch = t[i];
+        if (/\s/.test(ch)) {
+          if (lastSpace) continue;
+          ch = " "; lastSpace = true;
+        } else lastSpace = false;
+        flat += ch; map.push([ni, i]);
+      }
+      // Separate blocks that sit side by side with no whitespace between them.
+      if (!lastSpace && n.parentElement && nodes[ni + 1] && blockOf(n) !== blockOf(nodes[ni + 1])) {
+        flat += " "; map.push([ni, t.length]); lastSpace = true;
+      }
+    });
+
+    var idx = flat.indexOf(needle);
+    if (idx === -1) idx = flat.toLowerCase().indexOf(needle.toLowerCase());
+    if (idx === -1) return;
+    var startPos = map[idx], endPos = map[idx + needle.length - 1];
+
+    // Wrap each touched text node's part, last first so earlier offsets stay valid.
+    for (var ni = endPos[0]; ni >= startPos[0]; ni--) {
+      var n = nodes[ni];
+      var from = ni === startPos[0] ? startPos[1] : 0;
+      var to = ni === endPos[0] ? Math.min(endPos[1] + 1, n.textContent.length) : n.textContent.length;
+      if (to <= from || !n.textContent.slice(from, to).trim()) continue;
       var range = document.createRange();
-      range.setStart(node, idx);
-      range.setEnd(node, idx + text.length);
-
+      range.setStart(n, from);
+      range.setEnd(n, to);
       var mark = document.createElement("mark");
       mark.className = "comment-highlight";
       mark.dataset.commentId = commentId;
-      mark.addEventListener("click", function () {
-        showCommentThread(commentId);
-      });
-
+      mark.addEventListener("click", function () { showCommentThread(commentId); });
       range.surroundContents(mark);
-      break; // Only highlight first occurrence
     }
+  }
+
+  function blockOf(n) {
+    var el = n.parentElement;
+    return el && el.closest("p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, div");
   }
 
   // ── Comment Panel ──────────────────────────────────────────────────
@@ -346,6 +434,8 @@
     }
 
     // Panel visibility is user-controlled — never force it open on data refresh.
+    document.body.classList.toggle("lfg-comments-open", !!state.panelOpen);
+    if (window.DocumentComments.onChange) window.DocumentComments.onChange();
     if (!state.panelOpen) {
       panel.style.display = "none";
       ensureCommentsFab();
@@ -392,7 +482,7 @@
 
     html += '</div>';
     panel.innerHTML = html;
-    panel.style.display = "block";
+    panel.style.display = "flex"; // flex, so the list scrolls inside the panel
     var composer = document.getElementById("new-comment-text");
     if (composer) attachMentionAutocomplete(composer);
     ensureCommentsFab();
@@ -413,10 +503,15 @@
       .then(function () { ta.value = ""; state.panelOpen = true; loadComments(); });
   };
 
+  // A reply the agent wrote, labelled as the agent (it acts for the person who asked it).
+  function authorAgent(forName) {
+    return '<span title="' + escapeHtml("Written by the AI agent" + (forName ? " for " + forName : "")) + '"><i class="fas fa-robot" aria-hidden="true" style="margin-right:4px;opacity:.75;"></i>AI agent</span>';
+  }
+
   function renderCommentCard(comment, isResolved) {
     var card = '<div class="comment-card' + (isResolved ? ' resolved' : '') + '" data-comment-id="' + comment.id + '">' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-start;">' +
-        '<div style="font-size:0.8125rem;font-weight:500;color:var(--text-color);">' + escapeHtml(comment.userName || "User") + '</div>' +
+        '<div style="font-size:0.8125rem;font-weight:500;color:var(--text-color);">' + (comment.byAgent ? authorAgent(comment.userName) : escapeHtml(comment.userName || "User")) + '</div>' +
         '<div style="display:flex;gap:0.25rem;">' +
           '<button onclick="resolveComment(\'' + comment.id + '\')" title="' + (isResolved ? 'Unresolve' : 'Resolve') + '" style="background:none;border:none;color:' + (isResolved ? '#22c55e' : 'var(--text-secondary)') + ';cursor:pointer;font-size:0.75rem;"><i class="fas fa-check-circle"></i></button>' +
           '<button onclick="deleteComment(\'' + comment.id + '\')" title="Delete" style="background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:0.75rem;"><i class="fas fa-trash"></i></button>' +
@@ -432,7 +527,7 @@
       card += '<div style="margin-top:0.5rem;padding-left:0.75rem;border-left:2px solid var(--border-color);">';
       comment.replies.forEach(function (r) {
         card += '<div style="margin-bottom:0.4rem;">' +
-          '<span style="font-size:0.75rem;font-weight:500;color:var(--text-color);">' + escapeHtml(r.userName || "User") + '</span>' +
+          '<span style="font-size:0.75rem;font-weight:500;color:var(--text-color);">' + (r.byAgent ? authorAgent(r.userName) : escapeHtml(r.userName || "User")) + '</span>' +
           '<div style="font-size:0.8125rem;color:var(--text-color);">' + escapeHtml(r.content) + '</div>' +
         '</div>';
       });
@@ -451,12 +546,26 @@
     return card;
   }
 
+  window.showDocumentCommentThread = function (commentId) { showCommentThread(commentId); };
+
   function showCommentThread(commentId) {
     state.panelOpen = true;
     renderCommentPanel();
     var card = document.querySelector('.comment-card[data-comment-id="' + commentId + '"]');
     if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
   }
+
+  // A click anywhere outside the panel closes it. Clicks that open or feed it (a
+  // highlight, the Comments buttons, the comment box, @mentions) keep it open.
+  var KEEP_PANEL_OPEN = "#comments-panel, #comments-toggle-fab, #lfg-read-comments, #comment-input-popover, " +
+    "#comment-float-btn, .mention-dropdown, mark.comment-highlight, dialog[open]";
+  document.addEventListener("mousedown", function (e) {
+    if (!state.panelOpen) return;
+    var t = e.target;
+    if (t && t.closest && t.closest(KEEP_PANEL_OPEN)) return;
+    state.panelOpen = false;
+    renderCommentPanel();
+  });
 
   window.toggleCommentsPanel = function () {
     state.panelOpen = !state.panelOpen;

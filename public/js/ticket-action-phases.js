@@ -30,7 +30,7 @@
         phases[2].status='working';
         if(phases[0].status==='working')phases[0].status='unknown';
       }
-      if (/^(Feature testing|API test result)/i.test(text)) { active = 2; if(phases[1].status === 'working') phases[1].status = 'done'; phases[2].status = /^Feature testing passed/i.test(text) ? 'done' : /^Feature testing failed/i.test(text) ? 'error' : /^Feature testing not applicable/i.test(text) ? 'not-applicable' : 'working'; }
+      if (/^(Feature testing|API test result)/i.test(text)) { active = 2; if(phases[1].status === 'working') phases[1].status = 'done'; phases[2].status = /^Feature testing passed/i.test(text) ? 'done' : /^Feature testing incomplete/i.test(text) || (/^Feature testing failed/i.test(text) && onlyBlocked(text)) ? 'incomplete' : /^Feature testing failed/i.test(text) ? 'error' : /^Feature testing not applicable/i.test(text) ? 'not-applicable' : 'working'; }
       phases[active].rows.push(row);
       if(/^Validation connection interrupted:/i.test(text))phases[active].status='error';
       if (phases[active].status === 'pending') phases[active].status = 'working';
@@ -46,6 +46,71 @@
     }
     if (!buildStarted && (ticket?.githubCommitSha || ticket?.github_commit_sha || rows.some(r => /Retrying validation of saved commit|Validation passed.*saved commit/.test(String(r.message || '').replace(/\*\*/g, ''))))) phases[0].status = 'saved';
     return phases;
+  }
+  // What a build's checks found, read from its log rows: the automated checks a computer
+  // build reports ("Validation check: ✓ Tests (`npm test`): passed — 143 of 148…") and the
+  // latest acceptance walkthrough ("Feature testing passed/failed/not applicable …").
+  const BUILD_START = /^(Starting Pi build|Isolated build:|Starting (?:ticket )?build|Building ticket|Refreshing ticket from )/i;
+  const CHECK_ROW = /^Validation check: ([✓✕⚠]) (.+?)(?: \(`([^`]*)`\))?: (passed|failed|fails the same way without this ticket)(?: — ([\s\S]*))?$/;
+  const plain = row => String(row.message || '').replace(/^\[(Validation|Feature testing)\]\s*/, '').replace(/\*\*/g, '').trim();
+  // A criterion the walkthrough couldn't try on that computer (a missing key or service) is
+  // not a failure of the feature. Older reports only said "failed", with a note like this.
+  const COULD_NOT_CHECK = /^\s*(not verifiable|not verified|unverifiable|could ?n[o'’]?t (be )?(verif|check|test|tr[yi])|cannot (be )?(verif|check|test)|unable to (verif|check|test)|could not be (exercised|reached|observed)|not (reachable|observable|exercised)|blocked\b)/i;
+  const blockedCheck = c => c.status === 'blocked' || (c.status === 'failed' && typeof c.actual === 'string' && COULD_NOT_CHECK.test(c.actual));
+  const blockedLine = line => /^Couldn['’]t check: /.test(line) || line.split(/: /).slice(1).some(part => COULD_NOT_CHECK.test(part));
+  function onlyBlocked(text) {
+    const lines = text.split('\n').filter(line => /^- /.test(line)).map(line => line.slice(2).trim());
+    return lines.length > 0 && lines.every(blockedLine);
+  }
+  function summary(rows) {
+    let checks = [], closed = false, walkthrough = null;
+    for (const row of rows) {
+      const text = plain(row);
+      if (BUILD_START.test(text)) { checks = []; closed = false; walkthrough = null; continue; }
+      const m = text.match(CHECK_ROW);
+      if (m) {
+        if (closed) { checks = []; closed = false; }
+        checks.push({ name: m[2], command: m[3] || '', status: m[4] === 'passed' ? 'passed' : m[4] === 'failed' ? 'failed' : 'preexisting', detail: (m[5] || '').trim() });
+        continue;
+      }
+      if (/^(✅\s*Validation passed on|❌\s*Checks failed on)/.test(text)) { closed = true; continue; }
+      const w = text.match(/^Feature testing (passed|failed|incomplete|not applicable)\b/i);
+      if (w) {
+        const link = text.match(/\((\/uploads\/ticket-tests\/[a-zA-Z0-9-]+\/[a-zA-Z0-9-]+)\/(recording\.mp4|status\.json)\)/);
+        const counts = text.match(/(\d+) of (\d+) acceptance checks/) || text.match(/all (\d+) acceptance checks/);
+        const total = counts ? +(counts[2] || counts[1]) : 0;
+        const listed = text.split('\n').filter(line => /^- /.test(line)).map(line => line.slice(2).trim());
+        const failures = listed.filter(line => !blockedLine(line));
+        const blocked = listed.filter(blockedLine).map(line => line.replace(/^Couldn['’]t check: /, ''));
+        const kind = w[1].toLowerCase();
+        walkthrough = {
+          status: kind === 'not applicable' ? 'not-applicable' : kind === 'failed' && blocked.length && !failures.length ? 'incomplete' : kind,
+          blocked,
+          passed: counts ? +counts[1] : 0, total,
+          reason: text.split('\n')[0].replace(/^Feature testing (passed|failed|not applicable)( on [^:]+)?:?\s*/i, ''),
+          failures, url: link ? link[1] : null, video: !!link && link[2] === 'recording.mp4'
+        };
+      }
+    }
+    return { checks, walkthrough };
+  }
+  const OUTCOME_LABEL = { passed: 'Passed', failed: 'Failed', working: 'Running', pending: 'Not started', 'not run': 'Not run', blocked: "Couldn't check" };
+  const CHECK_LABEL = { passed: 'Passed', failed: 'Failed', preexisting: 'Already failing' };
+  function checksTable(checks) {
+    const list = document.createElement('ul'); list.className = 'auto-checks'; list.setAttribute('aria-label', 'Automated checks');
+    for (const check of checks) {
+      const item = document.createElement('li'); item.dataset.status = check.status;
+      const state = document.createElement('span'); state.className = 'auto-check-state';
+      state.textContent = ({ passed: '✓', failed: '✕', preexisting: '⚠' })[check.status] + ' ' + CHECK_LABEL[check.status];
+      if (check.status === 'preexisting') state.title = 'It fails the same way without this ticket, so this ticket did not cause it.';
+      const main = document.createElement('div'); main.className = 'auto-check-main';
+      const name = document.createElement('strong'); name.textContent = check.name; main.append(name);
+      if (check.detail) { const d = document.createElement('p'); d.textContent = check.detail; main.append(d); }
+      else if (check.status === 'preexisting') { const d = document.createElement('p'); d.textContent = 'Fails the same way without this ticket.'; main.append(d); }
+      if (check.command) { const c = document.createElement('code'); c.textContent = check.command; c.title = 'The command that ran'; main.append(c); }
+      item.append(state, main); list.append(item);
+    }
+    return list;
   }
   // Recorder evidence lives only under /uploads/ticket-tests/; never render other URLs from status data.
   function evidenceImage(url) {
@@ -89,7 +154,31 @@
   const anchors = new Map();
   // Remember whether the reader opened or closed diagnostics; refreshes must not undo it.
   const diagnosticsOpen = new Map();
+  // Redrawing moves the walkthrough video, and a browser pauses a video it moves and drops it
+  // out of fullscreen. While one is playing or fullscreen, the redraw waits for it.
+  const waiting = new WeakMap();
+  function mediaInUse(area) {
+    const full = document.fullscreenElement || document.webkitFullscreenElement;
+    return Array.from(area.querySelectorAll('video')).find(v => (!v.paused && !v.ended) || (full && (full === v || full.contains(v))));
+  }
   function render(area, rows, ticket, key, renderRow, historyUrl, refresh) {
+    const busy = mediaInUse(area);
+    if (busy) {
+      waiting.set(area, () => render(area, rows, ticket, key, renderRow, historyUrl, refresh));
+      if (!busy.dataset.redrawHooked) {
+        busy.dataset.redrawHooked = '1';
+        const flush = () => {
+          if (mediaInUse(area) || !waiting.has(area)) return;
+          const next = waiting.get(area); waiting.delete(area); next();
+        };
+        busy.addEventListener('pause', flush);
+        busy.addEventListener('ended', flush);
+        document.addEventListener('fullscreenchange', () => setTimeout(flush, 0));
+        document.addEventListener('webkitfullscreenchange', () => setTimeout(flush, 0));
+      }
+      return;
+    }
+    waiting.delete(area);
     const liveCards=new Map(Array.from(area.querySelectorAll('.feature-live[data-live-url]'),card=>[card.dataset.liveUrl,card]));
     const previous = area.querySelector('.checks-view:not([hidden])') || area.querySelector('.ticket-phase-body:not([hidden])');
     const scroll = previous ? { top:previous.scrollTop, left:previous.scrollLeft, bottom:previous.scrollHeight-previous.scrollTop-previous.clientHeight<40 } : null;
@@ -109,13 +198,15 @@
     const checkIds = ['validation', 'feature-testing'];
     const tabOf = id => checkIds.includes(id) ? 'checks' : id;
     const checkPhases = phases.filter(phase => checkIds.includes(phase.id));
+    const report = summary(checkPhases.flatMap(phase => phase.rows));
+    const automated = report.checks;
     const running = ticket && /^(executing|queued|stopping)$/.test(ticket.queueStatus || '');
     const combined = list => {
       const statuses = list.map(phase => phase.status);
       if (statuses.includes('error')) return 'error';
       if (statuses.includes('stopped')) return 'stopped';
       if (statuses.includes('working')) return 'working';
-      if (statuses.every(status => ['done', 'not-applicable', 'saved'].includes(status))) return 'done';
+      if (statuses.every(status => ['done', 'not-applicable', 'saved', 'incomplete'].includes(status))) return statuses.includes('incomplete') ? 'incomplete' : 'done';
       if (statuses.some(status => status === 'done')) return running ? 'working' : 'pending';
       return statuses.every(status => status === 'pending') ? 'pending' : 'unknown';
     };
@@ -147,7 +238,7 @@
       button.id = 'phase-tab-' + key.replace(/[^a-zA-Z0-9_-]/g, '-') + '-' + tab.id;
       const label = document.createElement('strong'); label.textContent = tab.label;
       const badge = document.createElement('span'); badge.className = 'phase-status phase-' + tab.status;
-      const statusLabel = tab.status === 'not-applicable' ? 'Not applicable' : tab.status === 'saved' ? 'Saved code' : tab.status[0].toUpperCase() + tab.status.slice(1);
+      const statusLabel = tab.status === 'not-applicable' ? 'Not applicable' : tab.status === 'incomplete' ? "Incomplete: some checks couldn't run here" : tab.status === 'saved' ? 'Saved code' : tab.status[0].toUpperCase() + tab.status.slice(1);
       badge.title = statusLabel; badge.setAttribute('aria-label', statusLabel); badge.setAttribute('role', 'img');
       const paths = {
         done: '<path d="m5 12 4 4L19 6"/>', saved: '<path d="m5 12 4 4L19 6"/>',
@@ -155,7 +246,8 @@
         error: '<path d="m6 6 12 12M18 6 6 18"/>',
         working: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
         unknown: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 4h.01"/>',
-        'not-applicable': '<path d="M5 12h14"/>'
+        'not-applicable': '<path d="M5 12h14"/>',
+        incomplete: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>'
       };
       badge.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[tab.status] || paths.unknown) + '</svg>';
       button.append(label, badge); button.onclick = () => select(tab.id);
@@ -212,9 +304,9 @@
       let logHost=body;
       let showLogs=null;
       if(phase.id==='validation'&&displayRows.length){
-        const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Startup logs';details.append(summary);
+        const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent=automated.length?'Logs':'Startup logs';details.append(summary);
         // A failed validation opens by default: the reason lives in these rows.
-        details.open=diagnosticsOpen.has(key)?diagnosticsOpen.get(key):phase.status==='error';
+        details.open=diagnosticsOpen.has(key)?diagnosticsOpen.get(key):phase.status==='error'&&!automated.length;
         details.addEventListener('toggle',()=>diagnosticsOpen.set(key,details.open));const logs=document.createElement('div');details.append(logs);body.append(details);logHost=logs;
       }
       if(phase.id==='feature-testing' && displayRows.length){
@@ -264,6 +356,7 @@
           stage.append(status,viewport);content.append(details,stage);
           const enlarge=document.createElement('button');enlarge.type='button';enlarge.className='feature-enlarge';enlarge.textContent='Focus browser';enlarge.onclick=()=>{const expanded=card.classList.toggle('browser-expanded');enlarge.textContent=expanded?'Show assertions':'Focus browser';enlarge.setAttribute('aria-expanded',String(expanded));};card.append(content);
           const expandedChecks=new Set();
+          let openedFailures=false;
 
           owner.append(card);
           let misses=0;
@@ -278,19 +371,21 @@
               const focusedCheck=checklist.contains(document.activeElement)?document.activeElement.dataset.check:null;
               checklist.replaceChildren();
               const checks=state.checks||[];
-              const counts=document.createElement('li');counts.className='feature-checklist-note';counts.textContent=checks.filter(c=>c.status==='passed').length+' of '+checks.length+' assertions confirmed';checklist.append(counts);
+              // A failed assertion is what the reader came for: open it once, then leave it to them.
+              if(!openedFailures&&state.status!=='working'){openedFailures=true;checks.forEach((c,i)=>{if(c.status==='failed'||c.status==='blocked')expandedChecks.add(String(i)+':'+c.label);});}
+              const counts=document.createElement('li');counts.className='feature-checklist-note';const notTried=checks.filter(blockedCheck).length;counts.textContent=checks.filter(c=>c.status==='passed').length+' of '+checks.length+' confirmed'+(notTried?' · '+notTried+" couldn't be checked on that computer":'');checklist.append(counts);
               for(const [index,check] of checks.entries()){
-                const outcome=state.status!=='working' && ['pending','working'].includes(check.status)?'not run':check.status;
+                const outcome=state.status!=='working' && ['pending','working'].includes(check.status)?'not run':blockedCheck(check)?'blocked':check.status;
                 const item=document.createElement('li');item.dataset.status=outcome;
                 const assertion=document.createElement('button');assertion.type='button';assertion.className='feature-assertion-select';assertion.dataset.check=String(index)+':'+check.label;
                 assertion.setAttribute('aria-expanded',String(expandedChecks.has(assertion.dataset.check)));
-                const badge=document.createElement('span');badge.className='assertion-outcome';badge.textContent=({passed:'Passed',failed:'Failed',working:'Running',pending:'Not started','not run':'Not run'})[outcome]||outcome;
+                const badge=document.createElement('span');badge.className='assertion-outcome';badge.textContent=OUTCOME_LABEL[outcome]||outcome;
                 const label=document.createElement('span');label.textContent=check.label;assertion.append(badge,label);
                 const evidence=document.createElement('div');evidence.className='assertion-evidence';
                 for(const [label,value] of [['Expected',check.expected],['Observed',check.actual],['Failure',check.error]])if(value){const p=document.createElement('p');const strong=document.createElement('strong');strong.textContent=label+': ';p.append(strong,document.createTextNode(value));evidence.append(p);}
                 if(evidenceImage(check.screenshot))evidence.append(screenshotLink(check.screenshot,'Screenshot: '+check.label));
                 if(check.steps?.length){const steps=document.createElement('ol');steps.className='assertion-steps';for(const step of check.steps){const li=document.createElement('li');li.textContent=({passed:'✓',failed:'✕',working:'…'})[step.status]+' '+step.label;if(step.target){const target=document.createElement('small');target.textContent=step.target;li.append(target);}if(step.error){const failure=document.createElement('p');failure.textContent=step.error;li.append(failure);}if(evidenceImage(step.screenshot))li.append(screenshotLink(step.screenshot,'Screenshot: '+step.label));steps.append(li);}evidence.append(steps);}
-                else {const p=document.createElement('p');p.textContent=outcome==='pending'?'Steps will appear when this assertion starts.':outcome==='not run'?'This assertion was not completed before the run ended.':'Step details were not saved for this assertion.';evidence.append(p);}
+                else if(!check.expected&&!check.actual&&!check.error){const p=document.createElement('p');p.textContent=outcome==='pending'?'Steps will appear when this assertion starts.':outcome==='not run'?'This assertion was not completed before the run ended.':'Step details were not saved for this assertion.';evidence.append(p);}
                 evidence.hidden=!expandedChecks.has(assertion.dataset.check);
                 evidence.id='check-evidence-'+live[1].split('/').pop()+'-'+index;assertion.setAttribute('aria-controls',evidence.id);
                 assertion.onclick=()=>{const key=assertion.dataset.check;if(expandedChecks.has(key))expandedChecks.delete(key);else expandedChecks.add(key);evidence.hidden=!expandedChecks.has(key);assertion.setAttribute('aria-expanded',String(!evidence.hidden));};
@@ -304,7 +399,10 @@
 
               status.hidden=false;
               const stale=Date.now()-state.updatedAt>45000;
-              status.textContent=(state.status==='working'?(stale?'Waiting for browser update — ':'Live — '):state.status==='passed'?'Passed — ':(state.attempt>1?'Attempt '+state.attempt+' failed — ':'Failed — '))+state.step;
+              const onlyNotTried=checks.length&&checks.every(c=>c.status==='passed'||blockedCheck(c))&&checks.some(blockedCheck);
+              // Older reports said "Some acceptance checks failed" when nothing had actually failed.
+              const step=onlyNotTried&&state.status!=='incomplete'?"nothing failed, but "+checks.filter(blockedCheck).length+" couldn't be tried on that computer":state.step;
+              status.textContent=(state.status==='working'?(stale?'Waiting for browser update — ':'Live — '):state.status==='passed'?'Passed — ':state.status==='incomplete'||onlyNotTried?'Incomplete — ':(state.attempt>1?'Attempt '+state.attempt+' failed — ':'Failed — '))+step;
               frame.onload=()=>{frame.hidden=false;placeholder.hidden=true;};frame.onerror=()=>{if(frame.hidden)placeholder.textContent='Waiting for browser frames; reconnecting…';};frame.src=live[1]+'/live.jpg?t='+Date.now();
               if(state.status!=='working'){
                 frame.hidden=true;frame.onload=null;
@@ -354,19 +452,45 @@
         : overall === 'error' ? ['error', 'Checks failed', failure ? text(failure).replace(/^(Feature testing failed|Validation failed|Checks failed)\.?\s*/i, '').slice(0, 240) : 'See the step that failed below.']
         : overall === 'working' ? ['working', 'Checks are running', 'The app is starting and the feature is being exercised in a browser.']
         : ['pending', 'Checks have not run', 'They run after the build is saved.'];
+      // Once the results are in, the banner says what they were, not just pass or fail.
+      const walk = report.walkthrough;
+      if (!skipped && overall !== 'working' && (automated.length || walk)) {
+        const bad = automated.filter(c => c.status === 'failed');
+        const already = automated.filter(c => c.status === 'preexisting');
+        const failedWalk = walk && walk.status === 'failed';
+        const notTried = walk ? walk.blocked.length : 0;
+        const parts = [];
+        if (automated.length) parts.push('Automated checks: ' + automated.filter(c => c.status === 'passed').length + ' of ' + automated.length + ' passed' + (already.length ? ' (' + already.length + ' already failing before this ticket)' : ''));
+        if (walk) parts.push(walk.status === 'not-applicable' ? 'Walkthrough: nothing to check in a browser' : walk.total ? 'Walkthrough: ' + walk.passed + ' of ' + walk.total + ' acceptance criteria confirmed' + (notTried ? ', ' + notTried + " couldn't be checked on that computer" : '') : 'Walkthrough: ' + (walk.reason || walk.status));
+        const failedNames = bad.map(c => c.name).concat(failedWalk ? walk.failures.map(f => f.split(':')[0]) : []);
+        verdict[0] = bad.length || failedWalk ? 'error' : notTried ? 'incomplete' : 'done';
+        verdict[1] = bad.length || failedWalk ? 'Some checks failed' : notTried ? "Nothing failed, but some criteria couldn't be checked" : 'All checks passed';
+        verdict[2] = parts.join(' · ') + (failedNames.length ? '\nFailed: ' + failedNames.join('; ').slice(0, 300) : '')
+          + (notTried ? "\nCouldn't check: " + walk.blocked.map(b => { const label = b.split(/: (?=\S)/)[0]; return label.length > 70 ? label.slice(0, 68) + '…' : label; }).join('; ') + '. The reasons are under Acceptance walkthrough.' : '');
+      }
       const banner = document.createElement('div'); banner.className = 'checks-banner'; banner.dataset.state = verdict[0]; banner.setAttribute('role', 'status');
       const title = document.createElement('strong'); title.textContent = verdict[1];
       const detail = document.createElement('span'); detail.textContent = verdict[2];
       banner.append(title, detail); checksView.append(banner);
-      const stepState = phase => skipped && phase.status !== 'done' ? ['skipped', 'Skipped'] : ({ done:['done','Passed'], error:['error','Failed'], working:['working','Running'], 'not-applicable':['done','Not needed'], saved:['skipped','Skipped'] })[phase.status] || ['pending','Not run'];
+      const stepState = phase => skipped && phase.status !== 'done' ? ['skipped', 'Skipped'] : ({ incomplete:['incomplete','Incomplete'], done:['done','Passed'], error:['error','Failed'], working:['working','Running'], 'not-applicable':['done','Not needed'], saved:['skipped','Skipped'] })[phase.status] || ['pending','Not run'];
       let number = 0;
       for (const phase of checkPhases) {
         const step = document.createElement('section'); step.className = 'checks-step';
         const head = document.createElement('header');
         const [state, label] = stepState(phase); step.dataset.state = state;
-        const name = document.createElement('strong'); name.textContent = (++number) + '. ' + (phase.id === 'validation' ? 'App starts' : 'Feature walkthrough');
-        const pill = document.createElement('span'); pill.className = 'checks-pill'; pill.textContent = label;
-        head.append(name, pill); step.append(head);
+        const auto = phase.id === 'validation' && automated.length;
+        const name = document.createElement('strong'); name.textContent = (++number) + '. ' + (phase.id === 'validation' ? (auto ? 'Automated checks' : 'App starts') : 'Acceptance walkthrough');
+        const pill = document.createElement('span'); pill.className = 'checks-pill';
+        if (auto) {
+          const failed = automated.some(c => c.status === 'failed');
+          step.dataset.state = failed ? 'error' : 'done';
+          pill.textContent = automated.filter(c => c.status === 'passed').length + ' of ' + automated.length + ' passed';
+        } else if (phase.id === 'feature-testing' && walk && walk.total && phase.status !== 'working') pill.textContent = walk.passed + ' of ' + walk.total + ' confirmed' + (walk.blocked.length ? ' · ' + walk.blocked.length + " couldn't check" : '');
+        else pill.textContent = label;
+        const hint = document.createElement('small'); hint.className = 'checks-step-hint';
+        hint.textContent = phase.id === 'validation' ? (auto ? 'Tests, typecheck, lint and build, run on the computer that built it.' : 'The app is started from the saved code.') : 'The agent starts the app and tries each acceptance criterion in a recorded browser.';
+        head.append(name, pill); step.append(head, hint);
+        if (auto) step.append(checksTable(automated));
         if (phase.id === 'feature-testing') step.append(dock);
         step.append(bodies[phases.indexOf(phase)]);
         checksView.append(step);
@@ -406,5 +530,7 @@
     else if (visible && visible !== checksView) visible.scrollTop = visible.scrollHeight;
 
   }
-  root.TicketActionPhases = { group, render, load, latestFeatureRunCompleted };
+  // Open a ticket's Checks next time it renders (the test summary links straight to it).
+  function choose(key, tab) { choices.set(key, tab); }
+  root.TicketActionPhases = { group, render, load, latestFeatureRunCompleted, summary, choose };
 })(typeof window === 'undefined' ? globalThis : window);

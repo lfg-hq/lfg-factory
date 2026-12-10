@@ -61,21 +61,23 @@ async function newProject() {
   return { projectId: `p${n}`, ticketId: `t${n}`, publicId: `pub-p${n}` };
 }
 
+// These run as LFG Desktop would: work goes to the computer.
+(await import("../src/services/surface.ts"))._setDefaultSurfaceForTests("desktop");
+
 beforeAll(async () => {
   for (const id of ["alice", "bob"]) await db.insert(users).values({ id, name: id, email: `${id}@example.com` });
   await setLocalAiSettings("alice", { enabled: true });
 });
 beforeEach(() => { hub._resetRunnerHubForTests(); preview._resetLocalPreviewsForTests(); });
 
-test("previews run on the computer when Use my computer for AI is on, unless asked for the cloud", async () => {
+test("the preview runs on the computer in LFG Desktop and in the cloud on the web, whatever else is asked", async () => {
   const { ticketId } = await newProject();
-  expect(await preview.resolvePreviewWhere("alice")).toEqual({ where: "computer" });
-  expect(await preview.resolvePreviewWhere("alice", { requested: "cloud" })).toEqual({ where: "cloud" });
-  expect(await preview.resolvePreviewWhere("bob")).toEqual({ where: "cloud" }); // setting off
-  await db.update(projectTickets).set({ details: { buildWith: "cloud" } } as any).where(eq(projectTickets.id, ticketId));
-  const pinned = await preview.resolvePreviewWhere("alice", { ticketId });
-  expect(pinned.where).toBe("cloud");
-  expect((pinned as { reason?: string }).reason).toContain("cloud");
+  const { withSurface } = await import("../src/services/surface.ts");
+  expect(await withSurface("desktop", () => preview.resolvePreviewWhere("alice", { requested: "cloud", ticketId }))).toEqual({ where: "computer" });
+  expect(await withSurface("web", () => preview.resolvePreviewWhere("alice", { requested: "computer" }))).toEqual({ where: "cloud" });
+  // Background work (a build queue's preview) uses the surface saved with it.
+  expect(await withSurface("web", () => preview.resolvePreviewWhere("alice", { surface: "desktop" }))).toEqual({ where: "cloud" }); // the request in hand wins
+  expect(await preview.resolvePreviewWhere("alice", { surface: "desktop" })).toEqual({ where: "computer" });
 });
 
 test("the saved plan becomes the computer's plan: switched-on apps only, no Alpine toolchain", () => {
@@ -228,4 +230,121 @@ test("an epic's branch and the default branch resolve; a bad branch name is refu
   expect(await preview.resolvePreviewBranch(projectId, { branch: "(default)" })).toEqual({ branch: null, label: "Default branch" });
   expect((await preview.resolvePreviewBranch(projectId, { branch: "epic/rec-e1" })).branch).toBe("epic/rec-e1");
   await expect(preview.resolvePreviewBranch(projectId, { branch: "--upload-pack=x" })).rejects.toThrow();
+});
+
+// ── Data operations (test logins, test data) on the preview on the computer ──
+
+async function runningOnMac(protocol: number) {
+  const { projectId, publicId } = await newProject();
+  const mac = fakeConn(`mac-data-${n}`, "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [], protocol });
+  const job = await preview.startLocalPreview({ projectId, userId: "alice", branch: "epic/sdr", refresh: false });
+  await say(mac, { type: "job.accepted", jobId: job.id });
+  await say(mac, { type: "job.preview", jobId: job.id, update: { status: "running", urls: [{ name: "web", url: "http://localhost:3000", port: 3000, primary: true }] } });
+  return { projectId, publicId, mac };
+}
+
+test("a data operation goes to the preview on the computer as data only, and its result comes back", async () => {
+  const { projectId, publicId, mac } = await runningOnMac(4);
+  expect(await preview.runningLocalPreview("alice", projectId)).toMatchObject({ url: "http://localhost:3000", branch: "epic/sdr", publicProjectId: publicId });
+
+  const input = { kind: "database", connectionKey: "DATABASE_URL", sql: "select count(*) from \"user\"", params: [] };
+  const pending = preview.runLocalPreviewData("alice", projectId, input, "Checking app data");
+  await Bun.sleep(20);
+  const offer = offers(mac).find(o => o.job.type === "preview_data")!.job;
+  if (offer.type !== "preview_data") throw new Error("no data offer");
+  // Only the input travels; no program or shell command.
+  expect(offer.payload).toEqual({ protocol: 4, projectId: publicId, projectName: expect.any(String), activity: "Checking app data", input });
+  expect(JSON.stringify(offer.payload)).not.toContain("node -e");
+
+  await say(mac, { type: "job.accepted", jobId: offer.id });
+  await say(mac, { type: "job.finished", jobId: offer.id, ok: true, summary: JSON.stringify({ exitCode: 0, output: '{"rows":[{"count":"1"}]}' }) });
+  expect(await pending).toEqual({ exitCode: 0, output: '{"rows":[{"count":"1"}]}' });
+  // The finished data job leaves the preview itself alone.
+  expect((await preview.localPreviewState("alice", projectId)).previewStatus).toBe("running");
+});
+
+test("a computer that declines, or an LFG Desktop too old for data operations, is reported plainly", async () => {
+  const { projectId, mac } = await runningOnMac(4);
+  const pending = preview.runLocalPreviewData("alice", projectId, { kind: "databaseInfo", connectionKeys: [] }, "Check");
+  await Bun.sleep(20);
+  const offer = offers(mac).find(o => o.job.type === "preview_data")!.job;
+  await say(mac, { type: "job.rejected", jobId: offer.id, reason: "Declined on this computer" });
+  await expect(pending).rejects.toThrow("Declined on this computer");
+
+  const old = await runningOnMac(3);
+  await expect(preview.runLocalPreviewData("alice", old.projectId, { kind: "databaseInfo", connectionKeys: [] }, "Check")).rejects.toThrow("Update LFG Desktop");
+  expect(offers(old.mac).some(o => o.job.type === "preview_data")).toBe(false);
+});
+
+test("no data operation when the preview on the computer isn't running", async () => {
+  const { projectId } = await newProject();
+  expect(await preview.runningLocalPreview("alice", projectId)).toBeNull();
+  await expect(preview.runLocalPreviewData("alice", projectId, { kind: "databaseInfo", connectionKeys: [] }, "Check")).rejects.toThrow("isn't running");
+});
+
+test("a preview survives its computer dropping off: it shows as away, then running again when LFG Desktop reports back", async () => {
+  const { projectId, mac } = await runningOnMac(4);
+  const job = (await db.select().from(runnerJobs).where(eq(runnerJobs.projectId, projectId))).find(j => j.type === "preview")!;
+  hub.runnerClosed(mac);
+  await Bun.sleep(20);
+  let state = await preview.localPreviewState("alice", projectId);
+  expect(state.waiting).toBe(true);
+  expect(state.waitingMessage).toContain("Lost contact");
+  expect(await preview.runningLocalPreview("alice", projectId)).toBeNull(); // the agent won't act on it meanwhile
+  expect((await jobRow(job.id)).status).toBe("running"); // not failed
+
+  const back = fakeConn(mac.deviceId, "alice", "Alice's Mac");
+  await hub.runnerOpened(back);
+  await say(back, { type: "hello", activeJobIds: [job.id], protocol: 4 });
+  await say(back, { type: "job.preview", jobId: job.id, update: { status: "running", error: "", urls: [{ name: "web", url: "http://localhost:3000", port: 3000, primary: true }] } });
+  state = await preview.localPreviewState("alice", projectId);
+  expect(state.previewStatus).toBe("running");
+  expect(state.waiting).toBe(false);
+  expect(state.previewUrl).toBe("http://localhost:3000");
+});
+
+test("a preview an older server gave up on ('Lost contact') is taken back when the computer says it still runs it", async () => {
+  const { projectId, mac } = await runningOnMac(4);
+  const job = (await db.select().from(runnerJobs).where(eq(runnerJobs.projectId, projectId))).find(j => j.type === "preview")!;
+  await db.update(runnerJobs).set({ status: "failed", error: "Lost contact with Alice's Mac.", finishedAt: new Date() }).where(eq(runnerJobs.id, job.id));
+  await say(mac, { type: "hello", activeJobIds: [job.id], protocol: 4 });
+  expect((await jobRow(job.id)).status).toBe("running");
+  await say(mac, { type: "job.preview", jobId: job.id, update: { status: "running", error: "", urls: [{ name: "web", url: "http://localhost:3000", port: 3000, primary: true }] } });
+  const state = await preview.localPreviewState("alice", projectId);
+  expect(state.previewStatus).toBe("running");
+  expect(state.error).toBeNull();
+});
+
+test("the agent works on the copy where the person is: on the web the cloud one, even with one running on the computer", async () => {
+  const { projectId } = await runningOnMac(4);
+  const { previewSituation, previewSituationText } = await import("../src/services/preview-where.ts");
+  const { withSurface } = await import("../src/services/surface.ts");
+  expect((await withSurface("desktop", () => previewSituation("alice", projectId))).where).toBe("computer");
+  const s = await withSurface("web", () => previewSituation("alice", projectId));
+  expect(s.where).toBe("cloud");
+  expect(s.otherCopy).toBeNull();
+  const text = previewSituationText(s);
+  expect(text).toContain("IN THE CLOUD");
+  expect(text).not.toContain("ON THE USER'S COMPUTER");
+});
+
+test("the computer's preview gets the same keys and database steps as the cloud's", async () => {
+  const plan = preview.planFromManifest(JSON.stringify({
+    runCmd: "npm start", port: 3000,
+    databases: [{ engine: "postgres", connectionEnvVar: "DATABASE_URL" }],
+    schemaSteps: [
+      { kind: "migration", command: "npm run db:migrate", note: "" },
+      { kind: "sqlScript", command: "sql/01 seed's.sql", verify: "psql \"$DATABASE_URL\" -tAc 'select 1 from roles limit 1' | grep -q 1", note: "" },
+      { kind: "seed", command: "npm run seed:admin", note: "" }, // no proof it's needed: the cloud skips it
+      { kind: "seed", command: "npm run seed:plans", requiredBy: "src/billing.ts needs plans", verify: "node scripts/has-plans.js", note: "" },
+    ],
+  }))!;
+  expect(plan.migrations).toEqual([
+    "npm run db:migrate",
+    `(psql "$DATABASE_URL" -tAc 'select 1 from roles limit 1' | grep -q 1) >/dev/null 2>&1 || (psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f 'sql/01 seed'"'"'s.sql')`,
+    "(node scripts/has-plans.js) >/dev/null 2>&1 || (npm run seed:plans)",
+  ]);
+  expect(plan.seedCmd).toBeUndefined();
 });

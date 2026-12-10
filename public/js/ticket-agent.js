@@ -247,28 +247,25 @@
       (curMeta.checksMode === "project" ? " (project default). Click to change for this ticket only." : " (set for this ticket). Click to switch.");
     b.disabled = isBusy();
   }
-  // "Build with": this ticket's own build target, or the person's default.
-  const BUILD_LABELS = { claude: "Claude Code · my computer", codex: "Codex · my computer", copilot: "Copilot · my computer", cloud: "LFG cloud sandbox" };
+  // "Build with": in LFG Desktop, which agent on this computer builds the ticket. On the web
+  // builds always run in the cloud, so there's nothing to choose.
+  const BUILD_LABELS = { claude: "Claude Code · my computer", codex: "Codex · my computer", copilot: "Copilot · my computer" };
   function renderBuildWith() {
     const sel = $("ta-buildwith"); if (!sel) return;
-    if (!curMeta || curMeta.buildDefault === undefined) { sel.style.display = "none"; return; }
-    const agents = curMeta.computerEnabled ? ["claude", "codex", "copilot"] : [];
-    const current = curMeta.buildWith || curMeta.buildDefault;
-    const opts = [...agents, "cloud"];
-    if (!opts.includes(current)) opts.unshift(current);
+    if (!curMeta || curMeta.buildDefault === undefined || !curMeta.computerEnabled) { sel.style.display = "none"; return; }
+    const opts = ["claude", "codex", "copilot"];
+    const current = opts.includes(curMeta.buildWith) ? curMeta.buildWith : curMeta.buildDefault;
     sel.innerHTML = "";
     for (const v of opts) {
       const o = document.createElement("option");
       o.value = v;
-      const installed = !curMeta.computerAgents || !curMeta.computerAgents.length || curMeta.computerAgents.includes(v) || v === "cloud";
+      const installed = !curMeta.computerAgents || !curMeta.computerAgents.length || curMeta.computerAgents.includes(v);
       o.textContent = "Build with: " + (BUILD_LABELS[v] || v) + (v === curMeta.buildDefault ? " (default)" : "") + (installed ? "" : " (not found on your computer)");
       sel.appendChild(o);
     }
     sel.value = current;
     sel.style.display = "inline-block";
-    sel.title = current === "cloud"
-      ? "Builds in a fresh LFG cloud sandbox"
-      : "Builds on your computer with " + (BUILD_LABELS[current] || current).split(" · ")[0] + ", in a git worktree under ~/LFG (LFG Desktop must be open)";
+    sel.title = "Builds on your computer with " + (BUILD_LABELS[current] || current).split(" · ")[0] + ", in a git worktree under ~/LFG (LFG Desktop must be open)";
     sel.disabled = isBusy();
   }
   async function changeBuildWith() {
@@ -281,7 +278,7 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "failed");
       curMeta = Object.assign({}, curMeta, { buildWith: j.buildWith, buildDefault: j.buildDefault, computerEnabled: j.computerEnabled, computerAgents: j.computerAgents });
-      toast(want === "cloud" ? "This ticket will build in an LFG cloud sandbox." : "This ticket will build on your computer with " + (BUILD_LABELS[want] || want).split(" · ")[0] + ".");
+      toast("This ticket will build on your computer with " + (BUILD_LABELS[want] || want).split(" · ")[0] + ".");
     } catch (e) { toast("Couldn't change where this builds: " + (e.message || e)); }
     renderBuildWith();
   }
@@ -577,11 +574,39 @@
     } catch (e) { button.disabled = false; button.innerHTML = '<i class="fas fa-rotate-left"></i> Undo this merge'; window.alert(e.message); }
   }
 
+  // A ticket opened from the Tickets list (or a build card) opens INSIDE the side panel,
+  // in place of the list, with a back arrow — like a document in Docs. Only "Chat with
+  // ticket" from the Preview toolbar keeps the floating layer over the chat, because there
+  // the panel is showing the live preview beside it.
+  let docked = false;
+  let homeParent = null, homeNext = null;
+  function dock(on) {
+    const p = panel();
+    const host = document.querySelector("#artifacts-panel .tab-content");
+    if (!p) return false;
+    if (!homeParent) { homeParent = p.parentNode; homeNext = p.nextSibling; }
+    if (on && host) {
+      if (p.parentNode !== host) host.appendChild(p);
+      p.classList.add("ta-docked");
+      docked = true;
+      try { if (window.ArtifactsPanel && window.ArtifactsPanel.open) window.ArtifactsPanel.open(); } catch (_) {}
+      const tabBtn = document.querySelector('.tab-button[data-tab="checklist"]');
+      if (tabBtn && !tabBtn.classList.contains("active")) tabBtn.click();
+    } else {
+      p.classList.remove("ta-docked");
+      if (p.parentNode !== homeParent) homeParent.insertBefore(p, homeNext && homeNext.parentNode === homeParent ? homeNext : null);
+      docked = false;
+    }
+    return docked;
+  }
+
   function open(id, key, name, meta, opts) {
     opts = opts || {};
+    dock(!opts.withPreview);
     ticketId = id;
     curMeta = meta || null;
     currentLogRows = [];
+    { const tb = $("ta-testbar"); if (tb) tb.style.display = "none"; }
     curKey = key || "";
     editing = false;
     const eb0 = $("ta-edit"); if (eb0) eb0.innerHTML = '<i class="fas fa-pen" style="font-size:11px;"></i>Edit';
@@ -636,6 +661,7 @@
         if (window.PreviewTab && window.PreviewTab.open) window.PreviewTab.open(id);
       } catch (_) {}
     }
+    if (docked) return; // lives in the panel: no split, no chat padding to manage
     // 50-50 split: give the preview overlay half the width so the ticket chat gets the
     // other half (otherwise, with a narrow preview, the popup sprawls across the screen).
     const art = document.getElementById("artifacts-panel");
@@ -652,6 +678,7 @@
   function close() {
     const p = panel();
     if (p) p.style.display = "none";
+    if (docked) dock(false);
     renderMeta(null);
     stopPoll();
     if (fitObs) { fitObs.disconnect(); fitObs = null; }
@@ -667,12 +694,22 @@
     const requestedTicket = ticketId;
     try {
       const rows = await window.TicketActionPhases.load(`/api/projects/${PID()}/tickets/${ticketId}/logs`);
-      if (ticketId === requestedTicket && Array.isArray(rows)) { renderAll(rows); applyAutoTab(rows.length); }
+      if (ticketId !== requestedTicket || !Array.isArray(rows)) return;
+      // Live rows arrive over the socket; a fetch that brings nothing new redraws nothing.
+      const key = logKey(rows);
+      if (key !== lastLogKey || !$("ta-log")?.childElementCount) renderAll(rows);
+      applyAutoTab(rows.length);
     } catch (_) { /* keep last render — a later poll retries the auto-tab */ }
   }
 
   // Stable job identities fold polling snapshots without hiding distinct commands/retries.
   let currentLogRows = [];
+  let lastLogKey = "";
+  function logKey(rows) {
+    const last = rows[rows.length - 1];
+    let output = 0; for (const r of rows) output += String(r.output || "").length;
+    return rows.length + "|" + (last ? last.id + "|" + String(last.message || "").length : "") + "|" + output + "|" + (curMeta ? [curMeta.status, curMeta.queueStatus, curMeta.validationEnabled, curMeta.featureTestingEnabled].join(",") : "");
+  }
   function groupOperations(rows) {
     const result = [], jobs = new Map();
     for (const row of rows) {
@@ -741,16 +778,59 @@
     const area = $("ta-log");
     if (!area) return;
     currentLogRows = rows;
+    lastLogKey = logKey(rows);
     const expanded = new Set(Array.from(area.querySelectorAll(".ta-cmd-body")).filter(el => el.style.display !== "none").map(el => el.id));
     const atBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 100;
     window.TicketActionPhases.render(area, groupOperations(rows), curMeta, 'chat:' + ticketId, row => {
       const holder = document.createElement('div'); holder.innerHTML = renderRow(row);
       return holder.firstElementChild;
     }, `/api/projects/${PID()}/tickets/${ticketId}/logs`, loadLog);
+    renderTestBar(rows);
     for (const id of expanded) { const body = document.getElementById(id); if (body) body.style.display = "block"; }
     if (atBottom) area.scrollTop = area.scrollHeight;
   }
 
+  // One line under the ticket's actions: what its checks found, whatever tab is open.
+  // Clicking it opens Actions → Checks, the full report.
+  function renderTestBar(rows) {
+    const bar = $("ta-testbar");
+    if (!bar) return;
+    const s = window.TicketActionPhases.summary ? window.TicketActionPhases.summary(rows) : { checks: [] };
+    const w = s.walkthrough;
+    if (!s.checks.length && !w) { bar.style.display = "none"; return; }
+    const chip = (status, text, title) => { const c = document.createElement("span"); c.className = "tb-chip"; c.dataset.status = status; c.textContent = text; if (title) c.title = title; return c; };
+    const icon = { passed: "✓", failed: "✕", preexisting: "⚠" };
+    const failed = s.checks.some(c => c.status === "failed") || (w && w.status === "failed");
+    const label = document.createElement("span"); label.className = "tb-label";
+    const notTried = !failed && w && w.status === "incomplete";
+    label.innerHTML = '<i class="fas fa-vial" style="color:' + (failed ? "#f87171" : notTried ? "#fbbf24" : "#4ade80") + ';"></i>';
+    label.append(document.createTextNode(failed ? "Checks: some failed" : notTried ? "Checks: nothing failed, some not checked" : "Checks passed"));
+    const parts = [label];
+    for (const c of s.checks) parts.push(chip(c.status, icon[c.status] + " " + c.name, (c.status === "preexisting" ? "Already failing before this ticket. " : "") + (c.detail || "")));
+    if (w) {
+      const text = w.status === "not-applicable" ? "– Walkthrough not needed" : ({ passed: "✓", incomplete: "⚠" }[w.status] || "✕") + " Walkthrough" + (w.total ? " " + w.passed + "/" + w.total : "") + (w.blocked.length ? " · " + w.blocked.length + " couldn't check" : "") + (w.video ? " · ▶ video" : "");
+      parts.push(chip(w.status === "not-applicable" ? "na" : w.status, text, w.failures.concat(w.blocked.map(b => "Couldn't check: " + b)).join("\n")));
+    }
+    const open = document.createElement("span"); open.className = "tb-open"; open.textContent = "View report →";
+    parts.push(open);
+    bar.replaceChildren(...parts);
+    bar.style.display = "flex";
+    bar.onclick = () => {
+      window.TicketActionPhases.choose("chat:" + ticketId, "checks");
+      rememberTab("actions");
+      switchTicketTab("actions");
+      renderAll(currentLogRows);
+      const area = $("ta-log"); const view = area && area.querySelector(".checks-view"); if (view) view.scrollTop = 0;
+    };
+  }
+
+  // "$ python3 - <<'EOF'" says nothing about what ran: name the kind of script instead.
+  function scriptLabel(line) {
+    const m = String(line).match(/^\$?\s*(python3?|node|bun|bash|sh|zsh|ruby|psql)\b[^<]*<<-?\s*['"]?\w+['"]?\s*$/i);
+    if (!m) return line;
+    const kind = { python: "Python", python3: "Python", node: "Node", bun: "Bun", ruby: "Ruby", psql: "SQL" }[m[1].toLowerCase()] || "shell";
+    return "Ran a " + kind + " script";
+  }
   let rowSeq = 0;
   const ACTION_RE = /^(Running|Reading|Editing|Writing|Creating|Searching|Listing|Merging|Merged|Committing|Committed|Pushed|Pushing|Building|Build |Installing|Started|Starting|Cloning|Fetching|Restarting|Verifying|Continuing|Spinning|Setting up|Inspecting|Checking|Browser:)/;
   function renderRow(row) {
@@ -782,7 +862,7 @@
     const summary = resultSummary(row);
     const failed = summary === "failed" || row.jobStatus === "Failed";
     const expandable = out.length > 0 && out.trim() !== text;
-    const label = esc(text.split("\n")[0]) || "(no output)";
+    const label = esc(scriptLabel(text.split("\n")[0])) || "(no output)";
     return `<div class="ta-cmdrow ta-act${failed ? " is-failed" : ""}">
       <div class="ta-cmd-header"${expandable ? ` data-ta-toggle="${id}"` : ""}><i class="fas ${icon} ta-verb" aria-hidden="true"></i><span class="ta-cmd-text">${label}</span>${summary ? `<small class="ta-result">${esc(summary)}</small>` : ""}${expandable ? '<i class="fas fa-chevron-right ta-chev" aria-hidden="true"></i>' : ""}</div>
       ${expandable ? `<div id="${id}" class="ta-cmd-body" style="display:none;">${esc(out)}</div>` : ""}
@@ -949,7 +1029,10 @@
       setBuildUI();
       loadLog();
     } else if (msg.type === "ticket_log_output") {
-      loadLog(); // authoritative refresh (folds tool output into its row)
+      // Fold the tool's output into its row where it is, without refetching the whole log.
+      const row = currentLogRows.find(r => r.id && r.id === msg.logId);
+      if (row && typeof msg.output === "string") { row.output = msg.output; renderAll(currentLogRows); }
+      else loadLog();
     }
   }
   async function refreshTicketState() {
@@ -967,13 +1050,25 @@
     } catch (_) {}
   }
   window.addEventListener('focus', () => { if (ticketId) refreshTicketState(); });
-  function startPoll() { stopPoll(); timer = setInterval(() => { loadLog(); refreshTicketState(); if (activeTab === "tasks") loadTasks(true); }, 12000); } // WS is primary; this is a backstop
+  // The socket streams every new row; this slow backstop only catches a missed message,
+  // and redraws nothing unless the log actually changed.
+  function startPoll() { stopPoll(); timer = setInterval(() => { if (document.hidden) return; loadLog(); refreshTicketState(); if (activeTab === "tasks") loadTasks(true); }, 60000); }
   function stopPoll() { if (timer) { clearInterval(timer); timer = null; } }
 
-  window.TicketAgentChat = { open, close, send, onWs, isOpen, attachScreenshot, stop: stopTicket };
+  window.TicketAgentChat = { open, close, send, onWs, isOpen, isDocked: () => docked && isOpen(), attachScreenshot, stop: stopTicket };
 
   function wire() {
     $("ta-exit")?.addEventListener("click", close);
+    // Back arrow for the docked view: returns to the ticket list.
+    const exit = $("ta-exit");
+    if (exit && !$("ta-back")) {
+      const back = document.createElement("button");
+      back.id = "ta-back"; back.type = "button";
+      back.title = "Back to tickets"; back.setAttribute("aria-label", "Back to tickets");
+      back.innerHTML = '<i class="fas fa-arrow-left" aria-hidden="true"></i>';
+      back.addEventListener("click", close);
+      exit.parentNode.insertBefore(back, exit.parentNode.firstChild);
+    }
     $("ta-build")?.addEventListener("click", buildTicket);
     $("ta-stop")?.addEventListener("click", stopTicket);
     $("ta-edit")?.addEventListener("click", toggleEdit);

@@ -28,13 +28,17 @@ const { default: runnerApi } = await import("../src/routes/api/runner.ts");
 const { default: ticketsApi } = await import("../src/routes/api/tickets.ts");
 const { TicketsListPage } = await import("../src/templates/pages/tickets-list.tsx");
 const { default: settingsApi } = await import("../src/routes/api/settings.ts");
+const { withSurface } = await import("../src/services/surface.ts");
+type Surface = import("../src/services/surface.ts").Surface;
 
 const app = new Hono();
 app.route("/api/runner", runnerApi);
 app.route("/api/projects", ticketsApi);
 app.route("/api/settings", settingsApi);
-const call = (method: string, path: string, body?: unknown, user = "ana") =>
-  app.request(path, { method, headers: { "content-type": "application/json", "x-test-user": user }, body: body === undefined ? undefined : JSON.stringify(body) });
+// Requests come from LFG Desktop unless a test says the web.
+const call = (method: string, path: string, body?: unknown, user = "ana", surface: Surface = "desktop") => withSurface(surface, () =>
+  app.request(path, { method, headers: { "content-type": "application/json", "x-test-user": user }, body: body === undefined ? undefined : JSON.stringify(body) }));
+const desktop = <T>(fn: () => T) => withSurface("desktop", fn);
 
 beforeAll(async () => {
   for (const id of ["ana", "ben"]) await db.insert(users).values({ id, name: id, email: `${id}@example.com` });
@@ -45,28 +49,26 @@ beforeAll(async () => {
   await db.insert(projectTickets).values({ id: "t", projectId: "p", ticketKey: "APP-1", name: "Add login", description: "Users can log in." });
 });
 
-test("off by default, and the server refuses local builds while it's off", async () => {
-  expect(await (await call("GET", "/api/runner/settings")).json()).toMatchObject({ enabled: false, agent: "claude", agents: [] });
-  const refused = await call("POST", "/api/projects/pub-p/tickets/t/run-local", {});
+test("on the web, nothing runs on the computer: the server refuses local builds", async () => {
+  expect(await (await call("GET", "/api/runner/settings", undefined, "ana", "web")).json()).toMatchObject({ enabled: false, agent: "claude", agents: [] });
+  const refused = await call("POST", "/api/projects/pub-p/tickets/t/run-local", {}, "ana", "web");
   expect(refused.status).toBe(403);
-  expect((await refused.json()).error).toContain("Use my computer for AI is off");
+  expect((await refused.json()).error).toContain("start from LFG Desktop");
 });
 
-test("turning it on lets that person build on their computer, and nobody else", async () => {
-  expect(await (await call("PUT", "/api/runner/settings", { enabled: true })).json()).toMatchObject({ enabled: true });
+test("in LFG Desktop, the person builds on their computer; an old on/off setting changes nothing", async () => {
   expect(await (await call("GET", "/api/runner/settings")).json()).toMatchObject({ enabled: true });
-  expect(await (await call("GET", "/api/runner/settings", undefined, "ben")).json()).toMatchObject({ enabled: false });
+  await call("PUT", "/api/runner/settings", { enabled: false });
+  expect(await (await call("GET", "/api/runner/settings")).json()).toMatchObject({ enabled: true });
+  expect(await (await call("GET", "/api/runner/settings", undefined, "ben", "web")).json()).toMatchObject({ enabled: false });
   const started = await call("POST", "/api/projects/pub-p/tickets/t/run-local", {});
   expect(started.status).toBe(202);
 });
 
-test("turning it off again works, and bad input is rejected", async () => {
+test("bad input is rejected", async () => {
   expect((await call("PUT", "/api/runner/settings", { enabled: "yes" })).status).toBe(400);
   expect((await call("PUT", "/api/runner/settings", { agent: "gemini" })).status).toBe(400);
   expect((await call("PUT", "/api/runner/settings", {})).status).toBe(400);
-  expect(await (await call("PUT", "/api/runner/settings", { enabled: false })).json()).toMatchObject({ enabled: false });
-  // A profile row is created for someone who never had one.
-  expect(await (await call("PUT", "/api/runner/settings", { enabled: true }, "ben")).json()).toMatchObject({ enabled: true });
 });
 
 test("the agent choice is saved and builds use it; computers report their agents", async () => {
@@ -78,11 +80,11 @@ test("the agent choice is saved and builds use it; computers report their agents
   expect(view.agentChoices.map((a: { kind: string }) => a.kind)).toEqual(["claude", "codex", "copilot"]);
   const { startTicketOnRunner } = await import("../src/services/runner/ticket-job.ts");
   await db.insert(projectTickets).values({ id: "t2", projectId: "p", ticketKey: "APP-2", name: "Add signup", description: "Users can sign up." });
-  const job = await startTicketOnRunner({ projectId: "p", ticketId: "t2", actorId: "ana" });
+  const job = await desktop(() => startTicketOnRunner({ projectId: "p", ticketId: "t2", actorId: "ana" }));
   expect(JSON.parse(job.payload).agent).toBe("codex");
 });
 
-test("when it's on, Build and ticket chat go to the person's computer", async () => {
+test("started in LFG Desktop, Build and ticket chat go to the person's computer; on the web, the cloud", async () => {
   const { runnerJobs } = await import("../src/db/schema/runners.ts");
   const { bus } = await import("../src/events/bus.ts");
   const { startTicketWorker } = await import("../src/workers/ticket-executor.ts");
@@ -94,7 +96,7 @@ test("when it's on, Build and ticket chat go to the person's computer", async ()
   const until = async (fn: () => Promise<boolean>) => { for (let i = 0; i < 100 && !(await fn()); i++) await Bun.sleep(20); };
 
   // The Build button / chat tools / build runs all emit ticket.queued.
-  bus.emit({ type: "ticket.queued", payload: { ticketId: "t3", projectId: "p", actorId: "ana" } } as never);
+  desktop(() => bus.emit({ type: "ticket.queued", payload: { ticketId: "t3", projectId: "p", actorId: "ana" } } as never));
   await until(async () => (await jobsFor("t3")).length > 0);
   const [build] = await jobsFor("t3");
   expect(build?.agent).toBe("claude");
@@ -107,17 +109,16 @@ test("when it's on, Build and ticket chat go to the person's computer", async ()
   await db.update(projectTickets).set({ queueStatus: "none", status: "review" }).where(eq(projectTickets.id, "t3"));
 
   // A follow-up in the ticket chat continues that session on the computer.
-  bus.emit({ type: "ticket.chat_message", payload: { ticketId: "t3", message: "Also add a confirm dialog", sender: "ana", actorId: "ana" } } as never);
+  desktop(() => bus.emit({ type: "ticket.chat_message", payload: { ticketId: "t3", message: "Also add a confirm dialog", sender: "ana", actorId: "ana" } } as never));
   await until(async () => (await jobsFor("t3")).length > 1);
   const followUp = (await jobsFor("t3")).find(j => j.id !== build!.id);
   const payload = JSON.parse(followUp!.payload);
   expect(payload.sessionId).toBe("sess-42");
   expect(payload.prompt).toContain("Also add a confirm dialog");
 
-  // Someone with it off still builds in the cloud: no job for their computer.
+  // Started on the web, it builds in the cloud: no job for their computer.
   await db.insert(projectTickets).values({ id: "t4", projectId: "p", ticketKey: "APP-4", name: "Add avatar", description: "x", queueStatus: "queued" });
-  await call("PUT", "/api/runner/settings", { enabled: false });
-  bus.emit({ type: "ticket.queued", payload: { ticketId: "t4", projectId: "p", actorId: "ana" } } as never);
+  withSurface("web", () => bus.emit({ type: "ticket.queued", payload: { ticketId: "t4", projectId: "p", actorId: "ana" } } as never));
   await Bun.sleep(300);
   expect(await jobsFor("t4")).toHaveLength(0);
 });
@@ -126,7 +127,7 @@ test("the chat picker offers the agent's models and effort; the choice reaches b
   const { chatPickerModels } = await import("../src/services/available-models.ts");
   await call("PUT", "/api/runner/settings", { enabled: true, agent: "claude" });
 
-  const picker = await chatPickerModels("ana", "pub-p");
+  const picker = await desktop(() => chatPickerModels("ana", "pub-p"));
   expect(picker.local).toBe(true);
   expect(picker.models.map(m => m.key)).toEqual(["local/claude", "local/claude/opus", "local/claude/sonnet", "local/claude/haiku", "local/claude/fable"]);
   expect(picker.local && picker.selectedKey).toBe("local/claude");
@@ -136,17 +137,17 @@ test("the chat picker offers the agent's models and effort; the choice reaches b
   expect((await call("POST", "/api/settings/model", { modelKey: "local/codex/opus" })).status).toBe(400);
   expect((await call("POST", "/api/settings/local-effort", { effort: "high" })).status).toBe(200);
   expect((await call("POST", "/api/settings/local-effort", { effort: "turbo" })).status).toBe(400);
-  const after = await chatPickerModels("ana", "pub-p");
+  const after = await desktop(() => chatPickerModels("ana", "pub-p"));
   expect(after.local && [after.selectedKey, after.effort]).toEqual(["local/claude/sonnet", "high"]);
 
   const { startTicketOnRunner } = await import("../src/services/runner/ticket-job.ts");
   await db.insert(projectTickets).values({ id: "t9", projectId: "p", ticketKey: "APP-9", name: "Add logout", description: "Users can log out." });
-  const payload = JSON.parse((await startTicketOnRunner({ projectId: "p", ticketId: "t9", actorId: "ana" })).payload);
+  const payload = JSON.parse((await desktop(() => startTicketOnRunner({ projectId: "p", ticketId: "t9", actorId: "ana" }))).payload);
   expect([payload.agent, payload.model, payload.effort]).toEqual(["claude", "sonnet", "high"]);
 
   // Switching agent drops a model that agent doesn't have.
   await call("PUT", "/api/runner/settings", { agent: "codex" });
-  const codex = await chatPickerModels("ana", "pub-p");
+  const codex = await desktop(() => chatPickerModels("ana", "pub-p"));
   expect(codex.local && [codex.selectedKey, codex.effort]).toEqual(["local/codex", "high"]);
 
   const usage = await (await call("GET", "/api/settings/local-usage")).json();

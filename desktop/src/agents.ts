@@ -13,7 +13,7 @@
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { AGENT_KINDS, type AgentEffort, type AgentEvent, type AgentKind, type AgentLimitWindow } from "./protocol.ts";
+import { AGENT_KINDS, SIGNED_OUT_RE, signedOutMessage, type AgentEffort, type AgentEvent, type AgentInfo, type AgentKind, type AgentLimitWindow } from "./protocol.ts";
 
 export interface AgentRunInput {
   prompt: string;
@@ -230,8 +230,45 @@ export const AGENTS: Record<AgentKind, AgentAdapter> = { claude, codex, copilot 
 
 // ── Running ──────────────────────────────────────────────────────────
 
-/** Which agents are installed here, with versions. A missing or broken CLI is left out. */
-export async function detectAgents(env: NodeJS.ProcessEnv, bins: Partial<Record<AgentKind, string>> = {}): Promise<Array<{ kind: AgentKind; version: string }>> {
+/** An agent run that failed because the CLI's login ran out: the person has to sign in again. */
+export class AgentSignedOutError extends Error {
+  readonly signedOut = true;
+  constructor(readonly kind: AgentKind) { super(signedOutMessage(kind)); }
+}
+export const isSignedOutError = (e: unknown): e is AgentSignedOutError => !!(e as { signedOut?: boolean })?.signedOut;
+
+/**
+ * Whether the agent's CLI has a working login here. Claude Code says so itself
+ * (`claude auth status`, JSON); for the others, or a CLI too old to say, it's unknown.
+ */
+export function agentSignedIn(kind: AgentKind, env: NodeJS.ProcessEnv, bin?: string): Promise<boolean | undefined> {
+  if (kind !== "claude") return Promise.resolve(undefined);
+  return new Promise(resolve => {
+    let out = "";
+    let child: ChildProcess;
+    try { child = spawn(bin ?? AGENTS[kind].bin, ["auth", "status"], { env, stdio: ["ignore", "pipe", "ignore"] }); }
+    catch { resolve(undefined); return; }
+    const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(undefined); }, 10_000);
+    child.stdout!.on("data", d => { out += d; });
+    child.on("error", () => { clearTimeout(timer); resolve(undefined); });
+    child.on("close", () => {
+      clearTimeout(timer);
+      try { const j = JSON.parse(out) as { loggedIn?: unknown }; resolve(typeof j.loggedIn === "boolean" ? j.loggedIn : undefined); }
+      catch { resolve(undefined); }
+    });
+  });
+}
+
+/** Which agents are installed here, with versions and whether they're signed in. A missing or broken CLI is left out. */
+export async function detectAgents(env: NodeJS.ProcessEnv, bins: Partial<Record<AgentKind, string>> = {}): Promise<AgentInfo[]> {
+  const installed = await installedAgents(env, bins);
+  return Promise.all(installed.map(async a => {
+    const signedIn = await agentSignedIn(a.kind, env, bins[a.kind]);
+    return signedIn === undefined ? a : { ...a, signedIn };
+  }));
+}
+
+async function installedAgents(env: NodeJS.ProcessEnv, bins: Partial<Record<AgentKind, string>>): Promise<Array<{ kind: AgentKind; version: string }>> {
   const found = await Promise.all(AGENT_KINDS.map(kind => new Promise<{ kind: AgentKind; version: string } | null>((resolve) => {
     let out = "";
     let child: ChildProcess;
@@ -264,20 +301,19 @@ export function runAgent(kind: AgentKind, opts: AgentRunOptions): Promise<{ sess
     try { child = spawn(opts.bin ?? call.bin, call.args, { cwd: opts.cwd, env: { ...opts.env, ...call.env }, stdio: ["ignore", "pipe", "pipe"] }); }
     catch (e) { reject(missing(adapter, e)); return; }
     opts.onSpawn?.(child);
-    let buffer = "", stderr = "", sessionId: string | undefined, summary: string | undefined, failure: string | undefined, lastText: string | undefined, signedOut = false;
+    let buffer = "", stderr = "", sessionId: string | undefined, summary: string | undefined, failure: string | undefined, lastText: string | undefined;
+    // A run out login: Claude Code says so as its answer and as an error. Neither is passed
+    // on as the agent's words; the run fails with one plain message the server recognises.
+    let signedOut = false;
+    const authFailure = (text?: string) => kind === "claude" && !!text && text.length < 600 && SIGNED_OUT_RE.test(text);
     const handle = (line: string) => {
       let events: AgentEvent[] = [];
       try { events = parse(line); } catch { return; } // not JSON from a JSON-only CLI
       for (const event of events) {
+        if ((event.type === "text" || event.type === "result") && authFailure(event.text)) { signedOut = true; continue; }
         if (event.type === "session") sessionId = event.id;
-        // A signed-out CLI "answers" with its login error: report it once, as a failure.
-        if (event.type === "text" && isSignInError(event.text)) { signedOut = true; continue; }
         if (event.type === "text") lastText = event.text;
-        if (event.type === "result") {
-          if (event.isError && isSignInError(event.text)) signedOut = true;
-          else if (event.isError) failure = event.text || `${adapter.label} reported an error`;
-          else summary = event.text || lastText;
-        }
+        if (event.type === "result") { if (event.isError) failure = event.text || `${adapter.label} reported an error`; else summary = event.text || lastText; }
         opts.onEvent(event);
       }
     };
@@ -297,8 +333,9 @@ export function runAgent(kind: AgentKind, opts: AgentRunOptions): Promise<{ sess
     child.on("close", (code, signal) => {
       if (buffer.trim()) handle(buffer.trim());
       if (signal) { reject(new Error("Cancelled")); return; }
-      if (signedOut || (code !== 0 && isSignInError(stderr))) { reject(new AgentSignedOut(kind)); return; }
-      if (failure) { reject(new Error(failure)); return; }
+      if (signedOut || (code !== 0 && authFailure(stderr.trim().slice(-600)))) { reject(Object.assign(new AgentSignedOutError(kind), { sessionId })); return; }
+      // The session id rides on the error, so a run that ran out of steps can be continued.
+      if (failure) { reject(Object.assign(new Error(failure), { sessionId })); return; }
       if (code !== 0) {
         const hint = /log ?in|auth|credential|401|unauthor/i.test(stderr) ? ` Open a terminal and sign in to ${adapter.label} (run \`${adapter.bin}\`).` : "";
         reject(new Error(`${adapter.label} exited with code ${code}.${hint} ${stderr.trim().slice(-800)}`.trim()));
@@ -307,28 +344,6 @@ export function runAgent(kind: AgentKind, opts: AgentRunOptions): Promise<{ sess
       resolve({ sessionId, summary: summary ?? lastText });
     });
   });
-}
-
-/** The command that signs an agent's CLI in again on this computer. */
-export const AGENT_LOGIN_COMMAND: Record<AgentKind, string> = { claude: "claude auth login", codex: "codex login", copilot: "copilot" };
-
-/**
- * The CLI said its login is missing or expired (e.g. Claude Code's "Failed to authenticate:
- * this login reached its time limit…"). Only a short message that OPENS with such a phrase
- * counts, so an answer that merely discusses logins is never mistaken for one.
- */
-export function isSignInError(text: string | undefined): boolean {
-  const t = (text ?? "").trim();
-  return t.length > 0 && t.length < 600 && /^(?:API Error: 401\b|Failed to authenticate\b|Invalid API key\b|Not logged in\b|OAuth token (?:has )?expired\b|Please run \/login\b)/i.test(t);
-}
-
-/** The agent on this computer needs signing in again; retrying won't help. */
-export class AgentSignedOut extends Error {
-  readonly code = "AGENT_SIGNED_OUT";
-  constructor(readonly agent: AgentKind) {
-    super(`${AGENTS[agent].label} on this computer is signed out (its login expired). Sign in again from the LFG Desktop prompt, or run \`${AGENT_LOGIN_COMMAND[agent]}\` in a terminal, then send your message again.`);
-    this.name = "AgentSignedOut";
-  }
 }
 
 function missing(adapter: AgentAdapter, e: unknown): Error {

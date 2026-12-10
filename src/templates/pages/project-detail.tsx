@@ -142,7 +142,7 @@ export function ProjectDetailPage({
   <link rel="stylesheet" href="/public/css/projects.css" />
   <link rel="stylesheet" href="/public/css/project_detail.css" />
   <link rel="stylesheet" href="/public/css/project-home.css?v=20261116-calls" />
-  <link rel="stylesheet" href="/public/css/artifacts.css?v=20261118-no-shadow" />
+  <link rel="stylesheet" href="/public/css/artifacts.css?v=20261124-doc-toolbar" />
   <link rel="stylesheet" href="/public/css/document-comments.css" />
   <link rel="stylesheet" href="/public/css/polish.css" />
   <link rel="stylesheet" href="/public/css/light/light-mode.css?v=20261118-ink" />
@@ -150,7 +150,7 @@ export function ProjectDetailPage({
   <script src="/public/js/theme-switcher.js"></script>
 <link rel="stylesheet" href="/public/css/project-team.css">
 <link rel="stylesheet" href="/public/css/build-notifications.css?v=4" />
-  <link rel="stylesheet" href="/public/css/calm.css?v=2" />
+  <link rel="stylesheet" href="/public/css/calm.css?v=5" />
 </head>
 <body data-user-id="${user.id}" data-user-name="${user.name}" data-project-id="${project.projectId}">
 
@@ -1127,11 +1127,13 @@ export function ProjectDetailPage({
             </div>
           </div>
           <script src="/public/js/marked.min.js"></script>
-          <script src="/public/js/markdown-config.js"></script>
+          <script src="/public/js/markdown-config.js?v=20261121-diagrams"></script>
   <!-- PDF libraries load on demand when exporting a document. -->
-          <script src="/public/js/design-preview.js"></script>
-  <script src="/public/js/artifacts-loader.js?v=20261118-docs-repaint"></script>
-          <script src="/public/js/document-comments.js"></script>
+          <script src="/public/js/design-preview.js?v=20261124-screen-links"></script>
+  <link rel="stylesheet" href="/public/css/doc-editor.css?v=20261113-modes" />
+  <script src="/public/js/doc-editor.js?v=20261121-diagrams"></script>
+  <script src="/public/js/artifacts-loader.js?v=20261124-doc-toolbar"></script>
+          <script src="/public/js/document-comments.js?v=20261121-diagrams"></script>
           <script>
             // Reuse the SAME docs module as the chat Docs panel (window.ArtifactsLoader),
             // so reads/edits/renders stay in sync across the dashboard and chat.
@@ -1434,28 +1436,6 @@ export function ProjectDetailPage({
             <p id="cfg-build-stages-status" role="status" style="font-size:12px;color:var(--text-secondary)">Loading settings…</p>
           </div>
           <script src="/public/js/build-stage-settings.js?v=20261119-preview-on"></script>
-          <div class="agent-card">
-            <div class="agent-card-head"><div><h3>Where builds and previews run</h3><p>Ticket builds and the preview can run in different places. A ticket's own Build with choice still wins for its build.</p></div></div>
-            <div class="cfg-fields">
-              <div class="cfg-field" style="max-width:340px;">
-                <span class="cfg-field-label">Build tickets</span>
-                <select class="cfg-select" id="cfg-run-on" data-field="runOn" disabled>
-                  <option value="computer">On each person's computer (LFG Desktop)</option>
-                  <option value="cloud">In an LFG sandbox</option>
-                  <option value="">Each person's own setting</option>
-                </select>
-              </div>
-              <div class="cfg-field" style="max-width:340px;">
-                <span class="cfg-field-label">Run the preview</span>
-                <select class="cfg-select" id="cfg-preview-on" data-field="previewOn" disabled>
-                  <option value="cloud">In an LFG sandbox</option>
-                  <option value="computer">On each person's computer (LFG Desktop)</option>
-                  <option value="">Each person's own setting</option>
-                </select>
-              </div>
-            </div>
-            <p id="cfg-run-on-status" role="status" style="font-size:12px;color:var(--text-secondary)"></p>
-          </div>
           <div class="agent-card">
             <div class="agent-card-head">
               <div>

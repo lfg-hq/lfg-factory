@@ -10,16 +10,14 @@
  * safeStorage), this computer's device id, and the "don't ask again" project list.
  */
 
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification, powerMonitor, safeStorage, session, shell, systemPreferences, Tray, nativeImage, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences, Tray, nativeImage, type IpcMainInvokeEvent } from "electron";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Runner, defaultWorkRoot, type RunnerState } from "./runner.ts";
-import { AGENTS, AGENT_LOGIN_COMMAND } from "./agents.ts";
-import type { AgentKind } from "./protocol.ts";
 import { nodeSocketFactory } from "./socket.ts";
 import { signInWithBrowser, SignInCancelled } from "./browser-signin.ts";
 import type { BuildJobOffer, PreviewJobOffer } from "./runner.ts";
@@ -75,6 +73,8 @@ function loginShellEnv(): NodeJS.ProcessEnv {
 let config: Config = {};
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+/** Agents whose login on this computer has run out. */
+let signedOutAgents: string[] = [];
 let runner: Runner | null = null;
 let runnerStatus: { state: RunnerState; detail?: string } = { state: "disconnected" };
 let shellEnv: NodeJS.ProcessEnv = process.env;
@@ -161,10 +161,18 @@ function allowMicrophoneForServer() {
 }
 
 /** Mark requests to the LFG server as coming from the app, so it skips the marketing site. */
+const sameServer = (url: string) => {
+  try {
+    const u = new URL(url), s = new URL(config.serverUrl!);
+    return u.host === s.host && /^(https?|wss?):$/.test(u.protocol) && (u.protocol.startsWith("ws") ? u.protocol === (s.protocol === "https:" ? "wss:" : "ws:") : u.protocol === s.protocol);
+  } catch { return false; }
+};
+
 function tagServerRequests() {
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     const headers = details.requestHeaders;
-    if (config.serverUrl && details.url.startsWith(origin() + "/")) headers["X-LFG-Desktop"] = app.getVersion();
+    // The chat socket opens at wss://<host>/ws/chat, so match the host on http(s) and ws(s) alike.
+    if (config.serverUrl && sameServer(details.url)) headers["X-LFG-Desktop"] = app.getVersion();
     callback({ requestHeaders: headers });
   });
 }
@@ -227,12 +235,33 @@ async function signOut() {
   showSignIn("You're signed out on this computer.");
 }
 
+// ── Questions ────────────────────────────────────────────────────────
+
+/**
+ * Ask in a sheet on the LFG window, one question at a time. On macOS a message box with no
+ * window runs app-modal and blocks the main process until it's answered: an approval left
+ * open froze LFG Desktop, it stopped answering lfg.run, and builds, chats and previews all
+ * showed "Lost contact". A sheet waits without blocking anything.
+ */
+let asking: Promise<unknown> = Promise.resolve();
+function ask(options: Electron.MessageBoxOptions): Promise<Electron.MessageBoxReturnValue> {
+  const next = asking.then(() => {
+    if (!mainWindow) showWorkspace();
+    const win = mainWindow ?? ensureWindow();
+    if (win.isMinimized()) win.restore();
+    win.show();
+    return dialog.showMessageBox(win, options);
+  });
+  asking = next.catch(() => {});
+  return next;
+}
+
 // ── Runner ───────────────────────────────────────────────────────────
 
 async function approve(job: BuildJobOffer) {
   const p = job.payload;
   if (config.trustedProjects?.includes(p.projectName)) return { approved: true as const };
-  const { response, checkboxChecked } = await dialog.showMessageBox({
+  const { response, checkboxChecked } = await ask({
     type: "question",
     buttons: ["Run on this computer", "Decline"],
     defaultId: 0,
@@ -263,7 +292,7 @@ async function approvePreview(job: PreviewJobOffer, commands: string[]) {
   const listed = commands.length
     ? `It will run:\n${commands.map(c => `  ${c}`).join("\n").slice(0, 1200)}`
     : "LFG has no saved plan for this app yet, so LFG Desktop will work out how to run it from the repository (package.json, manage.py or Gemfile).";
-  const { response, checkboxChecked } = await dialog.showMessageBox({
+  const { response, checkboxChecked } = await ask({
     type: "question",
     buttons: ["Run on this computer", "Decline"],
     defaultId: 0,
@@ -283,7 +312,7 @@ async function approvePreview(job: PreviewJobOffer, commands: string[]) {
 
 /** A preview needs a database and Docker Desktop is installed but not running: ask to start it. */
 async function askStartDocker(info: { projectName: string; engine: string }) {
-  const { response } = await dialog.showMessageBox({
+  const { response } = await ask({
     type: "question",
     buttons: ["Start Docker Desktop", "Not now"],
     defaultId: 0,
@@ -296,7 +325,7 @@ async function askStartDocker(info: { projectName: string; engine: string }) {
 
 /** A preview needs a Node.js this computer doesn't have: ask before downloading it from nodejs.org. */
 async function approveNodeDownload(info: { projectName: string; version: string; reason: string; folder: string }) {
-  const { response } = await dialog.showMessageBox({
+  const { response } = await ask({
     type: "question",
     buttons: [`Download Node.js ${info.version}`, "Not now"],
     defaultId: 0,
@@ -309,58 +338,7 @@ async function approveNodeDownload(info: { projectName: string; version: string;
   return response === 0;
 }
 
-// ── Agent sign-in ────────────────────────────────────────────────────
-
-/** Open a terminal window running the agent's own login command (its OAuth flow opens the browser). */
-function openAgentLogin(agent: AgentKind): boolean {
-  const command = AGENT_LOGIN_COMMAND[agent];
-  try {
-    if (process.platform === "darwin") {
-      // A .command file opens in Terminal with the person's login shell, so `claude` is on PATH,
-      // and needs no Automation permission (unlike scripting Terminal).
-      const file = join(tmpdir(), `lfg-${agent}-login.command`);
-      writeFileSync(file, `#!/bin/zsh -l\necho "Signing in to ${AGENTS[agent].label}. Follow the steps below; close this window when it says you're logged in."\necho\n${command}\n`);
-      chmodSync(file, 0o755);
-      void shell.openPath(file);
-      return true;
-    }
-    if (process.platform === "win32") {
-      spawnSync("cmd.exe", ["/c", "start", "cmd.exe", "/k", command], { env: shellEnv, windowsHide: false });
-      return true;
-    }
-  } catch (error) { console.warn(`[desktop] couldn't open ${agent} sign-in:`, error); }
-  return false;
-}
-
-/** One prompt at a time, and not again right after the person said "Not now". */
-let signInPromptOpen = false;
-const signInPromptQuietUntil: Partial<Record<AgentKind, number>> = {};
-
-async function promptAgentSignIn(agent: AgentKind) {
-  if (signInPromptOpen || Date.now() < (signInPromptQuietUntil[agent] ?? 0)) return;
-  signInPromptOpen = true;
-  const label = AGENTS[agent].label;
-  const command = AGENT_LOGIN_COMMAND[agent];
-  try {
-    const canOpen = process.platform === "darwin" || process.platform === "win32";
-    const buttons = canOpen ? [`Sign in to ${label}`, "Copy command", "Not now"] : ["Copy command", "Not now"];
-    const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-    const options = {
-      type: "warning" as const, buttons, defaultId: 0, cancelId: buttons.length - 1,
-      message: `${label} needs you to sign in again`,
-      detail: `${label} on this computer is signed out: its login expired, so LFG can't use it for your chats and builds.\n\n` +
-        (canOpen ? `"Sign in" opens a terminal running \`${command}\`, which takes you through signing in in your browser. ` : `Run \`${command}\` in a terminal to sign in. `) +
-        "Then send your message again.",
-    };
-    const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
-    const choice = buttons[response];
-    if (choice?.startsWith("Sign in")) { if (!openAgentLogin(agent)) clipboard.writeText(command); }
-    else if (choice === "Copy command") clipboard.writeText(command);
-    else signInPromptQuietUntil[agent] = Date.now() + 10 * 60_000;
-  } finally {
-    signInPromptOpen = false;
-  }
-}
+let awakeBlocker: number | null = null;
 
 function startRunner() {
   runner?.stop();
@@ -393,7 +371,24 @@ function startRunner() {
       if (Notification.isSupported()) new Notification({ title: e.title, body }).show();
       refreshTray();
     },
-    onAgentSignedOut: (agent) => { void promptAgentSignIn(agent); },
+    // A build takes a while, and a Mac that idles to sleep mid-build drops off LFG and
+    // pauses the agent. Stay awake while one runs (closing the lid still sleeps).
+    onBusy: (busy) => {
+      if (busy && awakeBlocker === null) awakeBlocker = powerSaveBlocker.start("prevent-app-suspension");
+      else if (!busy && awakeBlocker !== null) { powerSaveBlocker.stop(awakeBlocker); awakeBlocker = null; }
+    },
+    // A coding agent's own login ran out (or came back): say so once, with a way to fix it.
+    onAgents: (agents) => {
+      const out = agents.filter(a => a.signedIn === false).map(a => a.kind);
+      const newlyOut = out.filter(k => !signedOutAgents.includes(k));
+      signedOutAgents = out;
+      refreshTray();
+      if (newlyOut.includes("claude") && Notification.isSupported()) {
+        const note = new Notification({ title: "Claude Code is signed out", body: "LFG is holding your builds and chats on this computer. Click to sign in again." });
+        note.on("click", () => { runner?.openSignIn("claude"); });
+        note.show();
+      }
+    },
     log: (line) => console.log(line),
   });
   runner.start();
@@ -417,10 +412,14 @@ function refreshTray() {
   const busy = runner?.active.size ?? 0;
   const signedIn = !!readToken();
   tray.setToolTip(`LFG: ${statusLabel()}`);
-  if (process.platform === "darwin") tray.setTitle(busy ? `LFG ●${busy}` : runnerStatus.state === "connected" ? "LFG" : "LFG ○");
+  if (process.platform === "darwin") tray.setTitle(signedOutAgents.includes("claude") ? "LFG ⚠" : busy ? `LFG ●${busy}` : runnerStatus.state === "connected" ? "LFG" : "LFG ○");
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: statusLabel(), enabled: false },
     ...(busy ? [{ label: `${busy} running (builds and previews)`, enabled: false }] : []),
+    ...(signedOutAgents.includes("claude") ? [
+      { label: "Claude Code is signed out: work is on hold", enabled: false },
+      ...(process.platform === "darwin" ? [{ label: "Sign in to Claude Code…", click: () => { runner?.openSignIn("claude"); } }] : [{ label: "Run `claude auth login` in a terminal to sign in", enabled: false }]),
+    ] : []),
     { type: "separator" },
     { label: "Open LFG", click: () => showWorkspace() },
     ...(signedIn ? [{ label: "Open LFG in your browser", click: () => { void shell.openExternal(`${origin()}/projects`); } }] : []),

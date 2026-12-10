@@ -10,18 +10,31 @@
  * RUNNER_PROTOCOL_VERSION on any incompatible change.
  */
 
-export const RUNNER_PROTOCOL_VERSION = 3;
+export const RUNNER_PROTOCOL_VERSION = 4;
 
 /** The coding agents a computer can run, headless. */
 export const AGENT_KINDS = ["claude", "codex", "copilot"] as const;
 export type AgentKind = (typeof AGENT_KINDS)[number];
 export const AGENT_LABELS: Record<AgentKind, string> = { claude: "Claude Code", codex: "OpenAI Codex", copilot: "GitHub Copilot" };
+/**
+ * One installed agent. `signedIn` is whether its CLI has a working login on that computer
+ * (absent: the computer couldn't tell, e.g. an older LFG Desktop or a CLI without a status command).
+ */
+export interface AgentInfo { kind: AgentKind; version: string; signedIn?: boolean }
+
+/** How a computer says an agent's login has run out (the server and the chat recognise it). */
+export const SIGNED_OUT_RE = /Failed to authenticate|login reached its time limit|cannot be renewed|Invalid API key|Please run \/login|OAuth token (?:has )?expired|claude auth login|is signed out on this computer/i;
+export const signedOutMessage = (kind: AgentKind) => `${AGENT_LABELS[kind]} is signed out on this computer.`;
+
 export const isAgentKind = (v: unknown): v is AgentKind => typeof v === "string" && (AGENT_KINDS as readonly string[]).includes(v);
 
 /**
  * What any agent CLI did, in one shape (each CLI's own output format is translated on the
  * computer, see desktop/src/agents.ts).
  */
+/** One check a build ran (tests, typecheck, lint, build) and how it went. "preexisting": it fails the same way without this ticket. */
+export interface BuildCheck { name: string; command?: string; status: "passed" | "failed" | "preexisting"; detail?: string }
+
 export type AgentEvent =
   | { type: "session"; id: string }
   | { type: "text"; text: string }
@@ -70,6 +83,8 @@ export interface ClaudeTaskPayload {
   effort?: AgentEffort;
   /** A ticket build (not a ticket-chat follow-up): its finish advances any build run. Server-side only. */
   build?: boolean;
+  /** After the build, have the agent start the app and walk through the acceptance criteria in a recorded browser. */
+  walkthrough?: boolean;
 }
 
 /** One chat turn answered by the agent on the person's computer (no repo, no git). */
@@ -150,19 +165,38 @@ export interface PreviewUpdate {
 export type RunnerJobOffer =
   | { id: string; type: "claude_task"; payload: ClaudeTaskPayload }
   | { id: string; type: "chat_turn"; payload: ChatTurnPayload }
-  | { id: string; type: "preview"; payload: PreviewPayload };
+  | { id: string; type: "preview"; payload: PreviewPayload }
+  | { id: string; type: "preview_data"; payload: PreviewDataPayload };
+
+/**
+ * A data operation on the preview running on this computer (protocol 4): create or reset a
+ * test login, query or change test data. Only the input travels, as data; the computer runs
+ * its own copy of LFG's fixed data program (preview-data-program.ts) in the preview's folder,
+ * with the preview's database settings. Finishes with summary = JSON {exitCode, output}.
+ */
+export interface PreviewDataPayload {
+  protocol: number;
+  /** The project's public id: which running preview. */
+  projectId: string;
+  projectName: string;
+  /** What the person sees when asked, e.g. "Reset a test login". */
+  activity: string;
+  input: Record<string, unknown>;
+}
 
 export type ServerToRunner =
   | { type: "welcome"; deviceId: string; deviceName: string; protocol: number }
   | { type: "job.offer"; job: RunnerJobOffer }
   | { type: "job.cancel"; jobId: string }
   | { type: "ping" }
+  /** Open the agent's own sign-in on the computer (a Terminal running `claude auth login`). */
+  | { type: "agent.sign_in"; agent: AgentKind }
   | { type: "error"; message: string };
 
 export type RunnerToServer =
   | { type: "hello"; appVersion?: string; platform?: string; claudeVersion?: string | null; activeJobIds?: string[];
       /** Agents installed on this computer, with their versions (protocol 2). */
-      agents?: Array<{ kind: AgentKind; version: string }>;
+      agents?: AgentInfo[];
       /** The protocol this runner speaks (protocol 3 and later; absent means 2). */
       protocol?: number }
   | { type: "job.accepted"; jobId: string }
@@ -175,5 +209,7 @@ export type RunnerToServer =
   | { type: "job.event"; jobId: string; event: AgentEvent }
   /** A preview's progress, log lines and local address (protocol 3). */
   | { type: "job.preview"; jobId: string; update: PreviewUpdate }
-  | { type: "job.finished"; jobId: string; ok: boolean; branch?: string; commitSha?: string | null; summary?: string; error?: string; sessionId?: string; mergeSha?: string; mergeError?: string }
-  | { type: "pong" };
+  | { type: "job.finished"; jobId: string; ok: boolean; branch?: string; commitSha?: string | null; summary?: string; error?: string; sessionId?: string; mergeSha?: string; mergeError?: string; checks?: BuildCheck[] }
+  | { type: "pong" }
+  /** The agents' sign-in changed (someone signed in again, or a login ran out). */
+  | { type: "agents"; agents: AgentInfo[] };

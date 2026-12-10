@@ -84,7 +84,13 @@
         load();
       });
       row.appendChild(revoke);
-      return row;
+      // An agent whose login ran out on this computer: say so, with a way to sign in.
+      const out = (d.agents || []).filter((a) => a.signedIn === false);
+      if (!d.connected || !out.length || !window.ComputerSignIn) return row;
+      const wrap = el("div", "display:flex;flex-direction:column;gap:.5rem;padding:.25rem 0;");
+      wrap.appendChild(row);
+      for (const a of out) wrap.appendChild(window.ComputerSignIn.card({ deviceId: d.id, deviceName: d.name, agent: a.kind }));
+      return wrap;
     }));
   }
 
@@ -115,12 +121,12 @@
     }
   });
 
+  // No switch any more: LFG Desktop runs things on the computer, the web in the cloud.
   function show(settings) {
-    enabled = !!settings.enabled;
-    toggle.checked = enabled;
-    body.hidden = !enabled;
+    enabled = true;
+    body.hidden = false;
     renderAgents(settings);
-    if (enabled) load();
+    load();
   }
 
   // Agent choice: every agent LFG supports, marked with whether a computer of yours has it.
@@ -155,24 +161,10 @@
     finally { agentSelect.disabled = false; }
   });
 
-  // The opt-in switch: off hides "Build on my computer" on tickets and refuses local builds.
-  toggle.addEventListener("change", async () => {
-    const want = toggle.checked;
-    toggle.disabled = true;
-    try {
-      await save({ enabled: want });
-    } catch (e) {
-      toggle.checked = !want;
-      window.alert("Couldn't change this setting: " + (e.message || e));
-    } finally {
-      toggle.disabled = false;
-    }
-  });
-
   fetch("/api/runner/settings", { credentials: "same-origin" })
     .then((r) => (r.ok ? r.json() : { enabled: false }))
-    .then((j) => { show(j); toggle.disabled = false; })
-    .catch(() => { toggle.disabled = false; });
+    .then((j) => show(j))
+    .catch(() => {});
   // Pick up a computer coming online without a reload.
   setInterval(() => { if (enabled && !document.hidden) load(); }, 15000);
 })();

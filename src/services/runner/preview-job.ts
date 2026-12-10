@@ -21,9 +21,10 @@ import { epics } from "../../db/schema/epics.ts";
 import { decryptSecret } from "../../utils/crypto.ts";
 import { ticketBranchName } from "../../utils/ticket-branch.ts";
 import { broadcastToUser } from "../../ws/connection-manager.ts";
-import { cancelJob, connectedRunnerFor, enqueueJob } from "./hub.ts";
+import { cancelJob, connectedRunnerFor, deviceProtocol, enqueueJob, isDeviceConnected, watchJob } from "./hub.ts";
 import { localAiSettings } from "./opt-in.ts";
-import { projectRunOn, ticketBuildWith } from "./build-target.ts";
+import { onDesktop } from "../surface.ts";
+import { orderedSchema } from "../preview-plan.ts";
 import { RUNNER_PROTOCOL_VERSION, type PreviewPayload, type PreviewPhase, type PreviewPlan, type PreviewStep, type PreviewUpdate, type PreviewUrl } from "./protocol.ts";
 
 /** Oldest runner protocol that knows how to run a preview. */
@@ -32,25 +33,11 @@ export const PREVIEW_PROTOCOL = 3;
 export type PreviewWhere = { where: "computer" } | { where: "cloud"; reason?: string };
 
 /**
- * Where this person's preview runs. The computer, when "Use my computer for AI" is on,
- * unless they asked for the cloud or the ticket being previewed is set to build in the cloud.
+ * Where this person's preview runs: on their computer in LFG Desktop, in the cloud on the
+ * web (services/surface.ts). `surface` is the one saved with background work.
  */
-export async function resolvePreviewWhere(userId: string, opts: { requested?: unknown; ticketId?: string | null; projectId?: string } = {}): Promise<PreviewWhere> {
-  if (opts.requested === "cloud") return { where: "cloud" };
-  // The ticket's own Build with choice wins, then the project's setting, then the person's.
-  let ticketChoice: ReturnType<typeof ticketBuildWith> = null;
-  if (opts.ticketId) {
-    const [ticket] = await db.select({ details: projectTickets.details }).from(projectTickets).where(eq(projectTickets.id, opts.ticketId)).limit(1);
-    ticketChoice = ticketBuildWith(ticket?.details);
-    if (ticketChoice === "cloud") return { where: "cloud", reason: "This ticket is set to build in the cloud, so its preview runs there too." };
-  }
-  if (!ticketChoice && opts.projectId && opts.requested !== "computer") {
-    const [p] = await db.select({ previewOn: projects.previewOn }).from(projects).where(eq(projects.id, opts.projectId)).limit(1);
-    if (projectRunOn(p?.previewOn) === "cloud") return { where: "cloud" };
-  }
-  const settings = await localAiSettings(userId);
-  if (!settings.enabled) return { where: "cloud" };
-  return { where: "computer" };
+export async function resolvePreviewWhere(_userId: string, opts: { surface?: unknown; ticketId?: string | null; projectId?: string; requested?: unknown } = {}): Promise<PreviewWhere> {
+  return onDesktop(opts.surface) ? { where: "computer" } : { where: "cloud" };
 }
 
 // ── State ────────────────────────────────────────────────────────────
@@ -124,6 +111,11 @@ export async function applyPreviewUpdate(job: typeof runnerJobs.$inferSelect, up
   if (update.error !== undefined) state.error = update.error ? String(update.error).slice(0, 2000) : null;
   await save(job.id, state, statusChanged || !!update.urls || !!update.error);
   broadcast(job, state, update.status === "running" ? "Running on your computer" : "", lines);
+  // Just came up: give it the project's saved test logins (they may only exist in the cloud's database).
+  if (statusChanged && state.status === "running") {
+    void import("../dev-preview.ts").then(m => m.syncSavedPreviewLogins(job.projectId, job.userId, "computer"))
+      .catch(e => console.warn("[preview-job] login sync failed:", (e as Error).message));
+  }
   if (state.status === "running" || state.status === "error") for (const fn of waiters.get(job.id) ?? []) fn(state);
 }
 
@@ -188,9 +180,40 @@ export function planFromManifest(raw: string | null | undefined): PreviewPlan | 
     port: m.port,
     ...(services.length ? { services } : {}),
     databases,
-    ...(Array.isArray(m.migrations) && m.migrations.length ? { migrations: m.migrations.filter((c: unknown) => typeof c === "string" && c.trim()) } : {}),
-    ...(str(m.seedCmd) ? { seedCmd: str(m.seedCmd) } : {}),
+    ...((() => { const steps = schemaCommands(m, databases); return steps.length ? { migrations: steps } : {}; })()),
   };
+}
+
+/** Quote one shell word. */
+const shellWord = (v: string) => "'" + v.split("'").join("'\"'\"'") + "'";
+
+/**
+ * The database steps exactly as the cloud preview runs them (orderedSchema): migrations,
+ * the repository's SQL scripts and required seed data, in order. A step with a read-only
+ * check runs only when the check fails, and a seed without one is skipped, as in the
+ * cloud, so both copies end up with the same schema and the same starting data.
+ */
+function schemaCommands(m: any, databases: Array<{ engine: string; connectionEnvVar: string }>): string[] {
+  const out: string[] = [];
+  const steps = orderedSchema({
+    schemaSteps: Array.isArray(m.schemaSteps) ? m.schemaSteps : undefined,
+    migrations: Array.isArray(m.migrations) ? m.migrations : undefined,
+    sqlScripts: Array.isArray(m.sqlScripts) ? m.sqlScripts : undefined,
+    seedCmd: typeof m.seedCmd === "string" ? m.seedCmd : undefined,
+  });
+  for (const step of steps) {
+    if (!step || typeof step.command !== "string" || !step.command.trim()) continue;
+    if (step.kind === "seed" && (!step.requiredBy?.trim() || !step.verify?.trim())) continue; // the cloud skips these too
+    let command = step.command.trim();
+    if (step.kind === "sqlScript") {
+      const postgres = databases.filter(d => d.engine === "postgres");
+      const target = databases.find(d => d.connectionEnvVar === step.connectionKey) ?? (postgres.length === 1 ? postgres[0] : undefined);
+      if (!target || target.engine !== "postgres") continue; // SQL files for other engines need the cloud's own tooling
+      command = `psql "$${target.connectionEnvVar}" -v ON_ERROR_STOP=1 -f ${shellWord(command)}`;
+    }
+    out.push(step.verify?.trim() ? `(${step.verify.trim()}) >/dev/null 2>&1 || (${command})` : command);
+  }
+  return out;
 }
 
 const RESERVED_ENV = new Set(["PATH", "HOME", "USER", "SHELL", "PWD", "TMPDIR", "NODE_OPTIONS", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES"]);
@@ -265,7 +288,7 @@ export async function startLocalPreview(input: {
     label,
     refresh: input.refresh,
     plan: planFromManifest(env?.manifest),
-    env: await projectEnv(project.id),
+    env: await previewEnv(project.id, branch),
     cloudOrigins: cloudOrigins(env?.appUrl, env?.alias),
   };
   const job = await enqueueJob({ userId: input.userId, projectId: project.id, ticketId: null, type: "preview", payload });
@@ -324,7 +347,9 @@ export async function localPreviewState(userId: string, projectId: string) {
   if (!job) return { ...base, previewStatus: "idle", previewUrl: null, error: null, branch: null, log: "", steps: [], services: [], deviceName: null, waiting: false, label: null };
   const p = payloadOf(job);
   const s = readSaved(job);
-  const waiting = job.status === "queued";
+  // Running on a computer that dropped off (asleep, changing networks): it reports in again when it's back.
+  const away = job.status === "running" && !!job.deviceId && !isDeviceConnected(job.deviceId);
+  const waiting = job.status === "queued" || away;
   const status: PreviewPhase =
     job.status === "queued" || job.status === "offered" ? "detecting"
     : job.status === "running" ? s.status
@@ -343,8 +368,120 @@ export async function localPreviewState(userId: string, projectId: string) {
     services: status === "running" ? s.urls.map(u => ({ name: u.name, port: u.port, primary: !!u.primary, enabled: true, manual: false, dir: "", url: u.url })) : [],
     deviceName: s.deviceName,
     waiting,
-    waitingMessage: waiting ? waitingMessage(userId) : null,
+    waitingMessage: away ? `Lost contact with ${s.deviceName ?? "your computer"}. The app may still be running there; this updates when LFG Desktop reconnects.` : waiting ? waitingMessage(userId) : null,
   };
+}
+
+// ── For the agent: keys, restart, diagnostics of the preview on the computer ──
+
+/** The project's environment keys and values now, as a preview would get them. */
+export const currentProjectEnv = (projectId: string, branch?: string | null) => previewEnv(projectId, branch ?? null);
+
+/**
+ * The keys a preview of this branch gets: the project's Env, plus the overrides saved for
+ * the branch's preview (keys the agent fixed for it). The cloud preview applies the same
+ * two, so both copies start with the same settings.
+ */
+async function previewEnv(projectId: string, branch: string | null): Promise<Record<string, string>> {
+  const out = await projectEnv(projectId);
+  const { loadAppProfile } = await import("../app-profile.ts");
+  const key = !branch || branch === "(default)" ? "default" : branch;
+  const loaded = (await loadAppProfile(projectId, key).catch(() => null)) ?? (key !== "default" ? await loadAppProfile(projectId).catch(() => null) : null);
+  for (const v of loaded?.profile.environmentOverrides ?? []) {
+    if (RESERVED_ENV.has(v.key) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(v.key)) continue;
+    try { out[v.key] = decryptSecret(v.encryptedValue); } catch { /* unreadable: left out */ }
+  }
+  return out;
+}
+
+/** The environment a preview on the computer started with (its job's payload). */
+export async function localPreviewStartedEnv(jobId: string): Promise<Record<string, string>> {
+  const [job] = await db.select().from(runnerJobs).where(eq(runnerJobs.id, jobId)).limit(1);
+  return (job && payloadOf(job)?.env) || {};
+}
+
+/**
+ * Start, or restart, this person's preview on their computer with the project's current
+ * keys and the branch it ran last, and wait until it answers (or fails). Reuses what is
+ * installed: only a new commit or new dependencies reinstall/rebuild.
+ */
+export async function restartLocalPreview(userId: string, projectId: string, waitMs = 6 * 60_000): Promise<{ previewUrl: string } | { error: string }> {
+  if (!connectedRunnerFor(userId, PREVIEW_PROTOCOL)) return { error: waitingMessage(userId) };
+  const job = await startLocalPreview({ projectId, userId, refresh: false });
+  return waitForLocalPreview(job.id, waitMs);
+}
+
+/** The preview on the computer, for getPreviewDiagnostics: status, address, steps and recent log. */
+export async function localPreviewDiagnostics(userId: string, projectId: string, lines = 150) {
+  const s = await localPreviewState(userId, projectId);
+  return {
+    where: "computer" as const,
+    previewUrl: s.previewUrl, branch: s.branch, status: s.previewStatus, error: s.error ?? "",
+    deviceName: s.deviceName, waitingForComputer: s.waiting,
+    steps: s.steps.map(st => ({ step: st.label, status: st.status })),
+    services: s.services,
+    logs: s.log.split("\n").slice(-lines).join("\n"),
+  };
+}
+
+// ── Data operations on the preview on the computer ───────────────────
+
+/** Add a line to the setup log of this person's preview on their computer (LFG's own notes). */
+export async function logLocalPreview(userId: string, projectId: string, line: string): Promise<void> {
+  const job = await latestJob(userId, projectId);
+  if (!job || !["offered", "running"].includes(job.status)) return;
+  const state = readSaved(job);
+  states.set(job.id, state);
+  const entry = `[${stamp()}] ${line.slice(0, 2000)}`;
+  state.log = (state.log + entry + "\n").slice(-MAX_LOG);
+  await save(job.id, state, true);
+  broadcast(job, state, "", [entry]);
+}
+
+/** Data operations need LFG Desktop speaking protocol 4. */
+export const PREVIEW_DATA_PROTOCOL = 4;
+
+/** This person's preview of a project that is running on their computer right now, or null. */
+export async function runningLocalPreview(userId: string, projectId: string) {
+  const job = await latestJob(userId, projectId);
+  if (!job || job.status !== "running" || (job.deviceId && !isDeviceConnected(job.deviceId))) return null;
+  const p = payloadOf(job);
+  const s = readSaved(job);
+  const url = primaryUrl(s);
+  if (!p || s.status !== "running" || !url) return null;
+  return { jobId: job.id, deviceId: job.deviceId, url, branch: p.branch, label: p.label, publicProjectId: p.projectId, projectName: p.projectName, deviceName: s.deviceName };
+}
+
+/**
+ * Run one step of a preview data operation (inspect code, query or change the database,
+ * hash a test password, verify a login) on the preview running on this person's computer.
+ * Only `input` travels; LFG Desktop runs its own copy of the fixed data program.
+ */
+export async function runLocalPreviewData(userId: string, projectId: string, input: Record<string, unknown>, activity: string,
+  timeoutMs = 90_000): Promise<{ exitCode: number; output: string }> {
+  const running = await runningLocalPreview(userId, projectId);
+  if (!running) throw new Error("The preview on your computer isn't running. Start it from the Preview tab, then try again.");
+  // The computer running the preview, and only that one, does it.
+  const protocol = running.deviceId ? deviceProtocol(running.deviceId) : null;
+  if (!running.deviceId || protocol === null) throw new Error("LFG Desktop isn't connected, so the preview on your computer can't be reached.");
+  if (protocol < PREVIEW_DATA_PROTOCOL) throw new Error("Update LFG Desktop: this version can't change data in the preview on your computer.");
+  const job = await enqueueJob({ userId, projectId, ticketId: null, type: "preview_data", deviceId: running.deviceId, payload: {
+    protocol: RUNNER_PROTOCOL_VERSION, projectId: running.publicProjectId, projectName: running.projectName, activity: activity.slice(0, 120), input,
+  } });
+  return new Promise((resolve, reject) => {
+    const stop = watchJob(job.id, update => {
+      if (update.type === "rejected") { done(); reject(new Error(`Your computer didn't run it: ${update.reason ?? "declined"}`)); }
+      if (update.type !== "finished") return;
+      done();
+      if (!update.ok) return reject(new Error(update.error ?? "The data operation failed on your computer."));
+      try {
+        const r = JSON.parse(update.summary ?? "") as { exitCode?: unknown; output?: unknown };
+        resolve({ exitCode: typeof r.exitCode === "number" ? r.exitCode : 1, output: String(r.output ?? "").slice(-12000) });
+      } catch { reject(new Error("Your computer sent back an unreadable result.")); }
+    });
+    const timer = setTimeout(() => { done(); void cancelJob(job.id); reject(new Error("Your computer didn't answer in time.")); }, timeoutMs);
+    function done() { clearTimeout(timer); stop(); }
+  });
 }
 
 /** Test hook. */

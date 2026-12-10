@@ -314,7 +314,7 @@ async function ticketBuildSettings(userId: string, details: unknown, project: { 
   return {
     buildWith: ticketBuildWith(details),
     // The project's setting comes before the person's own.
-    buildDefault: projectRunOn(project.runOn) === "cloud" || !settings.enabled ? "cloud" : settings.agent,
+    buildDefault: settings.enabled ? settings.agent : "cloud",
     computerEnabled: settings.enabled,
     computerAgents: settings.enabled ? (await installedAgents(userId)).map((a) => a.kind) : [],
   };
@@ -881,7 +881,7 @@ ticketsApi.post("/:projectId/tickets/:ticketId/run-local", async (c) => {
   if (!access.permissions.canManageTickets || !access.permissions.canEditFiles) return c.json({ error: "Ticket management and code-edit permissions are required." }, 403);
   if (isChatTurnActive(ticketId)) return c.json({ error: "This ticket already has an active operation." }, 409);
   const { desktopBuildsEnabled } = await import("../../services/runner/opt-in.ts");
-  if (!(await desktopBuildsEnabled(user.id))) return c.json({ error: "Use my computer for AI is off. Turn it on in Settings → Integrations." }, 403);
+  if (!(await desktopBuildsEnabled(user.id))) return c.json({ error: "Builds on your computer start from LFG Desktop. On the web, builds run in the cloud." }, 403);
   const body = await c.req.json<{ notes?: string }>().catch(() => ({} as { notes?: string }));
   const { startTicketOnRunner, RunnerJobError } = await import("../../services/runner/ticket-job.ts");
   const { userHasConnectedRunner } = await import("../../services/runner/hub.ts");

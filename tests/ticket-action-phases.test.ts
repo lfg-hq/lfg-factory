@@ -83,3 +83,36 @@ test('a follow-up sent to a built ticket is build work, not part of the earlier 
  expect(p[0].rows.map((r:any)=>r.message)).toEqual(['Starting Pi build','Editing src/a.ts','Chat follow-up','Refreshing ticket from epic/e1…','Editing src/test-call.ts']);
  expect(p[1].rows.length).toBe(2);
 });
+test('summary reads the latest automated checks and walkthrough from the log rows',()=>{
+ const summary=(globalThis as any).TicketActionPhases.summary;
+ const old=['[Validation] Validation check: ✕ Tests (`npm test`): failed — 3 failing','[Validation] ❌ Checks failed on Mac: Tests.'];
+ const s=summary(rows(...old,
+  '[Validation] Validation check: ✓ Tests (`npm test`): passed — 143 of 148 pass',
+  '[Validation] Validation check: ⚠ Lint (`npm run lint`): fails the same way without this ticket — 3 errors',
+  '[Validation] Validation check: ✓ Build: passed',
+  '[Validation] ✅ Validation passed on Mac: 2 of 3 checks passed; Lint already failed before this ticket.',
+  'Feature testing failed on Mac: 3 of 4 acceptance checks confirmed.\n\n- Admin switches to Live: stayed in Test\n\n[Watch recording](/uploads/ticket-tests/abc-1/def-2/recording.mp4)'));
+ expect(s.checks).toEqual([
+  {name:'Tests',command:'npm test',status:'passed',detail:'143 of 148 pass'},
+  {name:'Lint',command:'npm run lint',status:'preexisting',detail:'3 errors'},
+  {name:'Build',command:'',status:'passed',detail:''}]);
+ expect(s.walkthrough).toMatchObject({status:'failed',passed:3,total:4,failures:['Admin switches to Live: stayed in Test'],url:'/uploads/ticket-tests/abc-1/def-2',video:true});
+ expect(summary(rows(...old,'Starting ticket build')).checks).toEqual([]);
+ expect(summary(rows('Feature testing not applicable: no UI')).walkthrough.status).toBe('not-applicable');
+});
+test('walkthrough criteria that could not be tried read as incomplete, also in older reports',()=>{
+ const {summary,group}=(globalThis as any).TicketActionPhases;
+ const old="Feature testing failed on Mac: 0 of 2 acceptance checks confirmed.\n\n- Test Call follows a structure (Notice, budget): Not verifiable here: no OPENAI_API_KEY\n- Notes before each call: Not verifiable here: no worker";
+ expect(summary(rows(old)).walkthrough).toMatchObject({status:'incomplete',failures:[],blocked:['Test Call follows a structure (Notice, budget): Not verifiable here: no OPENAI_API_KEY','Notes before each call: Not verifiable here: no worker']});
+ expect(group(rows(old),{status:'review'})[2].status).toBe('incomplete');
+ const mixed="Feature testing failed on Mac: 1 of 3 acceptance checks confirmed; 1 couldn't be checked on this computer.\n\n- A: Blank page\n- Couldn't check: B: no key";
+ expect(summary(rows(mixed)).walkthrough).toMatchObject({status:'failed',failures:['A: Blank page'],blocked:['B: no key']});
+ expect(group(rows(mixed),{status:'review'})[2].status).toBe('error');
+ expect(group(rows("Feature testing incomplete on Mac: 1 of 2 acceptance checks confirmed; 1 couldn't be checked on this computer; none failed."),{status:'review'})[2].status).toBe('incomplete');
+});
+test('other wordings of "could not be tried" also read as couldn\'t check',()=>{
+ const {summary}=(globalThis as any).TicketActionPhases;
+ const text="Feature testing failed on Mac: 1 of 4 acceptance checks confirmed.\n\n- Real AI suggestions: Could not be exercised: no OPENAI_API_KEY\n- Apply saves: Not reachable in the browser: no suggestions\n- Removals hidden: Not observable in the browser without real AI output";
+ expect(summary(rows(text)).walkthrough).toMatchObject({status:'incomplete',failures:[]});
+ expect(summary(rows("Feature testing failed on Mac: 0 of 1 acceptance checks confirmed.\n\n- Save: Page shows an error")).walkthrough.status).toBe('failed');
+});

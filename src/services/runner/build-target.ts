@@ -1,12 +1,12 @@
 /**
  * Where a ticket builds: on the person's own computer (LFG Desktop, in a git worktree
  * on their disk, with their Claude Code / Codex / Copilot login) or in an LFG cloud
- * sandbox. Each ticket can pick its own; otherwise the person's "Use my computer for AI"
- * setting decides. Stored in the ticket's `details.buildWith`, like its checks choice.
+ * sandbox. Started in LFG Desktop: the computer. Started on the web: the cloud.
  */
 
 import { isAgentKind, type AgentKind } from "./protocol.ts";
 import { localAiSettings } from "./opt-in.ts";
+import { onDesktop } from "../surface.ts";
 
 export type BuildWith = "cloud" | AgentKind;
 /** The project's choice of where builds and previews run; null = each person's setting. */
@@ -26,17 +26,15 @@ export function isBuildWith(v: unknown): v is BuildWith {
   return v === "cloud" || isAgentKind(v);
 }
 
-/** Decide where this person's build of this ticket runs: the ticket's own choice, then the
- *  project's setting (Project settings → Config), then the person's own setting. */
-export async function resolveBuildTarget(actorId: string | null | undefined, details: unknown, runOn: ProjectRunOn = null): Promise<BuildTarget> {
+/**
+ * Where this build runs: on the person's computer when it was started in LFG Desktop, in
+ * the cloud when it was started on the web (services/surface.ts). `stored` is the surface
+ * saved with work that runs later (a build queue). A ticket's agent choice (Claude Code,
+ * Codex, Copilot) still picks which agent runs on the computer.
+ */
+export async function resolveBuildTarget(actorId: string | null | undefined, details: unknown, stored?: unknown): Promise<BuildTarget> {
+  if (!actorId || !onDesktop(stored)) return { where: "cloud" };
   const choice = ticketBuildWith(details);
-  if (choice === "cloud" || !actorId) return { where: "cloud" };
-  if (!choice && runOn === "cloud") return { where: "cloud" };
   const settings = await localAiSettings(actorId);
-  if (!settings.enabled) {
-    return choice || runOn === "computer"
-      ? { where: "cloud", reason: `This ${choice ? "ticket" : "project"} is set to build on your computer, but Use my computer for AI is off (Settings → Integrations), so it builds in the cloud.` }
-      : { where: "cloud" };
-  }
-  return { where: "computer", agent: choice ?? settings.agent };
+  return { where: "computer", agent: choice && choice !== "cloud" ? choice : settings.agent };
 }

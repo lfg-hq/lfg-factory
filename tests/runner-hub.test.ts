@@ -10,6 +10,8 @@ process.env.DATABASE_URL = join(root, "test.db");
 process.env.DATABASE_DRIVER = "sqlite";
 process.env.BETTER_AUTH_SECRET = "runner-test-secret-only-not-a-real-secret";
 process.env.BETTER_AUTH_URL = "http://localhost:8000";
+process.env.LOCAL_STORAGE_DIR = join(root, "storage");
+delete process.env.FILE_STORAGE_TYPE;
 const generation = Bun.spawnSync(["bun", "node_modules/drizzle-kit/bin.cjs", "generate", "--dialect", "sqlite", "--schema", "./src/db/schema/sqlite/index.ts", "--out", join(root, "schema")]);
 if (generation.exitCode) throw new Error(generation.stderr.toString());
 const sqlite = new Database(process.env.DATABASE_URL);
@@ -187,4 +189,203 @@ test("runners are pinged, and one that stops answering is dropped so its job goe
   expect(hub.isDeviceConnected("quiet-mac")).toBe(false);
   for (let i = 0; i < 50 && !offers(awake).some(o => o.job.id === job.id); i++) await Bun.sleep(10);
   expect(offers(awake).map(o => o.job.id)).toContain(job.id);
+});
+
+test("a build given up on while the computer slept is taken back when it returns still running it", async () => {
+  const mac = fakeConn("sleepy-mac", "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  await say(mac, { type: "job.accepted", jobId: job.id });
+  expect((await jobRow(job.id)).status).toBe("running");
+
+  // The Mac slept past the grace period: the server gave the build up.
+  await db.update(runnerJobs).set({ status: "failed", error: "Lost contact with Alice's Mac.", finishedAt: new Date() }).where(eq(runnerJobs.id, job.id));
+  await db.update(projectTickets).set({ status: "failed", queueStatus: "none" }).where(eq(projectTickets.id, ticketId));
+
+  // It wakes, still building.
+  const again = fakeConn("sleepy-mac", "alice", "Alice's Mac");
+  await hub.runnerOpened(again);
+  await say(again, { type: "hello", activeJobIds: [job.id] });
+  const back = await jobRow(job.id);
+  expect(back.status).toBe("running");
+  expect(back.error).toBeNull();
+  const ticket = await ticketRow(ticketId);
+  expect(ticket.status).toBe("in_progress");
+  expect(ticket.queueStatus).toBe("executing");
+
+  await say(again, { type: "job.finished", jobId: job.id, ok: true, branch: "lfg/app-1", commitSha: "abc1234" });
+  expect((await jobRow(job.id)).status).toBe("succeeded");
+  expect((await ticketRow(ticketId)).status).toBe("review");
+});
+
+test("a job that failed for another reason is not taken back", async () => {
+  const mac = fakeConn("other-mac", "alice");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  await say(mac, { type: "job.accepted", jobId: job.id });
+  await say(mac, { type: "job.finished", jobId: job.id, ok: false, error: "Tests failed" });
+  expect(await hub.resumeLostJobs(mac, [job.id])).toBe(0);
+  expect((await jobRow(job.id)).status).toBe("failed");
+});
+
+test("a retry that finds the ticket already built and merged is complete, not failed", async () => {
+  const mac = fakeConn("retry-mac", "alice");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  await say(mac, { type: "job.accepted", jobId: job.id });
+  await say(mac, { type: "job.finished", jobId: job.id, ok: true, branch: "lfg/app-x", commitSha: null, mergeSha: "def5678" });
+  expect((await jobRow(job.id)).status).toBe("succeeded");
+  const t = await ticketRow(ticketId);
+  expect(t.status).toBe("review");
+  expect(t.githubMergeStatus).toBe("merged");
+});
+
+test("a run that changes nothing and has nothing merged still goes back to open", async () => {
+  const mac = fakeConn("empty-mac", "alice");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  await say(mac, { type: "job.accepted", jobId: job.id });
+  await say(mac, { type: "job.finished", jobId: job.id, ok: true, branch: "lfg/app-y", commitSha: null });
+  expect((await ticketRow(ticketId)).status).toBe("open");
+});
+
+test("a build's walkthrough becomes the ticket's recorded feature test", async () => {
+  const { id: deviceId } = await hub.createRunnerDevice("alice", "Alice's Mac");
+  const mac = fakeConn(deviceId, "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  expect(JSON.parse((await jobRow(job.id)).payload).walkthrough).toBe(true);
+  await say(mac, { type: "job.accepted", jobId: job.id });
+
+  const dir = mkdtempSync(join(tmpdir(), "walk-up-"));
+  Bun.spawnSync(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=64x48", "-frames:v", "1", join(dir, "f.jpg")]);
+  const frame = readFileSync(join(dir, "f.jpg"));
+  const form = new FormData();
+  form.set("report", JSON.stringify({ applicable: true, checks: [{ label: "Login form works", status: "passed", actual: "Signed in" }] }));
+  form.set("frames", new Blob([frame, frame, frame, frame]), "frames.mjpeg");
+  const { handleWalkthroughUpload } = await import("../src/services/runner/walkthrough.ts");
+  const res = await handleWalkthroughUpload(new Request("http://x/", { method: "POST", body: form }), job.id, { id: deviceId, name: "Alice's Mac" });
+  const body = await res.json() as { ok: boolean; url: string; video: boolean };
+  expect(body.ok).toBe(true);
+  expect(body.video).toBe(true);
+  const key = body.url.slice("/uploads/".length);
+  const status = JSON.parse(readFileSync(join(root, "storage", key, "status.json"), "utf8"));
+  expect(status.status).toBe("passed");
+  expect(status.checks[0].label).toBe("Login form works");
+  expect(readFileSync(join(root, "storage", key, "recording.mp4")).length).toBeGreaterThan(0);
+  const logs = await db.select().from(ticketLogs).where(eq(ticketLogs.ticketId, ticketId));
+  expect(logs.some(l => l.command.startsWith("Feature testing passed on Alice's Mac") && l.command.includes(`[Watch recording](${body.url}/recording.mp4)`))).toBe(true);
+
+  // Another computer can't post to this job.
+  const other = await handleWalkthroughUpload(new Request("http://x/", { method: "POST", body: form }), job.id, { id: "someone-else", name: "X" });
+  expect(other.status).toBe(404);
+});
+
+test("a result sent after the server gave the build up still lands, with its checks", async () => {
+  const mac = fakeConn("late-mac", "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  await say(mac, { type: "job.accepted", jobId: job.id });
+  await db.update(runnerJobs).set({ status: "failed", error: "Lost contact with Alice's Mac." }).where(eq(runnerJobs.id, job.id));
+  // It finished while asleep; on waking it lists the job as running, then reports it.
+  const again = fakeConn("late-mac", "alice", "Alice's Mac");
+  await hub.runnerOpened(again);
+  await say(again, { type: "hello", activeJobIds: [job.id] });
+  await say(again, { type: "job.finished", jobId: job.id, ok: true, branch: "lfg/x", commitSha: "abc1234",
+    checks: [{ name: "Tests", status: "passed", detail: "12 of 12" }] });
+  expect((await jobRow(job.id)).status).toBe("succeeded");
+  expect((await ticketRow(ticketId)).status).toBe("review");
+  const logs = (await db.select().from(ticketLogs).where(eq(ticketLogs.ticketId, ticketId))).map(l => l.command);
+  expect(logs).toContain("[Validation] Validation check: ✓ Tests: passed — 12 of 12");
+  expect(logs.some(l => l.startsWith("[Validation] ✅ Validation passed on Alice's Mac"))).toBe(true);
+});
+
+test("while Claude Code is signed out on the computer, a build waits with one plain notice, and starts when they sign in", async () => {
+  const mac = fakeConn("signed-out-mac", "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [], agents: [{ kind: "claude", version: "2.1", signedIn: false }] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  expect(offers(mac)).toHaveLength(0);
+  expect((await jobRow(job.id)).status).toBe("queued");
+  const logs = async () => (await db.select().from(ticketLogs).where(eq(ticketLogs.ticketId, ticketId))).map(l => l.command);
+  expect((await logs()).filter(m => m.startsWith("On hold: Claude Code on Alice's Mac is signed out."))).toHaveLength(1);
+
+  // Asking to sign in opens it on that computer.
+  expect(hub.requestSignIn("alice", "signed-out-mac", "claude")).toBe(true);
+  expect(hub.requestSignIn("bob", "signed-out-mac", "claude")).toBe(false);
+  expect(mac.sent.some(m => m.type === "agent.sign_in")).toBe(true);
+
+  await say(mac, { type: "agents", agents: [{ kind: "claude", version: "2.1", signedIn: true }] });
+  expect(offers(mac).map(o => o.job.id)).toEqual([job.id]);
+  expect((await logs()).filter(m => m.startsWith("On hold:"))).toHaveLength(1);
+});
+
+test("a build whose login runs out on the computer goes back to wait for the sign-in, not to failed", async () => {
+  const mac = fakeConn("expiring-mac", "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [], agents: [{ kind: "claude", version: "2.1" }] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  await say(mac, { type: "job.accepted", jobId: job.id });
+  // An older LFG Desktop passes Claude Code's own words on.
+  await say(mac, { type: "job.finished", jobId: job.id, ok: false, error: "Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again." });
+  const row = await jobRow(job.id);
+  expect(row.status).toBe("queued");
+  expect(row.error).toBeNull();
+  expect((await ticketRow(ticketId)).status).toBe("in_progress");
+  expect(hub.signedOutComputer("alice", "claude")).toEqual({ deviceId: "expiring-mac", deviceName: "Alice's Mac" });
+  await say(mac, { type: "agents", agents: [{ kind: "claude", version: "2.1", signedIn: true }] });
+  expect(offers(mac).map(o => o.job.id).filter(id => id === job.id)).toHaveLength(2);
+});
+
+test("a chat turn on a signed-out computer says so plainly instead of sending the turn", async () => {
+  const mac = fakeConn("chat-mac", "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [], agents: [{ kind: "claude", version: "2.1", signedIn: false }] });
+  const { startLocalChatTurn, ComputerSignInNeeded } = await import("../src/services/runner/chat-turn.ts");
+  const error = await startLocalChatTurn({ userId: "alice", conversationId: "c1", projectId: null, agent: "claude", instructions: "", userMessage: "Hello", history: [], signal: new AbortController().signal, onStatus: () => {} } as never).catch(e => e);
+  expect(error).toBeInstanceOf(ComputerSignInNeeded);
+  expect(error.message).toBe("Claude Code on Alice's Mac is signed out. Sign in there, then send your message again.");
+  expect(error.signIn).toEqual({ deviceId: "chat-mac", deviceName: "Alice's Mac", agent: "claude" });
+  expect((await db.select().from(runnerJobs).where(eq(runnerJobs.conversationId, "c1")))).toHaveLength(0);
+});
+
+test("work on a computer removed from LFG ends, and a computer paired again clears what the old one left", async () => {
+  const { runnerDevices } = await import("../src/db/schema/runners.ts");
+  // Removing a computer that is running a build ends the build, saying why.
+  const { id: oldId } = await hub.createRunnerDevice("alice", "Old Mac");
+  const old = fakeConn(oldId, "alice", "Old Mac");
+  await hub.runnerOpened(old);
+  await say(old, { type: "hello", activeJobIds: [] });
+  const { projectId, ticketId } = await newTicket();
+  const job = await startTicketOnRunner({ projectId, ticketId, actorId: "alice" });
+  await say(old, { type: "job.accepted", jobId: job.id });
+  expect(await hub.revokeRunnerDevice("alice", oldId)).toBe(true);
+  hub.runnerClosed(old);
+  expect((await jobRow(job.id)).status).toBe("failed");
+  expect((await jobRow(job.id)).error).toContain("Old Mac was removed from LFG");
+
+  // Removed before this fix: a job still "running" there is ended when a computer connects.
+  const { id: goneId } = await hub.createRunnerDevice("alice", "Gone Mac");
+  const [stuck] = await db.insert(runnerJobs).values({ userId: "alice", projectId, type: "preview", deviceId: goneId, status: "running", payload: "{}" }).returning();
+  await db.update(runnerDevices).set({ revokedAt: new Date() }).where(eq(runnerDevices.id, goneId));
+  const { id: newId } = await hub.createRunnerDevice("alice", "Alice's Mac");
+  const mac = fakeConn(newId, "alice", "Alice's Mac");
+  await hub.runnerOpened(mac);
+  await say(mac, { type: "hello", activeJobIds: [] });
+  expect((await jobRow(stuck!.id)).status).toBe("failed");
+  expect((await jobRow(stuck!.id)).error).toContain("Gone Mac was removed from LFG");
 });

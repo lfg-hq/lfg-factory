@@ -3202,15 +3202,14 @@ input:checked + .turbo-slider + .turbo-label,
 @keyframes trail-dots { 0%,100% { opacity:.3; } 50% { opacity:1; } }
 @media (prefers-reduced-motion:reduce) { .agent-trail.is-running .agent-trail-spinner::before { animation:none; } }
 
-/* Assistant actions float below the bubble without reserving blank content space. */
-/* Reserve the toolbar's height OUTSIDE the card, including for the last message.
-   Absolute positioning alone lets the next user bubble cover the copy action. */
-.message.assistant:has(> .message-footer) { position:relative; margin-bottom:44px; }
+/* Assistant copy action sits in the free space just right of the card, level with its
+   last line: no blank band under every reply (the card is at most 92% wide). */
+.message.assistant:has(> .message-footer) { position:relative; }
 .message.assistant > .message-footer {
-  position:absolute; top:100%; right:0; left:0; margin-top:4px; padding:0 2px;
+  position:absolute; top:auto; bottom:0; left:100%; right:auto; margin:0 0 0 4px; padding:0;
 }
 .message.assistant > .message-footer::before {
-  content:""; position:absolute; left:0; right:0; top:-5px; height:5px;
+  content:""; position:absolute; top:0; bottom:0; left:-5px; width:5px;
 }
 .page-preview-body { overflow:hidden; }
 .page-preview-body iframe.page-preview-desktop {
@@ -3393,7 +3392,9 @@ input:checked + .turbo-slider + .turbo-label,
 .context-condense[data-state="done"] > i { color: var(--text-secondary, #94a3b8); }
 
 /* While dictating, the role/model label steps aside for the strip (its menu stays under Settings). */
-#chat-form:has(.audio-recording-indicator) .status-indicators { visibility:hidden; }
+#chat-form:has(.audio-recording-indicator) .status-indicators,
+#chat-form:has(.audio-recording-indicator) .local-usage-btn,
+#chat-form:has(.audio-recording-indicator) .local-usage-pop { visibility:hidden; }
 
 /* Dictation: a silent microphone is called out instead of hidden. */
 .audio-recording-indicator[data-phase="recording"][data-quiet="on"] .dictation-status { position:static;width:auto;height:auto;clip-path:none;flex:0 1 auto;max-width:60%;font-size:12px;color:#b54708; }
@@ -3473,3 +3474,94 @@ input:checked + .turbo-slider + .turbo-label,
     flex: 0 1 auto;
 }
 #chat-form .status-indicators .status-divider { flex-shrink: 0; }
+
+/* ── @-mention picker ─────────────────────────────────────────────────── */
+.mention-dropdown {
+  position: fixed; z-index: 1000; display: none; box-sizing: border-box;
+  max-height: 340px; overflow: hidden auto; padding: 6px;
+  background: var(--card-bg, #1a1a1a); color: var(--text-color, #e2e8f0);
+  border: 1px solid var(--border-color, #2e2e2e); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .18), 0 2px 6px rgba(0, 0, 0, .08);
+  font-size: 13px;
+}
+.mention-section {
+  padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  color: var(--text-secondary, #94a3b8);
+}
+.mention-item {
+  display: flex; align-items: center; gap: 10px; min-height: 34px;
+  padding: 6px 10px; border-radius: 8px; cursor: pointer;
+}
+.mention-item.is-active { background: var(--tint-bg, rgba(139, 120, 240, .12)); }
+.mention-icon {
+  flex: none; width: 26px; height: 26px; border-radius: 7px; display: inline-flex;
+  align-items: center; justify-content: center; font-size: 12px;
+  background: rgba(127, 127, 127, .1); color: var(--calm-icon, #8a8f9c);
+}
+.mention-item.is-active .mention-icon { color: var(--primary-color, #8b78f0); }
+.mention-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mention-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.mention-name mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--tint-border, rgba(139,120,240,.5)); }
+.mention-sub { font-size: 12px; color: var(--text-secondary, #94a3b8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-meta { flex: none; font-size: 11.5px; color: var(--text-secondary, #94a3b8); white-space: nowrap; }
+.mention-note { padding: 8px 10px; font-size: 12.5px; color: var(--text-secondary, #94a3b8); }
+.mention-footer {
+  display: flex; gap: 14px; margin: 4px -6px -6px; padding: 7px 14px;
+  border-top: 1px solid var(--border-color, #2e2e2e);
+  font-size: 11px; color: var(--text-secondary, #94a3b8);
+}
+.mention-footer kbd {
+  display: inline-block; min-width: 14px; margin-right: 3px; padding: 0 4px;
+  border: 1px solid var(--border-color, #2e2e2e); border-radius: 4px;
+  font: inherit; font-size: 10.5px; text-align: center;
+}
+
+/* Referenced documents, shown as chips above the message box. */
+.input-mention-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.mention-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 260px;
+  height: 28px; padding: 0 4px 0 9px; box-sizing: border-box;
+  background: var(--tint-bg, rgba(139, 120, 240, .12));
+  border: 1px solid var(--tint-border, rgba(139, 120, 240, .28));
+  border-radius: 8px; color: var(--tint-text, #cbc1fd); font-size: 12.5px; font-weight: 500;
+}
+.mention-chip i { font-size: 11px; opacity: .8; }
+.mention-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-chip-remove {
+  flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px;
+  background: transparent; color: inherit; opacity: .6; cursor: pointer; font-size: 15px; line-height: 1;
+}
+.mention-chip-remove:hover { opacity: 1; background: rgba(127, 127, 127, .15); }
+
+/* The same references inside a sent message. */
+.msg-file-chip {
+  display: inline-flex; align-items: center; gap: 5px; margin: 2px 2px 2px 0;
+  padding: 1px 8px; border-radius: 6px; vertical-align: baseline;
+  background: var(--card-bg, rgba(255, 255, 255, .6)); border: 1px solid var(--tint-border, rgba(139,120,240,.28));
+  font-size: .92em; font-weight: 500; white-space: nowrap; cursor: pointer; color: inherit;
+}
+.msg-file-chip i { font-size: .8em; opacity: .7; }
+.msg-file-chip:hover { border-color: var(--primary-color, #8b78f0); }
+/* Long document names truncate inside the bubble instead of widening it. */
+.msg-file-chip {
+  display: inline-block; max-width: 100%; box-sizing: border-box;
+  overflow: hidden; text-overflow: ellipsis; vertical-align: bottom;
+}
+.msg-file-chip i { margin-right: 5px; }
+
+/* Screens in the conversation: a row of small thumbnails. Click one to open it full
+   screen; ← → and the screen's own linked buttons move between screens there. */
+.page-preview-strip { display:flex; flex-wrap:wrap; gap:12px; max-width:760px; margin:10px 0 16px; }
+.page-preview-short { display:none; }
+.page-preview-strip .page-preview-card:not(.is-full) { width:232px; margin:0; cursor:pointer; transition:border-color .15s, box-shadow .15s; }
+.page-preview-strip .page-preview-card:not(.is-full):hover { border-color:var(--primary-color, #7c3aed); box-shadow:0 4px 14px rgba(15,23,42,.08); }
+.page-preview-strip .page-preview-card:not(.is-full) .page-preview-head { order:2; border-bottom:0; border-top:1px solid var(--border-color, #e5e7eb); padding:8px 10px; }
+.page-preview-strip .page-preview-card:not(.is-full) { display:flex; flex-direction:column; }
+.page-preview-strip .page-preview-card:not(.is-full) .page-preview-head > i,
+.page-preview-strip .page-preview-card:not(.is-full) .page-preview-name,
+.page-preview-strip .page-preview-card:not(.is-full) .page-preview-btn,
+.page-preview-strip .page-preview-card:not(.is-full) .page-preview-fidelity { display:none; }
+.page-preview-strip .page-preview-card:not(.is-full) .page-preview-short { display:block; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; font-weight:500; color:var(--text-color, #1e293b); }
+.page-preview-strip .page-preview-card:not(.is-full) .page-preview-body { order:1; position:relative; height:145px; }
+.page-preview-strip .page-preview-card:not(.is-full).is-collapsed .page-preview-body { display:block; }
+.page-preview-strip .page-preview-card:not(.is-full) .page-preview-body::after { content:""; position:absolute; inset:0; }

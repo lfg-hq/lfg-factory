@@ -30,6 +30,7 @@ export async function buildMcpTools(grant: TurnGrant): Promise<Record<string, an
   if (grant.projectId) {
     const [project] = await db.select({ publicId: projects.projectId }).from(projects).where(eq(projects.id, grant.projectId)).limit(1);
     Object.assign(tools, (await import("./tools/note-tools.ts")).noteTools({ projectId: grant.projectId, userId: grant.userId }));
+    Object.assign(tools, (await import("./tools/comment-tools.ts")).commentTools({ projectId: grant.projectId, userId: grant.userId }));
     if (project) tools.linkTicketDocuments = linkTicketDocumentsTool({ projectId: grant.projectId, publicProjectId: project.publicId, userId: grant.userId });
     if (project) Object.assign(tools, await previewTools(grant, project.publicId));
   }
@@ -46,10 +47,10 @@ async function previewTools(grant: TurnGrant, publicProjectId: string): Promise<
   const { previewDiagnosticsTool } = await import("./tools/preview-diagnostics.ts");
   const { previewActionTool } = await import("./tools/preview-action-tools.ts");
   const ctx = { projectId, publicProjectId, userId: grant.userId, conversationId: grant.conversationId };
+  const { cloudOnlyTools } = await import("../services/preview-where.ts");
   return {
-    ...(await createPreviewInspectTool({ projectId })),
+    ...cloudOnlyTools({ ...(await createPreviewInspectTool({ projectId })), runInPreview: createPreviewRunTool(ctx) }, grant.userId, projectId),
     getPreviewDiagnostics: previewDiagnosticsTool({ projectId, publicProjectId, userId: grant.userId }),
-    runInPreview: createPreviewRunTool(ctx),
     handlePreview: previewActionTool(ctx),
   };
 }

@@ -470,7 +470,7 @@ export function TicketsListPage({ user, project, stages, tickets, epics = [], ex
     body.embed-drawer .drawer-resize-handle { display: none !important; }
   </style>
 <link rel="stylesheet" href="/public/css/build-notifications.css?v=4" />
-  <link rel="stylesheet" href="/public/css/calm.css?v=2" />
+  <link rel="stylesheet" href="/public/css/calm.css?v=5" />
 </head>
 <body data-user-id="${user.id}" data-project-id="${project.projectId}"${embed ? ' class="embed-drawer"' : ""}>
 
@@ -931,9 +931,10 @@ export function TicketsListPage({ user, project, stages, tickets, epics = [], ex
 <script src="/public/js/sidebar-chats.js?v=20260908-initials"></script>
 <script src="/public/js/sharing.js"></script>
 <!-- Shared preview component — the SAME one the main chat Preview panel uses. -->
-<link rel="stylesheet" href="/public/css/ticket-action-phases.css?v=20261022-checks-view" />
-<script src="/public/js/ticket-action-phases.js?v=20261022-followup-logs2"></script>
-<script src="/public/js/preview-tab.js?v=20261005-start-state"></script>
+<link rel="stylesheet" href="/public/css/ticket-action-phases.css?v=20261126-not-checked2" />
+<script src="/public/js/ticket-action-phases.js?v=20261126-not-checked2"></script>
+<script src="/public/js/computer-signin.js?v=20261202"></script>
+<script src="/public/js/preview-tab.js?v=20261203-surface"></script>
 <script>
   const PROJECT_ID = document.body.dataset.projectId;
   let _currentTicketId = null;
@@ -2676,6 +2677,8 @@ export function TicketsListPage({ user, project, stages, tickets, epics = [], ex
             setChatBusyUI();
           } else if (msg.type === 'ticket_status') {
             handleTicketStatus(msg);
+          } else if (msg.type === 'runner_agents') {
+            if (window.ComputerSignIn) window.ComputerSignIn.onAgents(msg);
           } else if (msg.type === 'preview_status') {
             if (window.PreviewTab && window.PreviewTab.onStatus) window.PreviewTab.onStatus(msg);
           } else if (msg.type === 'preview_log') {

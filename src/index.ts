@@ -20,7 +20,7 @@ import { serveStatic } from "hono/bun";
 import { env } from "./config/env.ts";
 import landing from "./routes/landing.ts";
 import authRoutes from "./routes/auth.ts";
-import { ventureApi, venturePages, ventureAuth, handleGoogleCallback, watchCapacity } from "./venture/index.ts";
+import { ventureApi, venturePages, ventureAuth, ventureMcp, handleGoogleCallback, watchCapacity } from "./venture/index.ts";
 import chatRoutes from "./routes/chat.ts";
 import instantRoutes from "./routes/instant.ts";
 import projectsRoutes from "./routes/projects.ts";
@@ -72,6 +72,7 @@ import { agentRoles, modelSelections } from "./db/schema/chat.ts";
 import { eq } from "drizzle-orm";
 import { onOpen, onClose, onMessage } from "./ws/chat-handler.ts";
 import type { WsData } from "./ws/types.ts";
+import { surfaceOf, withSurface } from "./services/surface.ts";
 import { DEFAULT_MODEL_KEY } from "./ai/provider.ts";
 
 const app = new Hono();
@@ -254,6 +255,7 @@ app.route("/", authRoutes);
 app.route("/", ventureAuth);
 app.route("/", desktopRoutes);
 app.route("/", mcpServer);
+app.route("/", ventureMcp);
 app.route("/", landing);
 app.route("/", venturePages);
 app.route("/api/venture", ventureApi);
@@ -383,6 +385,15 @@ async function handleFetch(req: Request, server: import("bun").Server<WsData>): 
     return trackAuthRequest(req, () => handleAuthRequest(req, url));
   }
 
+  // LFG Desktop posts a build's recorded walkthrough with its device token.
+  const walkthrough = url.pathname.match(/^\/api\/runner\/jobs\/([A-Za-z0-9-]{1,64})\/walkthrough$/);
+  if (walkthrough && req.method === "POST") {
+    const device = await authenticateRunnerToken(req.headers.get("authorization")?.replace(/^Bearer\s+/i, ""));
+    if (!device) return new Response("Unauthorized", { status: 401 });
+    const { handleWalkthroughUpload } = await import("./services/runner/walkthrough.ts");
+    return handleWalkthroughUpload(req, walkthrough[1]!, { id: device.id, name: device.name });
+  }
+
   // LFG Desktop runners: device-token auth (no browser session), outbound from the laptop.
   if (url.pathname === "/ws/runner") {
     const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
@@ -436,7 +447,7 @@ async function handleFetch(req: Request, server: import("bun").Server<WsData>): 
     const projectId = url.searchParams.get("project_id") || undefined;
 
     const upgraded = server.upgrade(req, {
-      data: { sessionId, userId, conversationId, projectId },
+      data: { sessionId, userId, conversationId, projectId, surface: surfaceOf(req.headers) },
     });
 
     if (upgraded) return undefined as unknown as Response;
@@ -513,13 +524,16 @@ export default {
   // Long-running endpoints (Mags VM provisioning, Claude CLI install) can take
   // 60-300s. Disable Bun's default 10s idle timeout.
   idleTimeout: 0,
+  // A build walkthrough's recorded frames from LFG Desktop (up to 15 minutes of video).
+  maxRequestBodySize: 320 * 1024 * 1024,
 
-  fetch: handleFetch,
+  // Every request knows whether it came from LFG Desktop or a browser (services/surface.ts).
+  fetch: (req: Request, server: import("bun").Server<WsData>) => withSurface(surfaceOf(req.headers), () => handleFetch(req, server)),
 
   websocket: {
     open: (ws: import("bun").ServerWebSocket<WsData>) => ws.data.screen ? screenRelay.open(ws) : ws.data.board ? boardSockets.open(ws) : ws.data.runner ? void runnerOpened(runnerConn(ws)).catch(console.error) : onOpen(ws),
     close: (ws: import("bun").ServerWebSocket<WsData>) => ws.data.screen ? screenRelay.close(ws) : ws.data.board ? boardSockets.close(ws) : ws.data.runner ? runnerClosed(runnerConn(ws)) : onClose(ws),
     message: (ws: import("bun").ServerWebSocket<WsData>, data: string | Buffer) =>
-      ws.data.screen ? screenRelay.message(ws, data) : ws.data.board ? boardSockets.message(ws, data) : ws.data.runner ? runnerMessage(runnerConn(ws), data).catch(e => console.error("[runner] message failed:", e)) : onMessage(ws, data),
+      ws.data.screen ? screenRelay.message(ws, data) : ws.data.board ? boardSockets.message(ws, data) : ws.data.runner ? runnerMessage(runnerConn(ws), data).catch(e => console.error("[runner] message failed:", e)) : withSurface(ws.data.surface ?? "web", () => onMessage(ws, data)),
   },
 };

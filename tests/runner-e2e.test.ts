@@ -48,6 +48,9 @@ const bare = join(root, "origin.git");
 const fakeClaude = join(root, "claude");
 let token = "";
 
+// These run as LFG Desktop would: work goes to the computer.
+(await import("../src/services/surface.ts"))._setDefaultSurfaceForTests("desktop");
+
 beforeAll(async () => {
   await db.insert(users).values({ id: "erin", name: "Erin", email: "erin@example.com" });
   token = (await hub.createRunnerDevice("erin", "Erin's Mac")).token;
@@ -186,3 +189,6 @@ test("a wrong token is told it's unauthorized and stops retrying", async () => {
   await waitFor(async () => states.includes("unauthorized") || null, 5_000);
   runner.stop();
 });
+
+import { afterAll as resetSurfaceAfterAll } from "bun:test";
+resetSurfaceAfterAll(async () => (await import("../src/services/surface.ts"))._setDefaultSurfaceForTests(undefined));

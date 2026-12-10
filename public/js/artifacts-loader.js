@@ -2450,11 +2450,16 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
 
                     renderTickets();
-                    if (data.hasMore) {
-                        const more = document.createElement('button'); more.type = 'button'; more.className = 'btn btn-secondary';
-                        more.textContent = `Load 20 more (${tickets.length} loaded; filters apply to loaded tickets)`;
-                        more.onclick = () => { more.disabled = true; this.loadTickets(projectId, true); };
-                        ticketsTab.prepend(more);
+                    if (data.hasMore && 'IntersectionObserver' in window) {
+                        const sentinel = document.createElement('div');
+                        sentinel.style.height = '40px';
+                        ticketsTab.append(sentinel);
+                        const obs = new IntersectionObserver((entries) => {
+                            if (!entries.some(e => e.isIntersecting)) return;
+                            obs.disconnect();
+                            this.loadTickets(projectId, true);
+                        }, { rootMargin: '200px' });
+                        obs.observe(sentinel);
                     }
                 })
                 .catch(error => {
@@ -2981,27 +2986,27 @@ document.addEventListener('DOMContentLoaded', function() {
                                         <div class="filter-options">
                                             <div class="filter-group">
                                                 <select id="status-filter" class="checklist-filter-dropdown">
-                                                    <option value="all">All Statuses</option>
+                                                    <option value="all">Any status</option>
                                                     ${statuses.map(status => `<option value="${status}">${status.replace('_', ' ').charAt(0).toUpperCase() + status.replace('_', ' ').slice(1)}</option>`).join('')}
                                                 </select>
                                                 <select id="role-filter" class="checklist-filter-dropdown">
-                                                    <option value="all">All Assigned</option>
+                                                    <option value="all">Anyone</option>
                                                     ${roles.map(role => `<option value="${role}">${role.charAt(0).toUpperCase() + role.slice(1)}</option>`).join('')}
                                                 </select>
                                                 ${sourceDocuments.length > 0 ? `
                                                 <select id="file-filter" class="checklist-filter-dropdown">
-                                                    <option value="all">All Files</option>
+                                                    <option value="all">Any document</option>
                                                     ${sourceDocuments.map(doc => `<option value="${doc.id}">${doc.name}</option>`).join('')}
                                                 </select>
                                                 ` : ''}
                                                 ${currentConversationId ? `
                                                 <select id="conversation-filter" class="checklist-filter-dropdown">
-                                                    <option value="all">All Tickets</option>
-                                                    <option value="current">This Chat Only</option>
+                                                    <option value="all">All chats</option>
+                                                    <option value="current">This chat</option>
                                                 </select>
                                                 ` : ''}
                                                 <select id="epic-filter" class="checklist-filter-dropdown" title="Filter by epic">
-                                                    <option value="all">All Epics</option>
+                                                    <option value="all">All epics</option>
                                                     ${epicOptions.map(e => `<option value="${e.id}">${e.label}</option>`).join('')}
                                                     <option value="__none__">No epic</option>
                                                 </select>
@@ -3078,17 +3083,32 @@ document.addEventListener('DOMContentLoaded', function() {
                         </div>
                     `;
 
+                    // An append re-renders the whole list; keep the reader where they were.
+                    const keepTop = append ? (checklistTab.querySelector('.checklist-container')?.scrollTop || 0) : 0;
                     checklistTab.innerHTML = checklistHTML;
+                    if (keepTop) requestAnimationFrame(() => { const list = checklistTab.querySelector('.checklist-container'); if (list) list.scrollTop = keepTop; });
                     window.TicketMap?.mount(projectId, checklistTab);
+                    // Older tickets load on their own when you scroll to the end of the
+                    // list, 20 at a time. No banner, no button. The list scrolls inside
+                    // .checklist-container, so watch that, not the page.
                     if (data.hasMore) {
-                        const paging = document.createElement('div');
-                        paging.style.cssText = 'padding:12px;display:flex;align-items:center;gap:12px;color:var(--text-secondary);font-size:12px';
-                        const hint = document.createElement('span');
-                        hint.textContent = `${checklist.length} tickets loaded. Filters apply to loaded tickets.`;
-                        const more = document.createElement('button');
-                        more.type = 'button'; more.className = 'btn btn-secondary'; more.textContent = 'Load 20 more';
-                        more.onclick = () => { more.disabled = true; more.textContent = 'Loading…'; this.loadChecklist(projectId, true); };
-                        paging.append(hint, more); checklistTab.prepend(paging);
+                        const list = checklistTab.querySelector('.checklist-container');
+                        if (list) {
+                            let asked = false;
+                            const more = () => {
+                                if (asked || !list.isConnected) return;
+                                asked = true;
+                                list.removeEventListener('scroll', onScroll);
+                                list.removeEventListener('wheel', onWheel);
+                                this.loadChecklist(projectId, true);
+                            };
+                            const nearEnd = () => list.scrollTop + list.clientHeight >= list.scrollHeight - 200;
+                            const onScroll = () => { if (nearEnd()) more(); };
+                            // A short (filtered) list can't scroll; a downward wheel at the end still asks.
+                            const onWheel = (e) => { if (e.deltaY > 0 && nearEnd()) more(); };
+                            list.addEventListener('scroll', onScroll, { passive: true });
+                            list.addEventListener('wheel', onWheel, { passive: true });
+                        }
                     }
 
                     // Get filter elements and content container
@@ -3258,7 +3278,9 @@ document.addEventListener('DOMContentLoaded', function() {
                             s = (s || 'open').toLowerCase();
                             if (/(done|complete|closed|merged)/.test(s)) return '#22c55e';
                             if (/(progress|building|active|running)/.test(s)) return '#3b82f6';
-                            if (/review/.test(s)) return '#a855f7';
+                            // Built and waiting for your review: green, like done, so the
+                            // list reads gray (todo) / blue (building) / green / red.
+                            if (/review/.test(s)) return '#22c55e';
                             if (/(block|fail)/.test(s)) return '#ef4444';
                             return isLightTheme ? '#cbd0d8' : '#5b6472';
                         };
@@ -3420,7 +3442,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <div class="checklist-card ${statusClass} lfg-row" data-id="${item.id}" data-in-group="${lfgCurGid}">
                                     <input type="checkbox" class="ticket-select-checkbox" data-ticket-id="${item.id}" style="display: none; width: 14px; height: 14px; accent-color: #8b5cf6; cursor: pointer;" onclick="event.stopPropagation();">
                                     ${lfgMarker}
-                                    ${lfgKey ? `<span class="ticket-key" style="display:inline-block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:700;color:#8b5cf6;background:rgba(139,92,246,0.12);border:1px solid rgba(139,92,246,0.25);border-radius:5px;padding:1px 6px;">${modalHelpers.escapeHtml(lfgKey)}</span>` : ''}
+                                    ${lfgKey ? `<span class="ticket-key" style="display:inline-block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:700;color:${isLightTheme ? '#5b6472' : '#aab2bf'};background:${isLightTheme ? '#f1f3f5' : 'rgba(255,255,255,0.06)'};border:1px solid ${isLightTheme ? '#e3e6ea' : 'rgba(255,255,255,0.1)'};border-radius:5px;padding:1px 6px;">${modalHelpers.escapeHtml(lfgKey)}</span>` : ''}
                                     <span class="lfg-row-title" title="${modalHelpers.escapeHtml(item.name || 'Untitled Item')}">${modalHelpers.escapeHtml(item.name || 'Untitled Item')}</span>
                                     ${lfgBuildChip}
                                     <span class="priority-badge ${priorityClass} ${isStatusHighlighted ? 'filter-active' : ''}">${modalHelpers.escapeHtml(item.priority || 'Medium')}</span>
@@ -6780,6 +6802,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     '<i class="fas fa-book-open" style="color:' + muted + ';font-size:13px;"></i>' +
                     '<span style="font-weight:600;font-size:14px;color:' + heading + ';flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
                       (title || 'Document') + '</span>' +
+                    '<button id="lfg-read-comments" hidden style="display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid ' + border +
+                      ';border-radius:7px;color:' + heading + ';cursor:pointer;padding:5px 10px;font-size:12px;"><i class="fas fa-comments"></i><span>Comments</span></button>' +
                     '<span style="font-size:11px;color:' + muted + ';white-space:nowrap;">Esc to close</span>' +
                     '<button id="lfg-read-close" aria-label="Close read mode" style="background:transparent;border:none;color:' + muted +
                       ';cursor:pointer;padding:4px 6px;font-size:15px;line-height:1;">&times;</button>' +
@@ -6789,7 +6813,31 @@ document.addEventListener('DOMContentLoaded', function() {
                 '</div>';
 
             document.body.appendChild(overlay);
-            overlay.querySelector('#lfg-read-body').appendChild(source.cloneNode(true));
+            const readCopy = source.cloneNode(true);
+            // The live document is an editor; the read view is a quiet copy of it.
+            readCopy.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+            readCopy.removeAttribute('id');
+            // The copy carries the original's "selection already wired" flag; it needs its own.
+            readCopy.removeAttribute('data-comment-selection-bound');
+            // Highlights are drawn fresh below, so they can be clicked here too.
+            readCopy.querySelectorAll('mark.comment-highlight').forEach(m => m.replaceWith(...m.childNodes));
+            overlay.querySelector('#lfg-read-body').appendChild(readCopy);
+
+            // Comments work here as in the sidebar: select text to comment, click a
+            // highlight or the Comments button to open the thread panel beside the page.
+            const commentsBtn = overlay.querySelector('#lfg-read-comments');
+            const canComment = !!(window.DocumentComments && window.DocumentComments.attach(readCopy));
+            if (canComment) {
+                document.body.classList.add('lfg-reading');
+                const paintCount = () => {
+                    const n = window.DocumentComments.unresolvedCount();
+                    commentsBtn.querySelector('span').textContent = n ? 'Comments (' + n + ')' : 'Comments';
+                };
+                window.DocumentComments.onChange = paintCount;
+                paintCount();
+                commentsBtn.hidden = false;
+                commentsBtn.addEventListener('click', () => window.DocumentComments.toggle());
+            }
 
             // Wider measure and comfortable spacing for reading, scoped to the modal.
             const style = document.createElement('style');
@@ -6813,6 +6861,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
             function close() {
                 document.removeEventListener('keydown', onKey);
+                if (canComment) {
+                    window.DocumentComments.detach(readCopy);
+                    window.DocumentComments.onChange = null;
+                    document.body.classList.remove('lfg-reading');
+                }
                 document.body.style.overflow = prevOverflow;
                 overlay.style.opacity = '0';
                 setTimeout(function() {
@@ -6821,7 +6874,15 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (prevFocus && prevFocus.focus) prevFocus.focus();
                 }, 160);
             }
-            function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
+            function onKey(e) {
+                if (e.key !== 'Escape') return;
+                // An expanded diagram (a modal dialog) closes first, on its own.
+                if (document.querySelector('dialog[open]')) return;
+                e.stopPropagation();
+                const pop = document.getElementById('comment-input-popover');
+                if (pop) { pop.remove(); return; }
+                close();
+            }
 
             overlay.addEventListener('click', function(e) { if (e.target === overlay) close(); });
             overlay.querySelector('#lfg-read-close').addEventListener('click', close);
@@ -7023,19 +7084,57 @@ document.addEventListener('DOMContentLoaded', function() {
             let currentEpic = '';   // '' = all, '__none__' = docs not linked to any epic
             let searchTimeout = null;
             const collapsedDocGroups = new Set();
+            // A document shows its own full name. Only a bare generic name ("Requirements",
+            // "PRD", "Technical analysis") is given its epic, so every row says what it is.
+            const GENERIC_DOC_NAMES = /^(prd|requirements?|product requirements( doc(ument)?)?|tech(nical)?[ _]analysis|design( language)?|spec(ification)?|preview|document|untitled( document)?)$/i;
             const displayDocumentName = (file, epic) => {
-                const original = file.name || file.type_display || 'Untitled document';
-                if (!epic?.epicName) return original;
-                // Only remove a matching epic prefix/suffix; preserve distinctive titles.
-                const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                const epicPattern = epic.epicName.split(/[\s—–-]+/).filter(Boolean).map(escape).join('[\\s—–-]+');
-                let name = original.replace(new RegExp('^' + epicPattern + '(?:[\\s—–:|-]+|$)', 'i'), '')
-                    .replace(new RegExp('[\\s—–:|-]+' + epicPattern + '$', 'i'), '').trim();
-                if (!name) name = file.type === 'page_preview' ? 'Preview' : original;
-                return /^prd$/i.test(name) ? 'Requirements' : name;
+                const original = String(file.name || file.type_display || 'Untitled document').trim();
+                const cleaned = original.replace(/\s*\(?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\)?\s*$/i, '').trim() || original;
+                const named = /^prd$/i.test(cleaned) ? 'Requirements' : cleaned;
+                const ctx = epic || (file.epics || [])[0];
+                if (GENERIC_DOC_NAMES.test(original) && ctx?.epicName) return ctx.epicName + ' — ' + named;
+                return named;
             };
 
-            
+            // Group by epic (folders) or a plain newest-first list. Remembered per browser.
+            let docListMode = 'epic';
+            try { if (localStorage.getItem('lfg-docs-view') === 'list') docListMode = 'list'; } catch (_) {}
+            // One small two-icon switch: folders by epic, or one flat list. The panel can
+            // be set up more than once, so drop any switch left from before first.
+            document.getElementById('file-view-mode')?.remove();
+            const fileViewMode = document.createElement('div');
+            fileViewMode.id = 'file-view-mode';
+            fileViewMode.className = 'file-view-mode';
+            fileViewMode.setAttribute('role', 'group');
+            fileViewMode.setAttribute('aria-label', 'How to show documents');
+            const viewButton = (mode, icon, label) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.dataset.mode = mode;
+                b.title = label;
+                b.setAttribute('aria-label', label);
+                b.innerHTML = '<i class="fas ' + icon + '" aria-hidden="true"></i>';
+                return b;
+            };
+            fileViewMode.append(viewButton('epic', 'fa-folder', 'Group by epic'), viewButton('list', 'fa-list', 'Plain list'));
+            const docSubtitle = () => {
+                const sub = document.querySelector('#filebrowser .filebrowser-subtitle');
+                if (sub) sub.textContent = docListMode === 'list' ? 'All documents · Newest first' : 'Grouped by epic · Newest first';
+                fileViewMode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === docListMode)));
+            };
+            // Sits in the title row beside refresh, so the filter row stays one line.
+            if (refreshButton && refreshButton.parentNode) refreshButton.before(fileViewMode);
+            else if (fileEpicFilter && fileEpicFilter.parentNode) fileEpicFilter.after(fileViewMode);
+            docSubtitle();
+            fileViewMode.addEventListener('click', function(e) {
+                const b = e.target.closest('button[data-mode]');
+                if (!b || b.dataset.mode === docListMode) return;
+                docListMode = b.dataset.mode === 'list' ? 'list' : 'epic';
+                try { localStorage.setItem('lfg-docs-view', docListMode); } catch (_) {}
+                docSubtitle();
+                fetchFiles(1);
+            });
+
             // Function to fetch and display files
             const fetchFiles = (page = 1) => {
                 // Keep the list on screen while it refreshes; the spinner is only for the
@@ -7121,13 +7220,26 @@ document.addEventListener('DOMContentLoaded', function() {
                             return (e.epicKey ? e.epicKey + ' · ' : '') + e.epicName;
                         };
                         const isDesign = f => f.type === 'page_preview';
+                        // Newest first, everywhere. Docs not linked to any epic sit at the
+                        // top level, not in an "Unassigned" folder; epic groups follow,
+                        // ordered by their newest document.
+                        const docTime = f => new Date(f.updated_at || f.created_at || 0).getTime() || 0;
+                        const groupKey = f => (isDesign(f) ? 'design:' : '') + (((currentEpic && currentEpic !== '__none__'
+                            ? (f.epics || []).find(e => e.epicId === currentEpic) : null) || (f.epics || [])[0])?.epicId || '__none__');
+                        const groupNewest = new Map();
+                        for (const f of data.files) {
+                            const k = groupKey(f);
+                            groupNewest.set(k, Math.max(groupNewest.get(k) || 0, docTime(f)));
+                        }
+                        const isLoose = f => !(f.epics && f.epics.length);
+                        const listMode = docListMode === 'list';
                         data.files.sort((a, b) => {
                             if (isDesign(a) !== isDesign(b)) return isDesign(a) ? 1 : -1;
-                            const al = docEpicLabel(a), bl = docEpicLabel(b);
-                            if (al === bl) return 0;
-                            if (al === 'No epic') return 1;
-                            if (bl === 'No epic') return -1;
-                            return (new Date(b.epics?.[0]?.epicCreatedAt || 0) - new Date(a.epics?.[0]?.epicCreatedAt || 0)) || bl.localeCompare(al, undefined, {numeric:true});
+                            if (listMode) return docTime(b) - docTime(a);
+                            if (isLoose(a) !== isLoose(b)) return isLoose(a) ? -1 : 1;
+                            const ak = groupKey(a), bk = groupKey(b);
+                            if (ak !== bk) return (groupNewest.get(bk) - groupNewest.get(ak)) || docEpicLabel(b).localeCompare(docEpicLabel(a), undefined, {numeric:true});
+                            return docTime(b) - docTime(a);
                         });
                         const folderHeader = (title, keyText, count, isEpic = false) => {
                             const header = document.createElement('summary');
@@ -7190,7 +7302,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 if (designFolder.open) collapsedDocGroups.add('design-root-open');
                                 else collapsedDocGroups.delete('design-root-open');
                             });
-                            const summary = folderHeader('Design Previews', '', data.files.filter(isDesign).length);
+                            const summary = folderHeader('Screens', '', data.files.filter(isDesign).length);
                             designFolder.appendChild(summary);
                             fileBrowserList.appendChild(designFolder);
                         }
@@ -7203,7 +7315,19 @@ document.addEventListener('DOMContentLoaded', function() {
                             const epic = (currentEpic && currentEpic !== '__none__'
                                 ? file.epics?.find(e => e.epicId === currentEpic) : null) || file.epics?.[0];
                             const groupId = (isDesign(file) ? 'design:' : '') + (epic?.epicId || '__none__');
-                            if (groupId !== curDocGroup) {
+                            if (listMode || isLoose(file)) {
+                                // No epic folder: reuse one plain container so the rows sit
+                                // flush with the group headers. Screens always stay inside
+                                // the Screens folder, even in the plain list.
+                                const looseKey = isDesign(file) ? '__loose_screens__' : '__loose__';
+                                if (curDocGroup !== looseKey) {
+                                    curDocGroup = looseKey;
+                                    groupBody = document.createElement('div');
+                                    groupBody.className = 'document-loose-files';
+                                    (isDesign(file) ? designFolder : fileBrowserList).appendChild(groupBody);
+                                    groupCount = null;
+                                }
+                            } else if (groupId !== curDocGroup) {
                                 curDocGroup = groupId;
                                 groupSize = 0;
                                 const group = document.createElement('details');
@@ -7221,8 +7345,10 @@ document.addEventListener('DOMContentLoaded', function() {
                                 group.append(hdr, groupBody);
                                 (isDesign(file) ? designFolder : fileBrowserList).appendChild(group);
                             }
-                            groupCount.textContent = String(++groupSize);
-                            groupCount.setAttribute('aria-label', groupSize + ' documents on this page');
+                            if (groupCount) {
+                                groupCount.textContent = String(++groupSize);
+                                groupCount.setAttribute('aria-label', groupSize + ' documents on this page');
+                            }
                             const icon = getFileIcon(file.type);
                             const typeClass = `file-type-${file.type}`;
                             
@@ -7541,7 +7667,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     const label = (e.epicKey ? e.epicKey + ' · ' : '') + e.name;
                     html += `<option value="${e.id}">${label}</option>`;
                 });
-                html += '<option value="__none__">Unassigned</option>';
+                html += '<option value="__none__">Not in an epic</option>';
                 fileEpicFilter.innerHTML = html;
                 fileEpicFilter.value = prev || '';
                 let targets = document.getElementById('doc-epic-drop-targets');
@@ -7765,6 +7891,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     window.closeVersionDrawer();
                 }
 
+                // Save and close the document being edited before replacing it.
+                if (window.DocEditor) window.DocEditor.destroy();
+
                 // Show the viewer immediately with a loading state so the click feels
                 // responsive even when the content fetch is slow.
                 fileBrowserMain.style.display = 'none';
@@ -7898,15 +8027,12 @@ document.addEventListener('DOMContentLoaded', function() {
                         });
                     }
                     
-                    // Reset editor state
-                    if (window.currentWysiwygEditor) {
-                        window.currentWysiwygEditor = null;
-                    }
                     window.currentFileData = {
                         fileId: fileId,
                         fileName: data.name || fileName,
                         content: data.content || '',
-                        type: data.type
+                        type: data.type,
+                        updatedAt: data.updatedAt || null
                     };
                     
                     // Render markdown content
@@ -7937,15 +8063,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         `;
                         
 
-                        // Edit button with full text
-                        const editButton = document.createElement('button');
-                        editButton.id = 'viewer-edit';
-                        editButton.style.cssText = buttonStyle + 'padding: 6px; gap: 6px;';
-                        editButton.innerHTML = '<i class="fas fa-edit"></i>';
-                        editButton.title = 'Edit full text';
-                        editButton.onmouseover = function() { this.style.color = 'var(--text-color)'; };
-                        editButton.onmouseout = function() { this.style.color = 'var(--text-secondary)'; };
-                        editButton.addEventListener('click', () => enableEditMode());
+                        // No Edit button: markdown documents are edited in place (DocEditor).
+                        // Raw markdown lives in the ⋮ menu as a fallback.
                         
                         // Copy button
                         const copyButton = document.createElement('button');
@@ -8180,6 +8299,19 @@ document.addEventListener('DOMContentLoaded', function() {
                             showVersionHistory(currentFileId);
                         });
                         
+                        // Raw markdown fallback — for text documents only, not page previews.
+                        if (data.type !== 'page_preview') {
+                            const rawOption = document.createElement('button');
+                            rawOption.style.cssText = versionOption.style.cssText;
+                            rawOption.innerHTML = '<i class="fas fa-file-code"></i> Edit markdown';
+                            rawOption.onmouseover = function() { this.style.background = '#2a2a2a'; };
+                            rawOption.onmouseout = function() { this.style.background = 'transparent'; };
+                            rawOption.addEventListener('click', () => {
+                                dropdownMenu.style.display = 'none';
+                                openRawMarkdownEditor();
+                            });
+                            dropdownMenu.appendChild(rawOption);
+                        }
                         dropdownMenu.appendChild(versionOption);
                         dropdownMenu.appendChild(downloadOption);
                         dropdownMenu.appendChild(deleteOption);
@@ -8216,7 +8348,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
                         // Append buttons to actions container
                         viewerActions.appendChild(readButton);
-                        viewerActions.appendChild(editButton);
                         viewerActions.appendChild(copyButton);
                         viewerActions.appendChild(optionsWrapper);
                         
@@ -8306,6 +8437,18 @@ document.addEventListener('DOMContentLoaded', function() {
                         // Use marked.js if available, otherwise basic rendering
                         if (typeof marked !== 'undefined') {
                             viewerMarkdown.innerHTML = marked.parse(cleanedContent);
+                            // Swap the static render for the live editor once it loads; if
+                            // it can't, the rendered markdown above simply stays.
+                            if (window.DocEditor) {
+                                window.DocEditor.mount(viewerMarkdown, {
+                                    fileId: fileId,
+                                    projectId: projectId,
+                                    title: data.name || fileName,
+                                    type: data.type,
+                                    markdown: cleanedContent,
+                                    updatedAt: data.updatedAt || null,
+                                });
+                            }
                         } else {
                             // Simple markdown rendering
                             let renderedContent = escapeHtml(content);
@@ -8378,864 +8521,63 @@ document.addEventListener('DOMContentLoaded', function() {
             };
             window.viewFileContent = viewFileContent;
             
-            // Auto-save functionality
-            let autoSaveTimer = null;
-            let hasUnsavedChanges = false;
-            
-            // Function to perform auto-save
-            const performAutoSave = async () => {
-                if (hasUnsavedChanges && window.currentWysiwygEditor) {
-                    await saveFileContent(true); // true indicates auto-save
-                    hasUnsavedChanges = false;
-                }
-            };
-            
-            // Start auto-save timer
-            const startAutoSave = () => {
-                // Clear existing timer
-                if (autoSaveTimer) {
-                    clearInterval(autoSaveTimer);
-                }
-                
-                // Set up auto-save every 15 seconds
-                autoSaveTimer = setInterval(performAutoSave, 15000);
-            };
-            
-            // Stop auto-save timer
-            const stopAutoSave = () => {
-                if (autoSaveTimer) {
-                    clearInterval(autoSaveTimer);
-                    autoSaveTimer = null;
-                }
-            };
-            
-            // Create auto-save indicator
-            const createAutoSaveIndicator = () => {
-                const indicator = document.createElement('span');
-                indicator.id = 'auto-save-indicator';
-                indicator.style.cssText = `
-                    display: none;
-                    margin-left: 15px;
-                    font-size: 14px;
-                    color: #10b981;
-                    font-weight: normal;
-                `;
-                
-                // Add to viewer header
-                const viewerTitle = document.getElementById('viewer-title');
-                if (viewerTitle && viewerTitle.parentElement) {
-                    viewerTitle.parentElement.appendChild(indicator);
-                }
-                
-                return indicator;
-            };
-            
-            // Enable edit mode with WYSIWYG editor
-            const enableEditMode = () => {
-                if (!window.currentFileData) return;
-                
+            // Raw markdown fallback (⋮ → Edit markdown). Documents are edited in place by
+            // DocEditor; this is for markup the rich editor doesn't model (HTML blocks,
+            // odd tables) and for plain-text files. Same autosave endpoint.
+            const openRawMarkdownEditor = () => {
+                const file = window.currentFileData;
                 const viewerMarkdown = document.getElementById('viewer-markdown');
-                const viewerContent = document.querySelector('.viewer-content');
-                const fileBrowserViewer = document.getElementById('filebrowser-viewer');
-                
-                if (!viewerMarkdown || !fileBrowserViewer) return;
-                
-                // Create container for WYSIWYG editor
-                const editorContainer = document.createElement('div');
-                editorContainer.id = 'wysiwyg-editor';
-                editorContainer.style.cssText = 'flex: 1; height: calc(100% - 60px); position: relative;';
-                
-                // Hide the viewer-content to avoid nested scrolling
-                if (viewerContent) {
-                    viewerContent.style.display = 'none';
-                }
-                
-                // Insert editor directly in the viewer, after header
-                const viewerHeader = fileBrowserViewer.querySelector('.viewer-header');
-                if (viewerHeader && viewerHeader.nextSibling) {
-                    fileBrowserViewer.insertBefore(editorContainer, viewerHeader.nextSibling);
-                } else {
-                    fileBrowserViewer.appendChild(editorContainer);
-                }
-                
-                // Load Jodit editor if not already loaded
-                if (!window.Jodit) {
-                    // Load Jodit CSS
-                    const joditCss = document.createElement('link');
-                    joditCss.rel = 'stylesheet';
-                    joditCss.href = 'https://unpkg.com/jodit@3.24.9/build/jodit.min.css';
-                    document.head.appendChild(joditCss);
-                    
-                    // Load Jodit JS
-                    const joditScript = document.createElement('script');
-                    joditScript.src = 'https://unpkg.com/jodit@3.24.9/build/jodit.min.js';
-                    joditScript.onload = () => {
-                        setTimeout(() => initializeWysiwygEditor(), 100);
-                    };
-                    document.head.appendChild(joditScript);
-                } else {
-                    // Initialize editor immediately
-                    initializeWysiwygEditor();
-                }
-                
-                // Hide all viewer buttons
-                const editButton = document.getElementById('viewer-edit');
-                const copyButton = document.getElementById('viewer-copy');
-                const versionButton = document.getElementById('viewer-versions');
-                const optionsButton = document.getElementById('viewer-options');
-                
-                if (editButton) editButton.style.display = 'none';
-                if (copyButton) copyButton.style.display = 'none';
-                if (versionButton) versionButton.style.display = 'none';
-                if (optionsButton) optionsButton.style.display = 'none';
-                
-                // Add save and cancel buttons
-                let saveButton = document.getElementById('viewer-save');
-                let cancelButton = document.getElementById('viewer-cancel');
-                
-                if (!saveButton) {
-                    saveButton = document.createElement('button');
-                    saveButton.id = 'viewer-save';
-                    saveButton.className = 'btn btn-sm';
-                    saveButton.style = 'padding: 8px 16px; background: #10b981; color: white; border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px;';
-                    saveButton.innerHTML = '<i class="fas fa-save"></i> Save';
-                    saveButton.title = 'Save changes';
-                    saveButton.addEventListener('click', () => saveFileContent());
-                    const viewerActions = document.getElementById('viewer-actions');
-                    if (viewerActions) viewerActions.appendChild(saveButton);
-                }
-                
-                if (!cancelButton) {
-                    cancelButton = document.createElement('button');
-                    cancelButton.id = 'viewer-cancel';
-                    cancelButton.className = 'btn btn-sm';
-                    cancelButton.style = 'padding: 8px 16px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer; margin-left: 10px; display: flex; align-items: center; gap: 6px;';
-                    cancelButton.innerHTML = '<i class="fas fa-times"></i> Cancel';
-                    cancelButton.title = 'Cancel editing';
-                    cancelButton.addEventListener('click', () => cancelEditMode());
-                    const viewerActionsForCancel = document.getElementById('viewer-actions');
-                    if (viewerActionsForCancel) viewerActionsForCancel.appendChild(cancelButton);
-                }
-                
-                saveButton.style.display = 'inline-block';
-                cancelButton.style.display = 'inline-block';
-            };
-            
-            // Initialize the WYSIWYG editor
-            const initializeWysiwygEditor = () => {
-                const editorContainer = document.getElementById('wysiwyg-editor');
-                if (!editorContainer) return;
-                
-                // Clear the container
-                editorContainer.innerHTML = '';
-                
-                // Create textarea for Jodit
-                const textarea = document.createElement('textarea');
-                textarea.id = 'jodit-editor';
-                editorContainer.appendChild(textarea);
-                
-                // Convert markdown to HTML
-                let initialHTML = window.currentFileData.content;
-                if (window.marked) {
-                    marked.setOptions({
-                        gfm: true,
-                        breaks: true,
-                        tables: true
-                    });
-                    initialHTML = marked.parse(window.currentFileData.content);
-                }
-                
-                // Calculate height to fill the entire viewer area
-                const viewerContainer = document.getElementById('filebrowser-viewer');
-                const viewerHeader = viewerContainer ? viewerContainer.querySelector('.viewer-header') : null;
-                const headerHeight = viewerHeader ? viewerHeader.offsetHeight : 60;
-                // Subtract header height and some padding
-                const viewerHeight = viewerContainer ? viewerContainer.offsetHeight - headerHeight - 20 : 600;
-                
-                // Initialize Jodit with dark theme
-                try {
-                    window.currentWysiwygEditor = Jodit.make('#jodit-editor', {
-                    theme: 'dark',
-                    height: '100%',
-                    minHeight: 400,
-                    toolbarSticky: true,
-                    toolbarStickyOffset: 0,
-                    showCharsCounter: false,
-                    showWordsCounter: false,
-                    showXPathInStatusbar: false,
-                    // Add keyboard shortcuts
-                    hotkeys: {
-                        'ctrl+s,cmd+s': function(editor) {
-                            saveFileContent();
-                            return false; // Prevent default browser save
-                        }
-                    },
-                    buttons: [
-                        'bold', 'italic', 'underline', 'strikethrough', '|',
-                        'ul', 'ol', '|',
-                        'font', 'fontsize', 'paragraph', '|',
-                        'table', 'link', 'image', '|',
-                        'align', '|',
-                        'undo', 'redo', '|',
-                        'eraser', 'fullsize'
-                    ],
-                    buttonsMD: [
-                        'bold', 'italic', 'underline', '|',
-                        'ul', 'ol', '|',
-                        'table', 'link', '|',
-                        'dots'
-                    ],
-                    buttonsXS: [
-                        'bold', 'italic', '|',
-                        'ul', 'ol', '|',
-                        'dots'
-                    ],
-                    style: {
-                        background: '#1a1a1a',
-                        color: '#e2e8f0'
-                    },
-                    editorCssClass: 'dark-editor',
-                    toolbarAdaptive: false,
-                    enter: 'p',
-                    defaultMode: Jodit.MODE_WYSIWYG,
-                    useSplitMode: false,
-                    colors: {
-                        greyscale: ['#000000', '#434343', '#666666', '#999999', '#B7B7B7', '#CCCCCC', '#D9D9D9', '#EFEFEF', '#F3F3F3', '#FFFFFF'],
-                        palette: ['#8B5CF6', '#60A5FA', '#10B981', '#F59E0B', '#EF4444', '#EC4899', '#8B5CF6', '#3B82F6', '#06B6D4', '#84CC16']
-                    },
-                    controls: {
-                        font: {
-                            list: {
-                                "'Open Sans', sans-serif": 'Open Sans',
-                                'Helvetica, sans-serif': 'Helvetica',
-                                'Arial, sans-serif': 'Arial',
-                                'Georgia, serif': 'Georgia',
-                                'Impact, sans-serif': 'Impact',
-                                'Tahoma, sans-serif': 'Tahoma',
-                                'Verdana, sans-serif': 'Verdana'
-                            }
-                        }
-                    },
-                    events: {
-                        afterInit: function(editor) {
-                            // Ensure text color persists
-                            editor.editor.style.color = '#e2e8f0';
-                            editor.editor.style.backgroundColor = '#1a1a1a';
-                            
-                            // Also set default paragraph style
-                            const style = editor.createInside.element('style');
-                            style.innerHTML = `
-                                * { color: #e2e8f0 !important; }
-                                p { color: #e2e8f0 !important; }
-                                div { color: #e2e8f0 !important; }
-                                span { color: #e2e8f0 !important; }
-                            `;
-                            editor.editor.appendChild(style);
-                        },
-                        change: function() {
-                            // Mark as having unsaved changes
-                            hasUnsavedChanges = true;
-                            // Keep text color on change
-                            const editor = this.editor;
-                            if (editor) {
-                                const walker = document.createTreeWalker(
-                                    editor,
-                                    NodeFilter.SHOW_ELEMENT,
-                                    null,
-                                    false
-                                );
-                                
-                                let node;
-                                while (node = walker.nextNode()) {
-                                    if (!node.style.color || node.style.color === '') {
-                                        node.style.color = '#e2e8f0';
-                                    }
-                                }
-                            }
-                        },
-                        beforeEnter: function() {
-                            // Ensure new paragraphs have the right color
-                            const selection = this.selection;
-                            if (selection.current()) {
-                                const current = selection.current();
-                                if (current && current.style) {
-                                    current.style.color = '#e2e8f0';
-                                }
-                            }
-                        }
-                    }
-                });
-                } catch (error) {
-                    console.error('[ArtifactsLoader] Error initializing Jodit editor:', error);
-                    if (error.message && error.message.includes('plugin')) {
-                        showToast('Editor initialization error: ' + error.message, 'error');
-                    } else {
-                        showToast('Failed to initialize editor', 'error');
-                    }
-                    // Fallback to textarea
-                    const fallbackTextarea = document.createElement('textarea');
-                    fallbackTextarea.id = 'fallback-editor';
-                    fallbackTextarea.className = 'artifact-editor';
-                    fallbackTextarea.value = window.currentFileData.content;
-                    fallbackTextarea.style.cssText = 'width: 100%; height: ' + viewerHeight + 'px; background: #1a1a1a; color: #e2e8f0; border: 1px solid #333; padding: 20px; font-family: monospace;';
-                    editorContainer.innerHTML = '';
-                    editorContainer.appendChild(fallbackTextarea);
-                    window.currentWysiwygEditor = {
-                        value: fallbackTextarea.value,
-                        get value() { return fallbackTextarea.value; },
-                        set value(val) { fallbackTextarea.value = val; }
-                    };
-                    return;
-                }
-                
-                // Set initial content
-                window.currentWysiwygEditor.value = initialHTML;
-                
-                // Start auto-save timer
-                startAutoSave();
-                
-                // Reset unsaved changes flag
-                hasUnsavedChanges = false;
-                
-                // Force text color after content is set
-                setTimeout(() => {
-                    const editorBody = window.currentWysiwygEditor.editor;
-                    if (editorBody) {
-                        editorBody.style.color = '#e2e8f0';
-                        // Apply color to all existing elements
-                        const allElements = editorBody.querySelectorAll('*');
-                        allElements.forEach(el => {
-                            if (!el.style.color || el.style.color === '') {
-                                el.style.color = '#e2e8f0';
-                            }
-                        });
-                    }
-                }, 100);
-                
-                // Apply custom dark theme styles
-                const style = document.createElement('style');
-                style.textContent = `
-                    /* Jodit Dark Theme Overrides */
-                    .jodit-container:not(.jodit_inline) {
-                        border: 1px solid #333 !important;
-                        background: #1a1a1a !important;
-                        height: 100% !important;
-                    }
-                    
-                    .jodit-toolbar__box {
-                        background: #2a2a2a !important;
-                        border-bottom: 1px solid #333 !important;
-                    }
-                    
-                    .jodit-toolbar-button {
-                        color: #e2e8f0 !important;
-                    }
-                    
-                    .jodit-toolbar-button:hover {
-                        background: #333 !important;
-                    }
-                    
-                    .jodit-toolbar-button:active,
-                    .jodit-toolbar-button[aria-pressed="true"] {
-                        background: #8b5cf6 !important;
-                    }
-                    
-                    .jodit-wysiwyg {
-                        background: #1a1a1a !important;
-                        color: #e2e8f0 !important;
-                        padding: 20px !important;
-                        min-height: calc(100% - 60px) !important;
-                        line-height: 1.6 !important;
-                    }
-                    
-                    /* Fix list formatting */
-                    .jodit-wysiwyg ul,
-                    .jodit-wysiwyg ol {
-                        margin: 1em 0 !important;
-                        padding-left: 2em !important;
-                        line-height: 1.6 !important;
-                    }
-                    
-                    .jodit-wysiwyg li {
-                        margin: 0.5em 0 !important;
-                        line-height: 1.6 !important;
-                    }
-                    
-                    /* Fix paragraph spacing */
-                    .jodit-wysiwyg p {
-                        margin: 1em 0 !important;
-                        line-height: 1.6 !important;
-                    }
-                    
-                    /* Fix heading spacing */
-                    .jodit-wysiwyg h1,
-                    .jodit-wysiwyg h2,
-                    .jodit-wysiwyg h3,
-                    .jodit-wysiwyg h4,
-                    .jodit-wysiwyg h5,
-                    .jodit-wysiwyg h6 {
-                        margin-top: 1.5em !important;
-                        margin-bottom: 0.5em !important;
-                        line-height: 1.3 !important;
-                    }
-                    
-                    /* First heading should not have top margin */
-                    .jodit-wysiwyg > h1:first-child,
-                    .jodit-wysiwyg > h2:first-child,
-                    .jodit-wysiwyg > h3:first-child {
-                        margin-top: 0 !important;
-                    }
-                    
-                    .jodit-wysiwyg,
-                    .jodit-wysiwyg * {
-                        color: #e2e8f0 !important;
-                    }
-                    
-                    .jodit-wysiwyg p,
-                    .jodit-wysiwyg div,
-                    .jodit-wysiwyg span {
-                        color: #e2e8f0 !important;
-                    }
-                    
-                    .jodit-wysiwyg h1,
-                    .jodit-wysiwyg h2,
-                    .jodit-wysiwyg h3,
-                    .jodit-wysiwyg h4,
-                    .jodit-wysiwyg h5,
-                    .jodit-wysiwyg h6 {
-                        color: #e2e8f0 !important;
-                    }
-                    
-                    .jodit-wysiwyg table {
-                        border-collapse: collapse !important;
-                        width: 100% !important;
-                        margin: 1.5em 0 !important;
-                    }
-                    
-                    .jodit-wysiwyg table td,
-                    .jodit-wysiwyg table th {
-                        border: 1px solid #444 !important;
-                        padding: 10px 15px !important;
-                        color: #e2e8f0 !important;
-                        line-height: 1.5 !important;
-                        vertical-align: top !important;
-                    }
-                    
-                    .jodit-wysiwyg table th {
-                        background: #2a2a2a !important;
-                        font-weight: bold !important;
-                    }
-                    
-                    .jodit-wysiwyg blockquote {
-                        border-left: 4px solid #8b5cf6 !important;
-                        background: rgba(139, 92, 246, 0.1) !important;
-                        padding: 10px 20px !important;
-                        margin: 10px 0 !important;
-                        color: #e2e8f0 !important;
-                    }
-                    
-                    .jodit-wysiwyg pre {
-                        background: #0a0a0a !important;
-                        border: 1px solid #333 !important;
-                        border-radius: 4px !important;
-                        padding: 1em !important;
-                        color: #e2e8f0 !important;
-                    }
-                    
-                    .jodit-wysiwyg code {
-                        background: #2a2a2a !important;
-                        color: #e2e8f0 !important;
-                        padding: 0.2em 0.4em !important;
-                        border-radius: 3px !important;
-                    }
-                    
-                    .jodit-wysiwyg a {
-                        color: #60a5fa !important;
-                    }
-                    
-                    /* Status bar */
-                    .jodit-status-bar {
-                        background: #2a2a2a !important;
-                        border-top: 1px solid #333 !important;
-                        color: #9ca3af !important;
-                    }
-                    
-                    /* Popup and dropdown styles */
-                    .jodit-popup__content {
-                        background: #2a2a2a !important;
-                        border: 1px solid #444 !important;
-                        color: #e2e8f0 !important;
-                    }
-                    
-                    .jodit-dropdown__content {
-                        background: #2a2a2a !important;
-                        border: 1px solid #444 !important;
-                    }
-                    
-                    .jodit-dropdown__item {
-                        color: #e2e8f0 !important;
-                    }
-                    
-                    .jodit-dropdown__item:hover {
-                        background: #333 !important;
-                    }
-                    
-                    /* Table selector */
-                    .jodit-toolbar-button__button[aria-controls*="table"] {
-                        color: #e2e8f0 !important;
-                    }
-                    
-                    /* Color picker */
-                    .jodit-color-picker__box {
-                        background: #2a2a2a !important;
-                        border: 1px solid #444 !important;
-                    }
-                    
-                    /* Icons */
-                    .jodit-icon {
-                        fill: #e2e8f0 !important;
-                    }
-                    
-                    .jodit-toolbar-button:hover .jodit-icon {
-                        fill: #fff !important;
-                    }
-                    
-                    .jodit-toolbar-button[aria-pressed="true"] .jodit-icon {
-                        fill: #fff !important;
-                    }
-                `;
-                document.head.appendChild(style);
-                
-                // Focus the editor
-                window.currentWysiwygEditor.focus();
-                
-                // Additional style injection to ensure visibility
-                const additionalStyles = document.createElement('style');
-                additionalStyles.textContent = `
-                    .jodit-wysiwyg[contenteditable="true"] {
-                        color: #e2e8f0 !important;
-                    }
-                    
-                    .jodit-wysiwyg[contenteditable="true"] * {
-                        color: inherit !important;
-                    }
-                    
-                    /* Force text color for all possible elements */
-                    .jodit-wysiwyg p,
-                    .jodit-wysiwyg div,
-                    .jodit-wysiwyg span,
-                    .jodit-wysiwyg h1,
-                    .jodit-wysiwyg h2,
-                    .jodit-wysiwyg h3,
-                    .jodit-wysiwyg h4,
-                    .jodit-wysiwyg h5,
-                    .jodit-wysiwyg h6,
-                    .jodit-wysiwyg li,
-                    .jodit-wysiwyg td,
-                    .jodit-wysiwyg th,
-                    .jodit-wysiwyg a,
-                    .jodit-wysiwyg strong,
-                    .jodit-wysiwyg em,
-                    .jodit-wysiwyg u,
-                    .jodit-wysiwyg s {
-                        color: #e2e8f0 !important;
-                    }
-                `;
-                document.head.appendChild(additionalStyles);
-            };
-            
-            
-            // Save file content
-            const saveFileContent = async (isAutoSave = false) => {
-                if (!window.currentWysiwygEditor || !window.currentFileData) {
-                    console.error('[ArtifactsLoader] Missing editor or file data');
-                    return;
-                }
-                
-                // Get project ID
                 const projectId = getCurrentProjectId();
-                if (!projectId) {
-                    console.error('[ArtifactsLoader] No project ID available');
-                    showToast('Error: No project ID available', 'error');
-                    return;
-                }
-                
-                // Show saving indicator
-                const saveButton = document.getElementById('viewer-save');
-                let originalText = saveButton ? saveButton.innerHTML : '';
-                
-                if (isAutoSave) {
-                    // For auto-save, show a subtle indicator
-                    const autoSaveIndicator = document.getElementById('auto-save-indicator') || createAutoSaveIndicator();
-                    autoSaveIndicator.style.display = 'inline-block';
-                    autoSaveIndicator.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Auto-saving...';
-                } else {
-                    // For manual save, update the save button
-                    if (saveButton) {
-                        originalText = saveButton.innerHTML;
-                        saveButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
-                        saveButton.disabled = true;
-                    }
-                }
-                
-                try {
-                    // Get HTML content from Jodit editor
-                    const htmlContent = window.currentWysiwygEditor.value;
-                    
-                    // Convert HTML back to markdown
-                    let content = htmlContent;
-                    
-                    // Load Turndown if not available for better conversion
-                    if (!window.TurndownService) {
-                        // Load Turndown dynamically
-                        await new Promise((resolve) => {
-                            const script = document.createElement('script');
-                            script.src = 'https://unpkg.com/turndown/dist/turndown.js';
-                            script.onload = resolve;
-                            document.head.appendChild(script);
-                        });
-                    }
-                    
-                    if (window.TurndownService) {
-                        const turndownService = new TurndownService({
-                            headingStyle: 'atx',
-                            codeBlockStyle: 'fenced',
-                            bulletListMarker: '-'
-                        });
-                        
-                        // Add table support using the correct plugin format
-                        turndownService.use(function(service) {
-                            service.addRule('table', {
-                                filter: 'table',
-                                replacement: function(content, node) {
-                                    // Convert HTML table back to markdown table
-                                    const rows = Array.from(node.querySelectorAll('tr'));
-                                    if (rows.length === 0) return '';
-                                    
-                                    let markdown = '';
-                                    rows.forEach((row, index) => {
-                                        const cells = Array.from(row.querySelectorAll('td, th'));
-                                        markdown += '| ' + cells.map(cell => cell.textContent.trim()).join(' | ') + ' |\n';
-                                        
-                                        // Add separator after header row
-                                        if (index === 0) {
-                                            markdown += '|' + cells.map(() => '---').join('|') + '|\n';
-                                        }
-                                    });
-                                    
-                                    return '\n' + markdown + '\n';
-                                }
-                            });
-                        });
-                        
-                        content = turndownService.turndown(htmlContent);
-                    } else {
-                        // Simple HTML to markdown conversion
-                        content = htmlContent
-                            .replace(/<h1[^>]*>(.*?)<\/h1>/gi, '# $1\n')
-                            .replace(/<h2[^>]*>(.*?)<\/h2>/gi, '## $1\n')
-                            .replace(/<h3[^>]*>(.*?)<\/h3>/gi, '### $1\n')
-                            .replace(/<h4[^>]*>(.*?)<\/h4>/gi, '#### $1\n')
-                            .replace(/<strong[^>]*>(.*?)<\/strong>/gi, '**$1**')
-                            .replace(/<b[^>]*>(.*?)<\/b>/gi, '**$1**')
-                            .replace(/<em[^>]*>(.*?)<\/em>/gi, '*$1*')
-                            .replace(/<i[^>]*>(.*?)<\/i>/gi, '*$1*')
-                            .replace(/<ul[^>]*>([\s\S]*?)<\/ul>/gi, function(match, content) {
-                                return content.replace(/<li[^>]*>(.*?)<\/li>/gi, '- $1\n');
-                            })
-                            .replace(/<ol[^>]*>([\s\S]*?)<\/ol>/gi, function(match, content) {
-                                let counter = 1;
-                                return content.replace(/<li[^>]*>(.*?)<\/li>/gi, function(m, text) {
-                                    return (counter++) + '. ' + text + '\n';
-                                });
-                            })
-                            .replace(/<blockquote[^>]*>(.*?)<\/blockquote>/gi, '> $1\n')
-                            .replace(/<br[^>]*>/gi, '\n')
-                            .replace(/<p[^>]*>(.*?)<\/p>/gi, '$1\n\n')
-                            .replace(/<[^>]+>/g, '')
-                            .replace(/\n{3,}/g, '\n\n')
-                            .trim();
-                    }
-                    
-                    const { fileId, fileName, type } = window.currentFileData;
-                    
-                    // Determine the correct API endpoint based on file type
-                    let url, method, body;
-                    
-                    if (type === 'prd') {
-                        url = `/projects/${projectId}/api/prd?prd_name=${encodeURIComponent(fileName)}`;
-                        method = 'POST';
-                        body = JSON.stringify({ content: content });
-                    } else if (type === 'implementation') {
-                        url = `/projects/${projectId}/api/implementation`;
-                        method = 'POST';
-                        body = JSON.stringify({ content: content });
-                    } else {
-                        // For other file types, use the generic files API
-                        // The type should match the file_type in the model (e.g., 'design', 'test', 'other')
-                        const fileType = type || 'other';
-                        url = `/projects/${projectId}/api/files?type=${fileType}&name=${encodeURIComponent(fileName)}`;
-                        method = 'POST';
-                        body = JSON.stringify({ content: content });
-                    }
-                    
-                    
-                    const response = await fetch(url, {
-                        method: method,
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRFToken': getCsrfToken(),
-                        },
-                        body: body
+                if (!file || !viewerMarkdown || !projectId) return;
+                const fileId = file.fileId;
+                const done = () => viewFileContent(fileId, file.fileName);
+                (window.DocEditor ? window.DocEditor.destroy() : Promise.resolve()).then(() => {
+                    if (!window.currentFileData || window.currentFileData.fileId !== fileId) return;
+                    const wrap = document.createElement('div');
+                    wrap.className = 'doc-raw-editor';
+                    wrap.innerHTML =
+                        '<div class="doc-raw-bar"><span>Markdown</span>' +
+                        '<span class="doc-raw-status" aria-live="polite"></span>' +
+                        '<button type="button" class="doc-raw-done">Done</button></div>';
+                    const ta = document.createElement('textarea');
+                    ta.className = 'doc-raw-textarea';
+                    ta.spellcheck = false;
+                    ta.value = window.currentFileData.content || '';
+                    wrap.appendChild(ta);
+                    viewerMarkdown.innerHTML = '';
+                    viewerMarkdown.appendChild(wrap);
+                    const status = wrap.querySelector('.doc-raw-status');
+                    let timer = null, saving = Promise.resolve(), dirty = false;
+                    const save = () => {
+                        if (timer) { clearTimeout(timer); timer = null; }
+                        if (!dirty) return saving;
+                        dirty = false;
+                        const content = ta.value;
+                        status.textContent = 'Saving…';
+                        saving = saving.then(() => fetch(`/projects/${projectId}/api/files/${fileId}/content`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+                            body: JSON.stringify({ content, baseUpdatedAt: window.currentFileData.updatedAt }),
+                        }).then(r => r.json().then(d => ({ ok: r.ok, status: r.status, d })))).then(({ ok, status: code, d }) => {
+                            if (!ok) throw new Error(code === 409 ? 'Changed elsewhere — reopen to see it' : (d.error || 'Not saved'));
+                            window.currentFileData.content = content;
+                            window.currentFileData.updatedAt = d.updatedAt || window.currentFileData.updatedAt;
+                            if (!dirty) status.textContent = 'Saved';
+                        }).catch(err => { dirty = true; status.textContent = err.message || 'Not saved'; });
+                        return saving;
+                    };
+                    ta.addEventListener('input', () => {
+                        dirty = true;
+                        status.textContent = 'Editing…';
+                        if (timer) clearTimeout(timer);
+                        timer = setTimeout(save, 1200);
                     });
-                    
-                    
-                    let data;
-                    try {
-                        data = await response.json();
-                    } catch (e) {
-                        console.error('[ArtifactsLoader] Failed to parse response:', e);
-                        data = { success: false, error: 'Failed to parse server response' };
-                    }
-                    
-                    if (data.success || response.ok) {
-                        // Show toast with proper function
-                        if (isAutoSave) {
-                            // For auto-save, show subtle indicator
-                            const autoSaveIndicator = document.getElementById('auto-save-indicator');
-                            if (autoSaveIndicator) {
-                                autoSaveIndicator.innerHTML = '<i class="fas fa-check"></i> Auto-saved';
-                                setTimeout(() => {
-                                    autoSaveIndicator.style.display = 'none';
-                                }, 2000);
-                            }
-                        } else {
-                            // For manual save, show toast
-                            if (typeof showToast === 'function') {
-                                showToast('File saved successfully', 'success');
-                            } else if (window.showToast && typeof window.showToast === 'function') {
-                                window.showToast('File saved successfully', 'success');
-                            } else {
-                                alert('File saved successfully');
-                            }
-                        }
-                        window.currentFileData.content = content;
-                        
-                        // Also save the file ID if it was created
-                        if (data.file_id) {
-                            window.currentFileData.fileId = data.file_id;
-                        }
-                        
-                        // Exit edit mode and refresh view (only for manual save)
-                        if (!isAutoSave) {
-                            cancelEditMode(true);
-                        }
-                    } else {
-                        console.error('[ArtifactsLoader] Save error:', data);
-                        const errorMsg = 'Failed to save file: ' + (data.error || 'Unknown error');
-                        
-                        if (isAutoSave) {
-                            console.error('[AutoSave] Auto-save failed:', errorMsg);
-                            const autoSaveIndicator = document.getElementById('auto-save-indicator');
-                            if (autoSaveIndicator) {
-                                autoSaveIndicator.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Auto-save failed';
-                                autoSaveIndicator.style.color = '#ef4444';
-                                setTimeout(() => {
-                                    autoSaveIndicator.style.display = 'none';
-                                    autoSaveIndicator.style.color = '';
-                                }, 3000);
-                            }
-                        } else {
-                            if (typeof showToast === 'function') {
-                                showToast(errorMsg, 'error');
-                            } else if (window.showToast && typeof window.showToast === 'function') {
-                                window.showToast(errorMsg, 'error');
-                            } else {
-                                alert(errorMsg);
-                            }
-                        }
-                    }
-                } catch (error) {
-                    console.error('[ArtifactsLoader] Error saving file:', error);
-                    const errorMsg = 'Failed to save file: ' + error.message;
-                    
-                    if (isAutoSave) {
-                        console.error('[AutoSave] Auto-save error:', error);
-                        const autoSaveIndicator = document.getElementById('auto-save-indicator');
-                        if (autoSaveIndicator) {
-                            autoSaveIndicator.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Auto-save failed';
-                            autoSaveIndicator.style.color = '#ef4444';
-                            setTimeout(() => {
-                                autoSaveIndicator.style.display = 'none';
-                                autoSaveIndicator.style.color = '';
-                            }, 3000);
-                        }
-                    } else {
-                        if (typeof showToast === 'function') {
-                            showToast(errorMsg, 'error');
-                        } else if (window.showToast && typeof window.showToast === 'function') {
-                            window.showToast(errorMsg, 'error');
-                        } else {
-                            alert(errorMsg);
-                        }
-                    }
-                } finally {
-                    if (!isAutoSave && saveButton) {
-                        saveButton.innerHTML = originalText;
-                        saveButton.disabled = false;
-                    }
-                }
+                    ta.addEventListener('blur', save);
+                    wrap.querySelector('.doc-raw-done').addEventListener('click', () => save().then(done));
+                    ta.focus();
+                });
             };
-            
-            // Cancel edit mode
-            const cancelEditMode = (skipConfirm = false) => {
-                if (!skipConfirm && window.currentWysiwygEditor && hasUnsavedChanges) {
-                    if (!confirm('Are you sure you want to cancel? Any unsaved changes will be lost.')) {
-                        return;
-                    }
-                }
-                
-                // Stop auto-save timer
-                stopAutoSave();
-                
-                // Clear reference
-                if (window.currentWysiwygEditor) {
-                    window.currentWysiwygEditor = null;
-                }
-                
-                // Remove the editor container
-                const editorContainer = document.getElementById('wysiwyg-editor');
-                if (editorContainer) {
-                    editorContainer.remove();
-                }
-                
-                // Show the viewer-content again
-                const viewerContent = document.querySelector('.viewer-content');
-                if (viewerContent) {
-                    viewerContent.style.display = '';
-                }
-                
-                // Hide save/cancel buttons
-                const saveButton = document.getElementById('viewer-save');
-                const cancelButton = document.getElementById('viewer-cancel');
-                if (saveButton) saveButton.style.display = 'none';
-                if (cancelButton) cancelButton.style.display = 'none';
-                
-                // Show original buttons
-                const editButton = document.getElementById('viewer-edit');
-                const copyButton = document.getElementById('viewer-copy');
-                const versionButton = document.getElementById('viewer-versions');
-                const optionsButton = document.getElementById('viewer-options');
-                if (editButton) editButton.style.display = 'flex';
-                if (copyButton) copyButton.style.display = 'flex';
-                if (versionButton) versionButton.style.display = 'flex';
-                if (optionsButton) optionsButton.style.display = 'flex';
-                
-                // Refresh the file view
-                if (window.currentFileData) {
-                    viewFileContent(window.currentFileData.fileId, window.currentFileData.fileName);
-                }
-            };
+
             
             // Show version history in side drawer
             const showVersionHistory = async (fileId) => {
@@ -9364,7 +8706,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                                     </div>
                                                     <div class="version-item-info">
                                                         <span class="version-number">Version ${version.versionNumber}</span>
-                                                        ${version.createdById ? `<span class="version-author">${version.createdById}</span>` : ''}
+                                                        ${version.createdByName ? `<span class="version-author">${String(version.createdByName).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}</span>` : ''}
                                                     </div>
                                                     ${version.changeDescription ?
                                                         `<div class="version-description">${version.changeDescription}</div>` : ''}
@@ -9470,8 +8812,10 @@ document.addEventListener('DOMContentLoaded', function() {
                             right: -400px;
                             width: 400px;
                             height: 100%;
-                            background: #1a1a1a;
-                            box-shadow: -2px 0 10px rgba(0,0,0,0.5);
+                            background: var(--background-elevated, #1a1a1a);
+                            color: var(--text-primary, #e2e8f0);
+                            border-left: 1px solid var(--border-color, #333);
+                            box-shadow: -8px 0 24px rgba(0,0,0,0.18);
                             z-index: 2050;
                             display: flex;
                             flex-direction: column;
@@ -9487,15 +8831,15 @@ document.addEventListener('DOMContentLoaded', function() {
                             align-items: center;
                             justify-content: space-between;
                             padding: 1rem 1.5rem;
-                            border-bottom: 1px solid #333;
-                            background: #0a0a0a;
+                            border-bottom: 1px solid var(--border-color, #333);
+                            background: var(--background-elevated, #0a0a0a);
                         }
                         
                         .version-drawer-header h5 {
                             margin: 0;
                             font-size: 1.1rem;
                             font-weight: 600;
-                            color: #e2e8f0;
+                            color: var(--text-primary, #e2e8f0);
                         }
                         
                         .version-drawer-subheader {
@@ -9503,19 +8847,21 @@ document.addEventListener('DOMContentLoaded', function() {
                             align-items: center;
                             justify-content: space-between;
                             padding: 0.75rem 1.5rem;
-                            border-bottom: 1px solid #333;
-                            background: #1a1a1a;
+                            border-bottom: 1px solid var(--border-color, #333);
+                            background: var(--background-elevated, #1a1a1a);
                         }
                         
                         .version-drawer-subheader .file-name {
                             font-weight: 500;
-                            color: #94a3b8;
+                            color: var(--text-secondary, #94a3b8);
                             font-size: 0.9rem;
+                            min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
                         }
                         
                         .version-drawer-subheader .version-count {
                             font-size: 0.85rem;
-                            color: #64748b;
+                            color: var(--text-muted, #64748b);
+                            flex: none; margin-left: 12px;
                         }
                         
                         .version-drawer-content {
@@ -9531,7 +8877,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         .version-date-label {
                             font-size: 0.75rem;
                             font-weight: 600;
-                            color: #64748b;
+                            color: var(--text-muted, #64748b);
                             text-transform: uppercase;
                             letter-spacing: 0.5px;
                             padding: 0 1.5rem;
@@ -9549,16 +8895,16 @@ document.addEventListener('DOMContentLoaded', function() {
                         }
                         
                         .version-item:hover {
-                            background-color: #262626;
+                            background-color: rgba(127,127,127,0.08);
                         }
                         
                         .version-item.selected {
-                            background-color: #1e293b;
-                            border-left-color: #3b82f6;
+                            background-color: var(--tint-bg, rgba(139,120,240,.12));
+                            border-left-color: var(--primary-color, #8b5cf6);
                         }
                         
                         .version-item.current-version {
-                            background-color: #1e1e2e;
+                            background-color: var(--tint-bg, rgba(139,120,240,.12));
                         }
                         
                         .version-item-content {
@@ -9576,14 +8922,14 @@ document.addEventListener('DOMContentLoaded', function() {
                         .version-time {
                             font-size: 0.875rem;
                             font-weight: 500;
-                            color: #e2e8f0;
+                            color: var(--text-primary, #e2e8f0);
                         }
                         
                         .current-badge {
                             font-size: 0.7rem;
                             font-weight: 600;
-                            color: #3b82f6;
-                            background: #1e293b;
+                            color: var(--primary-color, #8b5cf6);
+                            background: var(--tint-bg, rgba(139,120,240,.12));
                             padding: 0.125rem 0.5rem;
                             border-radius: 10px;
                             text-transform: uppercase;
@@ -9594,7 +8940,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             align-items: center;
                             gap: 0.5rem;
                             font-size: 0.8rem;
-                            color: #94a3b8;
+                            color: var(--text-secondary, #94a3b8);
                         }
                         
                         .version-number {
@@ -9608,7 +8954,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         
                         .version-description {
                             font-size: 0.8rem;
-                            color: #64748b;
+                            color: var(--text-muted, #64748b);
                             margin-top: 0.25rem;
                             white-space: nowrap;
                             overflow: hidden;
@@ -9629,20 +8975,20 @@ document.addEventListener('DOMContentLoaded', function() {
                         .btn-ghost {
                             background: transparent;
                             border: none;
-                            color: #64748b;
+                            color: var(--text-secondary, #64748b);
                             padding: 0.25rem 0.5rem;
                             border-radius: 4px;
                             transition: all 0.2s ease;
                         }
                         
                         .btn-ghost:hover {
-                            background: #334155;
-                            color: #94a3b8;
+                            background: rgba(127,127,127,0.14);
+                            color: var(--text-primary, #e2e8f0);
                         }
                         
                         .no-versions {
                             text-align: center;
-                            color: #64748b;
+                            color: var(--text-muted, #64748b);
                             padding: 2rem;
                         }
                         
@@ -9653,7 +8999,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             left: 0;
                             right: 0;
                             bottom: 0;
-                            background: rgba(0, 0, 0, 0.5);
+                            background: var(--background-overlay, rgba(0, 0, 0, 0.5));
                             z-index: 2049;
                             opacity: 0;
                             visibility: hidden;
@@ -9884,51 +9230,8 @@ document.addEventListener('DOMContentLoaded', function() {
             // Viewer event listeners
             if (viewerBack) {
                 viewerBack.addEventListener('click', async function() {
-                    // Check if we're in edit mode with unsaved changes
-                    if (window.currentWysiwygEditor && hasUnsavedChanges) {
-                        // Auto-save before going back
-                        await saveFileContent(true); // true for auto-save
-                    }
-                    
-                    // If still in edit mode, cancel it without refreshing
-                    if (window.currentWysiwygEditor) {
-                        // Stop auto-save timer
-                        if (window.autoSaveTimer) {
-                            clearInterval(window.autoSaveTimer);
-                            window.autoSaveTimer = null;
-                        }
-                        
-                        // Clear reference
-                        window.currentWysiwygEditor = null;
-                        
-                        // Remove the editor container
-                        const editorContainer = document.getElementById('wysiwyg-editor');
-                        if (editorContainer) {
-                            editorContainer.remove();
-                        }
-                        
-                        // Show viewer content again
-                        const viewerContent = document.querySelector('.viewer-content');
-                        if (viewerContent) {
-                            viewerContent.style.display = '';
-                        }
-                        
-                        // Hide save/cancel buttons
-                        const saveButton = document.getElementById('viewer-save');
-                        const cancelButton = document.getElementById('viewer-cancel');
-                        if (saveButton) saveButton.style.display = 'none';
-                        if (cancelButton) cancelButton.style.display = 'none';
-                        
-                        // Show original buttons
-                        const editButton = document.getElementById('viewer-edit');
-                        const copyButton = document.getElementById('viewer-copy');
-                        const versionButton = document.getElementById('viewer-versions');
-                        const optionsButton = document.getElementById('viewer-options');
-                        if (editButton) editButton.style.display = 'flex';
-                        if (copyButton) copyButton.style.display = 'flex';
-                        if (versionButton) versionButton.style.display = 'flex';
-                        if (optionsButton) optionsButton.style.display = 'flex';
-                    }
+                    // Save any pending in-place edit and tear the editor down.
+                    if (window.DocEditor) await window.DocEditor.destroy();
                     
                     // Navigate back to file list
                     fileBrowserViewer.style.display = 'none';
