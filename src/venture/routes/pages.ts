@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { VentureAnalystPage } from "../templates/landing.tsx";
 import { VentureDashboardPage } from "../templates/dashboard.tsx";
+import { VentureMissionPage } from "../templates/mission.tsx";
 import { VentureChatPage } from "../templates/chat.tsx";
 import { VentureThesisPage } from "../templates/thesis.tsx";
 import { VentureTermsPage } from "../templates/terms.tsx";
@@ -20,6 +21,8 @@ venturePages.get("/venture/terms", c => loggedRequest(c.req.raw, "venture.terms"
 venturePages.get("/venture/thesis", c => loggedRequest(c.req.raw, "venture.thesis", async () => c.html(VentureThesisPage())));
 venturePages.get("/venture/chat", c => loggedRequest(c.req.raw, "venture.chat", async () => c.html(VentureChatPage())));
 venturePages.get("/venture/dashboard", c => loggedRequest(c.req.raw, "venture.dashboard", async () => c.html(VentureDashboardPage())));
+// The same ventures as a game: stage map, whose move it is, quests, fuel and trophies.
+venturePages.get("/venture/mission", c => loggedRequest(c.req.raw, "venture.mission", async () => c.html(VentureMissionPage())));
 // The pages used to live under /venture-analyst. Signed agreements, saved chat
 // messages and shared links still point there, so keep them working.
 const moved = (c: Context) => { const url = new URL(c.req.url); return c.redirect(url.pathname.replace(/^\/venture-analyst/, "/venture") + url.search, 301); };

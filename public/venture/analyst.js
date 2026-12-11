@@ -14,7 +14,7 @@
   const query = new URLSearchParams(location.search);
   let requested = query.get('c');
   const markdown = (el, text) => window.ventureMarkdown ? window.ventureMarkdown.into(el, text, sourceMap) : (el.textContent = text);
-  const nextPage = query.get('next') === 'dashboard' ? 'dashboard' : null;
+  const nextPage = ['dashboard', 'mission'].includes(query.get('next')) ? query.get('next') : null;
   const dashboard = $('va-dashboard');
   // One clear way to the dashboard, in the panel header, once signed in.
   function showDashboard(id) {

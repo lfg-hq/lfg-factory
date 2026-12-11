@@ -15,12 +15,12 @@ export const VentureDashboardPage = () => html`<!doctype html>
 <link rel="stylesheet" href="/public/venture/dashboard.css?v=20261126-todos">
 <script defer src="/public/js/marked.min.js"></script>
 <script defer src="/public/venture/markdown.js"></script>
-<script defer src="/public/venture/dashboard.js?v=20261126-todos"></script></head>
+<script defer src="/public/venture/dashboard.js?v=20261212-mission"></script></head>
 <body class="vd-body">
 <header class="vd-bar">
 <a class="vd-brand" href="/"><span class="vd-logo" aria-hidden="true">${rocket}</span>LFG</a>
 <span class="vd-sep" aria-hidden="true">/</span><a class="vd-crumb" href="/venture/dashboard">Ventures</a>
-<nav class="vd-bar-right" aria-label="Account"><a class="vd-ghost" href="/venture/chat">Analyst chat</a><span id="vd-user" class="vd-user" hidden></span><button id="vd-signout" class="vd-ghost" type="button" hidden>Sign out</button></nav>
+<nav class="vd-bar-right" aria-label="Account"><a class="vd-ghost" id="vd-mission" href="/venture/mission">Mission view</a><a class="vd-ghost" href="/venture/chat">Analyst chat</a><span id="vd-user" class="vd-user" hidden></span><button id="vd-signout" class="vd-ghost" type="button" hidden>Sign out</button></nav>
 </header>
 <main class="vd" id="vd" aria-live="polite"></main>
 </body></html>`;

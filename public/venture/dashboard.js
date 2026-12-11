@@ -10,7 +10,8 @@
   const root = document.getElementById('vd');
   const params = new URLSearchParams(location.search);
   let scope = params.get('scope') === 'all' ? 'all' : 'mine';
-  let selected = params.get('v'), filter = 'all', isAdmin = false, ventures = [], rate = 5, openDeal = false, limit = null;
+  // ?deal=1 (the mission view's "Read and sign") opens the venture with its Deal section expanded.
+  let selected = params.get('v'), filter = 'all', isAdmin = false, ventures = [], rate = 5, openDeal = params.get('deal') === '1', limit = null;
 
   // ---- tiny DOM helpers ---------------------------------------------------
   const el = (tag, text, className) => {
@@ -104,7 +105,11 @@
       root.replaceChildren(h('div', 'vd-state', el('p', errorText(error), 'vd-error'), btn('Retry', load)));
     }
   }
-  const render = () => selected ? renderDetail(selected) : renderList();
+  const render = () => {
+    const mission = document.getElementById('vd-mission');
+    if (mission) mission.href = `/venture/mission${selected && scope === 'mine' ? `?v=${encodeURIComponent(selected)}` : ''}`;
+    return selected ? renderDetail(selected) : renderList();
+  };
 
   // ---- list view ----------------------------------------------------------
   function newVentureDialog() {

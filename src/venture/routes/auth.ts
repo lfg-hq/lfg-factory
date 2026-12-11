@@ -17,8 +17,9 @@ ventureAuth.post("/auth/venture/google", c => loggedRequest(c.req.raw, "venture.
   // The only client choice is where to land afterwards, from a fixed list.
   let next: unknown;
   try { next = JSON.parse((await c.req.text()).slice(0, 512)).next; } catch { /* empty or invalid body */ }
-  const callbackURL = new URL(next === "dashboard" ? "/venture/dashboard" : "/venture/chat", env.BETTER_AUTH_URL).href;
-  const errorCallbackURL = new URL(`/venture/chat?auth=failed${next === "dashboard" ? "&next=dashboard" : ""}`, env.BETTER_AUTH_URL).href;
+  const landing = next === "dashboard" || next === "mission" ? next : null;
+  const callbackURL = new URL(landing ? `/venture/${landing}` : "/venture/chat", env.BETTER_AUTH_URL).href;
+  const errorCallbackURL = new URL(`/venture/chat?auth=failed${landing ? `&next=${landing}` : ""}`, env.BETTER_AUTH_URL).href;
   try {
     const options = { headers: c.req.raw.headers, body: { provider: "google" as const, callbackURL, errorCallbackURL, disableRedirect: true }, asResponse: true as const };
     const response = session ? await auth.api.linkSocialAccount(options) : await auth.api.signInSocial(options);
