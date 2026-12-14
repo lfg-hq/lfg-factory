@@ -43,6 +43,7 @@ import { getProductSystemPrompt } from "./prompts/product.ts";
 import { normalizeAskUserQuestions } from "./tools/misc-tools.ts";
 import { getInstantSystemPrompt } from "./prompts/instant.ts";
 import { getAgentSystemPrompt } from "./prompts/agent.ts";
+import { readWorkflow } from "../services/agent-workflow.ts";
 import { getAgentByConversation } from "../services/agent-manager.ts";
 import { createAgentTools, createWebResearchTools } from "./tools/agent-tools.ts";
 import { broadcastToUser, getConnection } from "../ws/connection-manager.ts";
@@ -904,6 +905,7 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
       memoryContent: agentRecord.memoryContent,
       connectedToolkits: connectorList.items.filter((t: any) => t.isConnected).map((t: any) => t.slug),
       enabledToolkits: agentRecord.composioToolkits ?? [],
+      workflow: readWorkflow(agentRecord.workflow),
     });
   } else if (instantMode) {
     systemPrompt = getInstantSystemPrompt();

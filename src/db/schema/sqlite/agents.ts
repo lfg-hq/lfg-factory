@@ -38,6 +38,9 @@ export const agents = sqliteTable(
       .$type<Record<string, unknown>>()
       .default(sql`'{}'`),
 
+    // Visual workflow (blocks + connections). See ../pg/agents.ts.
+    workflow: text("workflow", { mode: "json" }).$type<Record<string, unknown>>(),
+
     // Phase 2 — Webhook trigger (24 bytes random; not unique-constrained,
     // but indexed for lookup. Token entropy makes collisions effectively impossible.)
     webhookToken: text("webhook_token"),

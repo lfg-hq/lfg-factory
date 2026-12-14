@@ -29,6 +29,7 @@ import { llmApiKeys } from "../db/schema/users.ts";
 import { getModelWithSearch, DEFAULT_MODEL_KEY, getProviderName } from "../ai/provider.ts";
 import { currentSubscription } from "../ai/subscription-context.ts";
 import { getAgentSystemPrompt } from "../ai/prompts/agent.ts";
+import { readWorkflow } from "./agent-workflow.ts";
 import { createAgentTools } from "../ai/tools/agent-tools.ts";
 import { getComposioTools, listConnectors } from "./composio-manager.ts";
 import { broadcastToUser } from "../ws/connection-manager.ts";
@@ -235,6 +236,7 @@ async function runAgentTaskInternal(input: RunAgentTaskInput): Promise<RunAgentT
     memoryContent: agent.memoryContent,
     connectedToolkits: connectorList.items.filter((t: any) => t.isConnected).map((t: any) => t.slug),
     enabledToolkits: agent.composioToolkits ?? [],
+    workflow: readWorkflow(agent.workflow),
   });
 
   // ── 7. Run the LLM (non-streaming — we want the final text only) ──────────
