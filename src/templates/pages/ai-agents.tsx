@@ -1,5 +1,5 @@
 import { html } from "hono/html";
-import { SiteHead, SiteNav, SiteFooter } from "../components/site.tsx";
+import { SiteHead, SiteNav } from "../components/site.tsx";
 
 /**
  * /ai-agents/ — the marketing page for LFG Agents (the general-purpose agents,
@@ -31,13 +31,12 @@ const BLOCKS: Record<BlockType, { label: string; icon: string; color: string; hi
   wait:      { label: "Wait",            icon: "hourglass",     color: "#64748b", hint: "Leave time before the next step." },
   output:    { label: "Output",          icon: "send",          color: "#22c55e", hint: "Deliver the result where your team works." },
 };
-const ORDER: BlockType[] = ["trigger", "research", "read", "contacts", "app", "ai", "condition", "approval", "wait", "output"];
 
 type Step = { type: BlockType; title: string; chip?: string; edge?: string };
 
 // The SDR template from agent-workflow.js, step for step.
 const SDR: Step[] = [
-  { type: "trigger", title: "Every weekday at 9am", chip: "0 9 * * 1-5" },
+  { type: "trigger", title: "Every weekday at 9am" },
   { type: "contacts", title: "Find 20 new leads matching our ICP", chip: "APOLLO" },
   { type: "research", title: "Research each company" },
   { type: "ai", title: "Draft a personal first email" },
@@ -98,70 +97,113 @@ const agentWindow = () => html`
     </div>
   </div>`;
 
-const STEPS: Array<[icon: string, title: string, body: string]> = [
-  ["message-square", "Describe the job in chat", "Tell the agent what you need in your own words, the way you would brief a colleague. No forms to fill in."],
-  ["workflow", "It drafts itself", "The agent gives itself a name and standing instructions, draws its workflow as a flowchart and asks the one or two questions that change the design most."],
-  ["mouse-pointer-click", "Shape it, then run it", "Refine it in chat or edit the flowchart by hand. Run it now, on a schedule or from a webhook, and read every run afterwards."],
+type Turn = { who: "you" | "agent"; text: string; note?: string; connect?: string };
+
+// One conversation, start to finish. Each agent reply is something the agent
+// really does: drafts the workflow, asks for an app it needs with a Connect
+// button (requestConnectorAuth), sets its own schedule (createSchedule), and
+// holds anything outgoing for approval.
+const CONVERSATION: Turn[] = [
+  { who: "you", text: SDR_PROMPT },
+  { who: "agent", note: "Workflow drafted", text: "Done. I'll find leads each weekday, research each company and draft the emails, then wait for your approval. Who is your ideal customer, and which inbox should the emails come from?" },
+  { who: "you", text: "Series A fintech companies in the US, heads of operations. Send from my Gmail." },
+  { who: "agent", note: "Lead search updated", text: "Updated the lead search. I need access to your Gmail to send.", connect: "Gmail" },
+  { who: "you", text: "Connected. Run it every weekday at 9." },
+  { who: "agent", note: "Schedule set", text: "Scheduled for weekdays at 9am your time. Each morning I'll show you the drafts, and nothing is sent until you say yes." },
 ];
 
-const CANVAS_POINTS = [
-  "Drag blocks to rearrange them, and drag from a block's bottom dot to connect it to the next step.",
-  "Add any of ten block types from the menu, and click a block to edit its title, details or app.",
-  "Label branches out of a condition, like yes and no, so the agent knows which path to take.",
-  "Chat and canvas edit the same workflow. Ask for a change in chat and the flowchart redraws; move a block and the agent follows the new plan.",
-  "Every save is versioned, so an edit in chat never quietly overwrites one you made on the canvas.",
+const EASY: Array<[icon: string, title: string, body: string]> = [
+  ["message-square", "No setup screens", "You describe the job the way you'd brief a colleague. The agent writes its own instructions and steps."],
+  ["plug", "It asks for what it needs", "When the job needs an app, a Connect button appears in the chat. Sign in once and the agent carries on."],
+  ["user-check", "Nothing goes out without you", "Anything that reaches other people waits for your yes, in chat or on a scheduled run."],
 ];
 
-const TOOLS: Array<[icon: string, title: string, body: string]> = [
-  ["globe", "Web research", "Searches the web and reads any page or PDF in full, then cites what it found."],
-  ["folder-open", "Data Room", "Upload documents and spreadsheets for the agent to work from. Files it creates land here too, ready to download."],
-  ["blocks", "Hundreds of apps", "Gmail, HubSpot, Slack, Google Drive, Apollo and many more through Composio. You connect each app once with its own sign-in, then choose which agents may use it."],
-  ["key-round", "Secrets for any API", "For services without a ready connector, paste an API key once. It is stored encrypted and only ever available inside the agent's sandbox."],
-  ["terminal", "Python and shell", "Each agent has its own sandboxed computer for data work, charts, scripts and files, with Python that keeps its state between steps."],
-  ["brain", "Long-term memory", "The agent keeps notes on your preferences and ongoing work, and reads them at the start of every conversation."],
-  ["calendar-clock", "Schedules", 'Say "every weekday at 9am" and the agent sets up the schedule itself, in your time zone.'],
-  ["webhook", "Webhooks", "Every agent has its own webhook URL, so another system can start a run whenever something happens."],
-  ["history", "Run history", "Every run is recorded with what the agent did and what it produced, so you can check the work."],
+// A follow-up added by one sentence in chat: the new blocks are highlighted.
+const FOLLOW_UP: Array<Step & { fresh?: boolean }> = [
+  { type: "approval", title: "Approve the emails" },
+  { type: "app", title: "Send from Gmail", chip: "GMAIL", edge: "approved" },
+  { type: "wait", title: "Wait 3 days", fresh: true },
+  { type: "condition", title: "Did they reply?", fresh: true },
+  { type: "ai", title: "Draft a short follow-up", edge: "no", fresh: true },
 ];
 
-type UseCase = { icon: string; title: string; body: string; flow: Array<[BlockType, string]> };
-const USE_CASES: UseCase[] = [
+type Example = { icon: string; title: string; prompt: string; steps: Array<[BlockType, string]> };
+const EXAMPLES: Example[] = [
   {
-    icon: "target", title: "Sales development",
-    body: "Your SDRs spend their time on conversations while the agent does the list building, the research and the first drafts. Nothing is sent until you approve it.",
-    flow: [["trigger", "Weekdays 9am"], ["contacts", "Leads from Apollo"], ["research", "Research each company"], ["ai", "Draft an email"], ["approval", "Approve"], ["app", "Send from Gmail"], ["output", "Log in HubSpot"]],
+    icon: "target", title: "Sales outreach",
+    prompt: "Find ten new prospects a day that look like our best customers, research them and draft a first email for me to approve.",
+    steps: [["contacts", "Find prospects"], ["research", "Research"], ["ai", "Draft emails"], ["approval", "You approve"], ["app", "Send"]],
   },
   {
-    icon: "newspaper", title: "Research digests",
-    body: "A weekly brief on competitors, a market or a list of accounts, with links to every source, delivered to the channel your team already reads.",
-    flow: [["trigger", "Mondays 8am"], ["research", "Search the week's news"], ["read", "Read the best sources"], ["ai", "Summarise with links"], ["output", "Post to Slack"]],
+    icon: "newspaper", title: "Competitor digest",
+    prompt: "Every Monday, tell our team in Slack what our three main competitors shipped or announced last week, with links.",
+    steps: [["trigger", "Mondays"], ["research", "Search the news"], ["ai", "Summarise"], ["output", "Post to Slack"]],
   },
   {
-    icon: "inbox", title: "Inbox and CRM upkeep",
-    body: "New enquiries sorted, contact records kept current and replies drafted for a person to review, so the CRM stays accurate without anyone retyping emails.",
-    flow: [["trigger", "Every hour"], ["app", "Read new Gmail"], ["condition", "Is it a lead?"], ["app", "Update HubSpot"], ["ai", "Draft a reply"], ["approval", "Approve"]],
+    icon: "inbox", title: "Inbox to CRM",
+    prompt: "When a new enquiry lands in my inbox, add the person to HubSpot and draft a reply for me to check.",
+    steps: [["app", "Read new email"], ["condition", "Is it a lead?"], ["app", "Add to HubSpot"], ["ai", "Draft a reply"]],
   },
   {
-    icon: "chart-column", title: "Recurring reports",
-    body: "The monthly numbers pulled from a spreadsheet, analysed in Python with charts, and written up as a short summary your team can read in two minutes.",
-    flow: [["trigger", "1st of the month"], ["read", "Sheet from Drive"], ["ai", "Analyse and chart"], ["ai", "Write the summary"], ["output", "Share in Google Docs"]],
+    icon: "chart-column", title: "Monthly report",
+    prompt: "On the 1st, take the sales sheet from Drive, chart the month against last month and write a short summary.",
+    steps: [["trigger", "1st of the month"], ["read", "Read the sheet"], ["ai", "Chart and summarise"], ["output", "Share the report"]],
   },
 ];
 
-const flowChips = (flow: Array<[BlockType, string]>) => html`
-  <div class="flex flex-wrap items-center gap-1.5">
-    ${flow.map(([t, label], i) => html`${i > 0 ? html`<i data-lucide="chevron-right" class="w-3 h-3 text-slate-300"></i>` : ""}<span class="wf-chip-step" style="--c:${BLOCKS[t].color}"><i data-lucide="${BLOCKS[t].icon}" class="w-3 h-3"></i>${label}</span>`)}
+const APPS = ["Gmail", "Google Drive", "Google Sheets", "Slack", "HubSpot", "Salesforce", "Apollo", "Notion"];
+
+const stepChips = (steps: Array<[BlockType, string]>) => html`
+  <div class="flex flex-wrap gap-1.5">
+    ${steps.map(([t, label]) => html`<span class="wf-chip-step" style="--c:${BLOCKS[t].color}"><i data-lucide="${BLOCKS[t].icon}" class="w-3 h-3"></i>${label}</span>`)}
   </div>`;
 
-const MODEL_PROVIDERS = ["Anthropic", "OpenAI", "Google", "DeepSeek", "Kimi", "GLM"];
+const turn = (t: Turn) => t.who === "you"
+  ? html`<div class="flex justify-end"><div class="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 text-white px-4 py-2.5 text-[15px] leading-relaxed chat-user">${t.text}</div></div>`
+  : html`<div class="flex flex-col items-start gap-1.5">
+      ${t.note ? html`<span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-full px-2.5 py-0.5 agent-note"><i data-lucide="check" class="w-3 h-3"></i>${t.note}</span>` : ""}
+      <div class="max-w-[85%] rounded-2xl rounded-bl-md bg-white border border-slate-200 text-slate-700 px-4 py-2.5 text-[15px] leading-relaxed agent-bubble">
+        ${t.text}
+        ${t.connect ? html`<span class="mt-3 flex"><span class="inline-flex items-center gap-2 rounded-lg bg-brand-600 text-white text-sm font-semibold px-3.5 py-2"><i data-lucide="plug" class="w-4 h-4"></i>Connect ${t.connect}</span></span>` : ""}
+      </div>
+    </div>`;
+
+const followUpCanvas = () => html`
+  <div class="wf-canvas rounded-2xl border border-slate-200">
+    <div class="wf-col">
+      ${FOLLOW_UP.map((s, i) => html`
+        ${i > 0 ? html`<div class="wf-link${s.edge ? " wf-link-tall" : ""}">${s.edge ? html`<span class="wf-link-label">${s.edge}</span>` : ""}</div>` : ""}
+        <div class="wf-step${s.fresh ? " wf-fresh" : ""}" style="animation-delay:${0.1 + i * 0.1}s">${node(s)}</div>`)}
+    </div>
+  </div>`;
+
+const AgentsFooter = () => html`
+<footer class="bg-slate-900 text-slate-400 py-10">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm">
+    <div class="flex items-center gap-2">
+      <div class="bg-brand-600 text-white p-1.5 rounded-lg"><i data-lucide="rocket" class="w-4 h-4"></i></div>
+      <span class="font-display font-bold text-white">LFG Agents</span>
+    </div>
+    <div class="flex flex-wrap items-center justify-center gap-5">
+      <a href="/auth/login" class="hover:text-white transition-colors">Log in</a>
+      <a href="/blog/" class="hover:text-white transition-colors">Blog</a>
+      <a href="/about/" class="hover:text-white transition-colors">About</a>
+      <a href="/privacy/" class="hover:text-white transition-colors">Privacy</a>
+      <a href="/terms/" class="hover:text-white transition-colors">Terms</a>
+    </div>
+    <p class="text-xs">&copy; ${new Date().getFullYear()} LFG Inc.</p>
+  </div>
+</footer>
+<script>lucide.createIcons();</script>`;
 
 export const AiAgentsPage = () => html`
 <!DOCTYPE html>
 <html lang="en" class="scroll-smooth">
 <head>
 ${SiteHead({
-  title: "LFG Agents | Describe the work, get an agent with an editable workflow",
-  description: "Create an AI agent by chatting with it. It drafts its own instructions and a workflow you can edit as a flowchart, uses web research, your documents and hundreds of apps, and asks for approval before anything goes out.",
+  title: "LFG Agents | Describe the job, get an agent that does it",
+  description: "Create an AI agent by describing the job in plain words. It sets itself up, works in the apps you already use and asks for your approval before anything goes out.",
+  image: "/public/images/screenshots/agents-hero.png",
   path: "/ai-agents/",
 })}
 <style>
@@ -185,6 +227,10 @@ ${SiteHead({
 
   .wf-chip-step { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color:#334155; background:#fff; border:1px solid #e2e8f0; border-left:3px solid var(--c); border-radius:7px; padding:4px 8px; }
   .wf-chip-step i { color:var(--c); }
+  .wf-fresh .wf-n { box-shadow:0 0 0 2px #ec4899, 0 6px 18px rgba(236,72,153,0.18); }
+  html.dark .agent-bubble, html.dark .convo { background:#161b22 !important; border-color:rgba(255,255,255,0.09) !important; color:#c9d1d9 !important; }
+  html.dark .example-prompt { background:#0f141d !important; border-color:rgba(255,255,255,0.08) !important; color:#e6edf3 !important; }
+  html.dark .agent-note { background:rgba(16,185,129,0.12) !important; border-color:rgba(16,185,129,0.25) !important; color:#6ee7b7 !important; }
   .wf-palette-item { border-left:4px solid var(--c); }
   .wf-palette-item .ico { color:var(--c); }
 
@@ -201,7 +247,7 @@ ${SiteHead({
 </head>
 <body class="text-slate-900 font-sans selection:bg-brand-600 selection:text-white">
 
-${SiteNav({ active: "ai-agents" })}
+${SiteNav({ active: "ai-agents", agents: true })}
 
 <main>
 
@@ -211,23 +257,19 @@ ${SiteNav({ active: "ai-agents" })}
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14 items-center">
         <div class="lg:col-span-5">
-          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass shadow-sm mb-7 animate-fade-up">
-            <span class="w-2 h-2 rounded-full bg-brand-500 animate-pulse"></span>
-            <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">LFG Agents</span>
-          </div>
           <h1 class="font-display font-semibold text-4xl sm:text-5xl leading-[1.08] tracking-tight text-slate-900 animate-fade-up">
-            Describe the work.
-            <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-500">Your agent draws the workflow.</span>
+            Describe the job.
+            <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-500">Get an agent that does it.</span>
           </h1>
           <p class="text-lg text-slate-600 mt-6 leading-relaxed animate-fade-up">
-            Tell an agent what you need in plain words. It writes its own instructions and lays out the job as a flowchart you can edit. Then it does the research, the drafting and the follow-through in the apps you already use, and checks with you before anything goes out.
+            Tell LFG what you want done, in plain words. It sets the agent up for you: its instructions, its steps and the apps it needs. No code and no setup screens. You just keep talking until it's right.
           </p>
           <div class="mt-8 flex flex-col sm:flex-row gap-3 animate-fade-up">
             <a href="/auth/register" class="px-7 py-3.5 rounded-full bg-slate-900 text-white font-semibold hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-2">
-              Try LFG free <i data-lucide="arrow-right" class="w-4 h-4"></i>
+              Create your first agent <i data-lucide="arrow-right" class="w-4 h-4"></i>
             </a>
-            <a href="#workflow" class="px-7 py-3.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold hover:border-brand-400 hover:text-brand-700 transition-colors inline-flex items-center justify-center gap-2">
-              See the workflow canvas
+            <a href="#how" class="px-7 py-3.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold hover:border-brand-400 hover:text-brand-700 transition-colors inline-flex items-center justify-center gap-2">
+              See how it works
             </a>
           </div>
         </div>
@@ -238,161 +280,102 @@ ${SiteNav({ active: "ai-agents" })}
     </div>
   </section>
 
-  <!-- HOW IT WORKS -->
-  <section id="how" class="band py-16">
+  <!-- HOW IT WORKS: one conversation -->
+  <section id="how" class="band py-20">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="text-center max-w-2xl mx-auto mb-10">
+      <div class="text-center max-w-2xl mx-auto mb-12">
         <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">How it works</p>
-        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900">An agent set up in one conversation.</h2>
-        <p class="text-slate-600 text-lg mt-4">We built Agents for the recurring work that fills a team's week, so the people on it can spend more of their time where they add the most.</p>
+        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900">Three messages to a working agent.</h2>
+        <p class="text-slate-600 text-lg mt-4">This is the whole setup. You talk, the agent builds itself and asks only what it can't work out.</p>
       </div>
-      <div class="grid md:grid-cols-3 gap-5">
-        ${STEPS.map(([icon, title, body], i) => html`
-          <div class="rounded-2xl border border-slate-200 bg-white p-6">
-            <div class="flex items-center justify-between mb-4">
-              <div class="w-10 h-10 rounded-xl bg-indigo-100 text-brand-700 flex items-center justify-center"><i data-lucide="${icon}" class="w-5 h-5"></i></div>
-              <span class="text-xs font-semibold text-slate-400 tabular-nums">${i + 1}</span>
-            </div>
-            <h3 class="font-display font-bold text-slate-900 mb-1.5">${title}</h3>
-            <p class="text-sm text-slate-600 leading-relaxed">${body}</p>
-          </div>`)}
+      <div class="grid lg:grid-cols-12 gap-10 items-start">
+        <div class="lg:col-span-7 rounded-3xl bg-slate-50 border border-slate-200 p-5 sm:p-7 flex flex-col gap-4 convo">
+          ${CONVERSATION.map(turn)}
+        </div>
+        <div class="lg:col-span-5 flex flex-col gap-4">
+          ${EASY.map(([icon, title, body]) => html`
+            <div class="rounded-2xl border border-slate-200 bg-white p-6">
+              <div class="w-10 h-10 rounded-xl bg-indigo-100 text-brand-700 flex items-center justify-center mb-4"><i data-lucide="${icon}" class="w-5 h-5"></i></div>
+              <h3 class="font-display font-bold text-slate-900 mb-1.5">${title}</h3>
+              <p class="text-sm text-slate-600 leading-relaxed">${body}</p>
+            </div>`)}
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- WORKFLOW CANVAS -->
-  <section id="workflow" class="band-tint py-20">
+  <!-- CHANGE IT -->
+  <section id="change" class="band-tint py-20">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="grid lg:grid-cols-12 gap-12 items-start">
-        <div class="lg:col-span-5">
-          <p class="text-xs font-bold text-pink-600 uppercase tracking-wider mb-2">New: the Workflow tab</p>
-          <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-5">See exactly how your agent works, and change it by hand.</h2>
+      <div class="grid lg:grid-cols-12 gap-12 items-center">
+        <div class="lg:col-span-6">
+          <p class="text-xs font-bold text-pink-600 uppercase tracking-wider mb-2">Changing it is just as easy</p>
+          <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-5">Say what you want different. Or drag it.</h2>
           <p class="text-slate-600 text-lg leading-relaxed mb-6">
-            Every agent has a Workflow tab. The agent drafts the flowchart from your conversation, and you can open it and adjust it like a whiteboard. The agent treats the flowchart as its plan on every run.
+            Every agent shows its plan as a simple flowchart. Ask for a change in the chat and the flowchart updates itself. Prefer to do it by hand? Drag a block, connect a step or edit a line of text. The agent follows whichever you did.
           </p>
-          <ul class="space-y-3">
-            ${CANVAS_POINTS.map((d) => html`<li class="flex gap-3 text-slate-600"><i data-lucide="check" class="w-4 h-4 text-brand-600 mt-1 shrink-0"></i><span class="leading-relaxed">${d}</span></li>`)}
-          </ul>
-        </div>
-        <div class="lg:col-span-7 min-w-0">
-          <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Ten building blocks</p>
-          <div class="grid sm:grid-cols-2 gap-3">
-            ${ORDER.map((t) => html`
-              <div class="wf-palette-item rounded-xl border border-slate-200 bg-white px-4 py-3 flex gap-3" style="--c:${BLOCKS[t].color}">
-                <i data-lucide="${BLOCKS[t].icon}" class="ico w-4 h-4 mt-0.5 shrink-0"></i>
-                <div><p class="font-display font-bold text-sm text-slate-900">${BLOCKS[t].label}</p><p class="text-sm text-slate-600 leading-snug">${BLOCKS[t].hint}</p></div>
-              </div>`)}
+          <div class="flex justify-end">
+            <div class="max-w-[90%] rounded-2xl rounded-br-md bg-slate-900 text-white px-4 py-2.5 text-[15px] leading-relaxed chat-user">If someone doesn't reply in three days, send them a short follow-up.</div>
           </div>
+          <p class="mt-3 inline-flex items-center gap-1.5 text-sm text-slate-500"><i data-lucide="arrow-right" class="w-4 h-4 text-pink-500"></i>That one sentence adds the highlighted steps.</p>
         </div>
+        <div class="lg:col-span-6 min-w-0">${followUpCanvas()}</div>
       </div>
     </div>
   </section>
 
-  <!-- TOOLS -->
-  <section id="tools" class="band py-20">
+  <!-- EXAMPLES -->
+  <section id="examples" class="band py-20">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="max-w-3xl mb-10">
-        <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">What an agent can use</p>
-        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-4">Real tools, in the apps your team already works in.</h2>
-        <p class="text-slate-600 text-lg leading-relaxed">When a task needs an app that isn't connected yet, the agent shows a Connect button right in the chat and picks up where it left off once you sign in.</p>
-      </div>
-      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        ${TOOLS.map(([icon, title, body]) => html`
-          <div class="rounded-2xl border border-slate-200 bg-white p-6">
-            <div class="w-10 h-10 rounded-xl bg-indigo-100 text-brand-700 flex items-center justify-center mb-4"><i data-lucide="${icon}" class="w-5 h-5"></i></div>
-            <h3 class="font-display font-bold text-slate-900 mb-1.5">${title}</h3>
-            <p class="text-sm text-slate-600 leading-relaxed">${body}</p>
-          </div>`)}
-      </div>
-    </div>
-  </section>
-
-  <!-- APPROVAL AND CONTROL -->
-  <section id="control" class="band-tint py-20">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="max-w-3xl mb-10">
-        <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">You stay in charge</p>
-        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900">The agent prepares. A person approves.</h2>
-      </div>
-      <div class="grid md:grid-cols-3 gap-6">
-        <div class="rounded-2xl border border-slate-200 bg-white p-7">
-          <div class="w-11 h-11 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center mb-5"><i data-lucide="user-check" class="w-5 h-5"></i></div>
-          <h3 class="font-display font-bold text-lg mb-2">Approval before it goes out</h3>
-          <p class="text-sm text-slate-600 leading-relaxed">When the agent drafts a workflow, it puts an approval step before anything is sent to other people. In chat it shows you what it prepared and waits for your yes.</p>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-7">
-          <div class="w-11 h-11 rounded-xl bg-indigo-100 text-brand-700 flex items-center justify-center mb-5"><i data-lucide="calendar-check" class="w-5 h-5"></i></div>
-          <h3 class="font-display font-bold text-lg mb-2">Scheduled runs wait too</h3>
-          <p class="text-sm text-slate-600 leading-relaxed">On a schedule or a webhook, the agent prepares everything up to the approval step, reports it as waiting for approval and does not send it.</p>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-7">
-          <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-5"><i data-lucide="shield-check" class="w-5 h-5"></i></div>
-          <h3 class="font-display font-bold text-lg mb-2">Access you choose</h3>
-          <p class="text-sm text-slate-600 leading-relaxed">A new agent starts with no apps. It only gets the ones you enable for it, and API keys stay encrypted and are never shown to the model.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- USE CASES -->
-  <section id="use-cases" class="band py-20">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="text-center max-w-2xl mx-auto mb-10">
-        <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Use cases</p>
-        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900">More capacity for the work that repeats.</h2>
-        <p class="text-slate-600 text-lg mt-4">Each of these starts as one message to a new agent. Its workflow is a starting point you can reshape.</p>
+      <div class="text-center max-w-2xl mx-auto mb-12">
+        <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Examples</p>
+        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900">One sentence is enough to start.</h2>
+        <p class="text-slate-600 text-lg mt-4">Type something like this into a new agent. It sets up the steps underneath, and you refine from there.</p>
       </div>
       <div class="grid md:grid-cols-2 gap-5">
-        ${USE_CASES.map((u) => html`
+        ${EXAMPLES.map((e) => html`
           <div class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 flex flex-col">
-            <div class="flex items-center gap-3 mb-3">
-              <div class="w-10 h-10 rounded-xl bg-indigo-100 text-brand-700 flex items-center justify-center"><i data-lucide="${u.icon}" class="w-5 h-5"></i></div>
-              <h3 class="font-display font-bold text-lg text-slate-900">${u.title}</h3>
+            <div class="flex items-center gap-3 mb-4">
+              <div class="w-10 h-10 rounded-xl bg-indigo-100 text-brand-700 flex items-center justify-center"><i data-lucide="${e.icon}" class="w-5 h-5"></i></div>
+              <h3 class="font-display font-bold text-lg text-slate-900">${e.title}</h3>
             </div>
-            <p class="text-sm text-slate-600 leading-relaxed mb-5">${u.body}</p>
-            <div class="mt-auto rounded-xl bg-slate-50 border border-slate-100 p-3.5">${flowChips(u.flow)}</div>
+            <p class="text-[15px] text-slate-800 leading-relaxed mb-5 rounded-xl bg-slate-50 border border-slate-100 px-4 py-3 example-prompt">"${e.prompt}"</p>
+            <div class="mt-auto">
+              <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">What the agent sets up</p>
+              ${stepChips(e.steps)}
+            </div>
           </div>`)}
       </div>
     </div>
   </section>
 
-  <!-- MODELS -->
-  <section id="models" class="band-tint py-20">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="text-center max-w-2xl mx-auto mb-10">
-        <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Models</p>
-        <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900">Runs on the models you choose.</h2>
-        <p class="text-slate-600 text-lg mt-4">Use API keys for the providers below, or connect a personal ChatGPT subscription where your team admin allows it. Scheduled and webhook runs use the same choice.</p>
-      </div>
+  <!-- WORKS WITH -->
+  <section id="tools" class="band-tint py-20">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Works where you work</p>
+      <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-4">It uses the tools you already use.</h2>
+      <p class="text-slate-600 text-lg leading-relaxed max-w-2xl mx-auto mb-8">
+        Agents search the web, read your documents and links, and work in hundreds of apps. Connect an app once and choose which agents may use it. They run on your ChatGPT subscription or your own API keys.
+      </p>
       <div class="flex flex-wrap items-center justify-center gap-3">
-        ${MODEL_PROVIDERS.map((p) => html`<span class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-700 shadow-sm">${p}</span>`)}
-        <span class="px-4 py-2 rounded-xl bg-white border border-brand-200 text-sm font-semibold text-brand-700 shadow-sm">ChatGPT subscription</span>
+        ${APPS.map((a) => html`<span class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-700 shadow-sm">${a}</span>`)}
+        <span class="px-4 py-2 rounded-xl bg-white border border-dashed border-slate-300 text-sm font-medium text-slate-500">and hundreds more</span>
       </div>
     </div>
   </section>
 
   <!-- CTA -->
   <section class="bg-slate-900 py-20">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="grid md:grid-cols-2 gap-10 items-center">
-        <div>
-          <p class="text-xs font-bold text-brand-400 uppercase tracking-wider mb-3">Start with one job</p>
-          <h2 class="font-display font-bold text-3xl text-white leading-tight mb-4">Give your team an agent for the work that repeats.</h2>
-          <p class="text-slate-300 leading-relaxed">
-            Agents are part of LFG, our open-source software factory. Use them in the cloud, or run the open-source core on your own infrastructure.
-          </p>
-        </div>
-        <div class="flex flex-col gap-3">
-          <a href="/auth/register" class="px-6 py-3.5 rounded-xl bg-white text-slate-900 font-semibold hover:bg-slate-100 transition-colors inline-flex items-center justify-between gap-2">Try LFG free <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
-          <a href="/self-host/" class="px-6 py-3.5 rounded-xl border border-white/20 text-white font-semibold hover:border-white/40 transition-colors inline-flex items-center justify-between gap-2">Self-host LFG <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
-        </div>
-      </div>
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <h2 class="font-display font-bold text-3xl md:text-4xl text-white leading-tight mb-4">Think of one job you do every week.</h2>
+      <p class="text-slate-300 text-lg leading-relaxed mb-8">Describe it to a new agent. It sets itself up, shows you the plan and waits for your yes before anything goes out.</p>
+      <a href="/auth/register" class="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-white text-slate-900 font-semibold hover:bg-slate-100 transition-colors">Create your first agent <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
     </div>
   </section>
 
 </main>
 
-${SiteFooter()}
+${AgentsFooter()}
 
 </body>
 </html>
