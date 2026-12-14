@@ -288,7 +288,7 @@
       });
       parts.push(scenarios);
       var agent = el('section', 'ev-section'); agent.append(el('h4', null, 'The agent being tested'));
-      var prompt = el('details', 'ev-scenario'); prompt.append(el('summary', null, 'Instructions'));
+      var prompt = el('details', 'ev-scenario'); prompt.append(el('summary', null, this.options.forAgent ? 'Instructions and workflow, as of the last run' : 'Instructions'));
       var promptBody = el('div'); promptBody.append(el('pre', 'ev-pre', data.suite.agentPrompt)); prompt.append(promptBody); agent.append(prompt);
       if (data.suite.tools.length) {
         var tools = el('details', 'ev-scenario'); tools.append(el('summary', null, 'Stand-in tools · ' + data.suite.tools.length));
@@ -304,7 +304,9 @@
           api('/' + encodeURIComponent(self.suiteId), { method: 'DELETE' }).then(function () { changed(self.suiteId, self.id); self.options.onDelete(); })
             .catch(function (error) { remove.disabled = false; self.error = error.message; self.paint(); });
         });
-        foot.append(remove, el('p', 'ev-note', 'To change the scenarios or the instructions, ask in the chat: "add a scenario where the caller speaks Spanish".'));
+        foot.append(remove, el('p', 'ev-note', this.options.forAgent
+          ? 'Each run tests the agent as it is now: its current instructions and workflow. To change the scenarios, ask in the chat: "add a scenario where no email can be found".'
+          : 'To change the scenarios or the instructions, ask in the chat: "add a scenario where the caller speaks Spanish".'));
         foot.lastChild.style.marginTop = '10px';
         parts.push(foot);
       }
@@ -337,6 +339,8 @@
     var root = document.getElementById('evals-root');
     if (!root) return { open: function (id) { /* no panel on this page */ } };
     var projectId = root.getAttribute('data-project-id');
+    // On an Agent's page the agent under test is that agent: its own instructions and workflow.
+    var forAgent = root.getAttribute('data-subject') === 'agent';
     root.classList.add('ev-panel');
     var head = el('div', 'ev-panel-head');
     var back = button('', 'ev-back', function () { showList(); }); back.title = 'All evals'; back.setAttribute('aria-label', 'All evals');
@@ -365,8 +369,13 @@
         write.hidden = !data.canEdit;
         if (!data.suites.length) {
           var empty = el('div', 'ev-empty');
-          empty.append(el('p', null, 'Evals check how the AI agent you are building behaves: each scenario is a person to play against it and what it must get right. Run them against several models to see which one handles your agent best.'));
-          if (data.canEdit) { var hint = el('p'); hint.append(document.createTextNode('Type '), el('code', null, '/evals'), document.createTextNode(' in the chat and LFG writes a suite from your project.')); empty.append(hint); }
+          empty.append(el('p', null, forAgent
+            ? 'Evals test this agent before it does real work. Each scenario is a person played against it and what it must get right, like waiting for your approval before anything is sent. Its tools are stand-ins during evals, so nothing real goes out. Run them on several models to see which one does this job best.'
+            : 'Evals check how the AI agent you are building behaves: each scenario is a person to play against it and what it must get right. Run them against several models to see which one handles your agent best.'));
+          if (data.canEdit) {
+            var hint = el('p'); hint.append(document.createTextNode('Type '), el('code', null, '/evals'), document.createTextNode(forAgent ? ' in the chat and the agent writes test scenarios for its own job.' : ' in the chat and LFG writes a suite from your project.'));
+            empty.append(hint);
+          }
           body.replaceChildren(empty);
           return;
         }
@@ -388,7 +397,7 @@
     function showSuite(id, name) {
       if (current) current.destroy();
       back.hidden = false; write.hidden = true; title.textContent = name || 'Evals';
-      current = new SuiteView(id, { projectId: projectId, full: true, onLoad: function (data) { title.textContent = data.suite.name; }, onDelete: showList });
+      current = new SuiteView(id, { projectId: projectId, full: true, forAgent: forAgent, onLoad: function (data) { title.textContent = data.suite.name; }, onDelete: showList });
       body.replaceChildren(current.root);
       current.load();
     }
@@ -415,8 +424,9 @@
   (function () {
     var input = document.getElementById('chat-input');
     if (!input || !document.getElementById('evals-root')) return;
+    var agentPage = document.getElementById('evals-root').getAttribute('data-subject') === 'agent';
     var COMMANDS = [
-      { text: '/evals ', name: '/evals', hint: 'Write evals for the AI agent this project is building. Add what to focus on, or just send.' },
+      { text: '/evals ', name: '/evals', hint: agentPage ? 'Write test scenarios for this agent. Add what to focus on, or just send.' : 'Write evals for the AI agent this project is building. Add what to focus on, or just send.' },
       { text: '/evals run', name: '/evals run', hint: 'Run the evals on the model this chat is using.' },
     ];
     var menu = null, shown = [], at = 0;

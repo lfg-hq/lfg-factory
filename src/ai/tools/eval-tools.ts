@@ -7,9 +7,9 @@
  */
 import { tool, zodSchema } from "ai";
 import { z } from "zod";
-import { getProjectAccess } from "../../auth/project-access.ts";
 import { EvalError, getSuite, listRuns, listSuites, resultView, resultsOf, runView, saveSuite, scenariosOf, toolsOf } from "../../services/evals/store.ts";
-import { canEditEvals, startSuiteRun } from "../../routes/api/evals.ts";
+import { startSuiteRun } from "../../routes/api/evals.ts";
+import { suiteAccess } from "../../services/evals/scope.ts";
 
 const scenario = z.object({
   id: z.string().optional().describe("Keep the id when changing an existing scenario; omit for a new one."),
@@ -27,38 +27,46 @@ const standIn = z.object({
 });
 type SaveInput = { suiteId?: string; name?: string; description?: string; agentPrompt?: string; tools?: z.infer<typeof standIn>[]; scenarios?: z.infer<typeof scenario>[] };
 
-/** `projectId` is the PUBLIC project id (what a suite stores). */
-export function evalTools(context: { projectId: string; userId: string }) {
-  const access = () => getProjectAccess(context.projectId, context.userId);
+/**
+ * `projectId` is the suite scope a suite stores: the PUBLIC project id, or "agent:<agentId>"
+ * for one of the person's Agents. An Agent passes `agentPrompt`: the agent under test is that
+ * agent itself, so its instructions are read from it rather than written by the model.
+ */
+export function evalTools(context: { projectId: string; userId: string; agentPrompt?: () => Promise<string> }) {
+  const access = () => suiteAccess(context.projectId, context.userId);
+  const forAgent = !!context.agentPrompt;
+  const subject = forAgent ? "you, this agent (your current instructions and workflow are used as they are)" : "the AI agent this project is building";
+  const place = forAgent ? "this agent" : "this project";
   /** The suite a call is about: by id or exact name, else the only one there is. */
   async function pick(suiteId?: string) {
     const suites = await listSuites(context.projectId);
     const id = suiteId ? suites.find((s) => s.id === suiteId || s.name.toLowerCase() === suiteId.toLowerCase())?.id : suites.length === 1 ? suites[0]!.id : undefined;
     const suite = id ? await getSuite(id) : null;
-    return suite ?? { error: suiteId ? `No eval suite matches "${suiteId}". Call listEvalSuites to see them.` : suites.length ? "This project has several eval suites. Call listEvalSuites and pass a suiteId." : "This project has no eval suites yet. Write one with saveEvalSuite." };
+    return suite ?? { error: suiteId ? `No eval suite matches "${suiteId}". Call listEvalSuites to see them.` : suites.length ? `${forAgent ? "This agent" : "This project"} has several eval suites. Call listEvalSuites and pass a suiteId.` : `${forAgent ? "This agent" : "This project"} has no eval suites yet. Write one with saveEvalSuite.` };
   }
 
   return {
     listEvalSuites: tool({
-      description: "List this project's eval suites (id, name, how many scenarios) and how each model did in the latest run.",
+      description: `List ${place}'s eval suites (id, name, how many scenarios) and how each model did in the latest run.`,
       inputSchema: zodSchema(z.object({})),
       execute: async () => ({ suites: await listSuites(context.projectId) }),
     }),
     saveEvalSuite: tool({
-      description: "Create an eval suite for the AI agent this project is building, or change one (pass suiteId and only the parts that change; giving scenarios replaces all of them). The person gets a card with a Run evals button. Load the agent-evals skill first for how to write a good suite.",
+      description: `Create an eval suite for ${subject}, or change one (pass suiteId and only the parts that change; giving scenarios replaces all of them). The person gets a card with a Run evals button.${forAgent ? " Follow the Evals section of your instructions." : " Load the agent-evals skill first for how to write a good suite."}`,
       inputSchema: zodSchema(z.object({
         suiteId: z.string().optional().describe("Id of the suite to change. Omit to create a new suite."),
         name: z.string().optional().describe("Short and specific, e.g. \"Clinic booking agent\". Required for a new suite."),
         description: z.string().optional().describe("One line on what this suite checks."),
-        agentPrompt: z.string().optional().describe("The full instructions (system prompt) of the agent being tested. Required for a new suite."),
+        agentPrompt: z.string().optional().describe(forAgent ? "Leave out: your own current instructions and workflow are what gets tested." : "The full instructions (system prompt) of the agent being tested. Required for a new suite."),
         tools: z.array(standIn).max(20).optional().describe("Stand-ins for the tools the agent can call. Calls are recorded in the transcript so criteria can check them."),
         scenarios: z.array(scenario).max(40).optional().describe("Required for a new suite."),
       })),
       execute: async (input: SaveInput) => {
         const who = await access();
-        if (!who || !canEditEvals(who)) return { error: "This person can view evals in this project but not change them." };
+        if (!who || !who.canEdit) return { error: `This person can view evals in ${place} but not change them.` };
         try {
-          const suite = await saveSuite(context, input, input.suiteId);
+          const own = context.agentPrompt ? { agentPrompt: await context.agentPrompt() } : {};
+          const suite = await saveSuite({ userId: context.userId, projectId: context.projectId }, { ...input, ...own }, input.suiteId);
           return { saved: true, suiteId: suite.id, name: suite.name, scenarios: scenariosOf(suite).map((s) => ({ id: s.id, title: s.title })), next: "The person can press Run evals on the card. Do not run them yourself unless asked." };
         } catch (error) {
           if (error instanceof EvalError) return { error: error.message };
@@ -85,7 +93,7 @@ export function evalTools(context: { projectId: string; userId: string }) {
         const suite = await pick(suiteId);
         if ("error" in suite) return suite;
         const who = await access();
-        if (!who) return { error: "Project not found." };
+        if (!who) return { error: forAgent ? "Agent not found." : "Project not found." };
         if ((await listRuns(suite.id, 5)).some((r) => r.status === "running")) return { error: "These evals are already running. Read them with readEvalResults when they finish." };
         try {
           const run = await startSuiteRun(suite, who, context.userId, models);

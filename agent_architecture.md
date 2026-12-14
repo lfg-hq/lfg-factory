@@ -179,6 +179,16 @@ Every save bumps `version`. A save whose `base_version` is stale is refused (409
 
 At run time (chat, schedules, webhooks) the agent follows the plan with its existing tools; approval blocks stop a live chat until the user says yes, and unattended runs prepare everything and report it as waiting for approval.
 
+## 10c. Evals
+
+An agent is tested with the same eval engine as a project's AI agent (`src/services/evals/`), scoped to the agent instead of a project.
+
+- **Scope.** A suite's `eval_suite.project_id` holds `agent:<agentId>` (`services/evals/scope.ts`). `suiteAccess` lets only the agent's owner list, read, run or delete it. Runs use the owner's own API keys or ChatGPT subscription, like the agent chat, and are billed with no project. Deleting the agent deletes its suites.
+- **What is tested.** `getAgentEvalPrompt` (`ai/prompts/agent.ts`): the agent's name, persona, standing instructions and workflow plan with the same step and approval rules as a live run. Setup and tool-catalogue guidance is left out. `startSuiteRun` rebuilds it from the agent at the start of every run (`services/evals/agent-prompt.ts`), so a run always tests the current agent; the model cannot write its own instructions into an agent suite.
+- **Tools.** Scenarios run with stand-in tools written into the suite (e.g. `find_leads`, `send_email`) that return sample data. Nothing real is sent; calls and arguments land in the transcript so criteria can check them.
+- **Chat.** Agent chats get `listEvalSuites`, `readEvalSuite`, `saveEvalSuite`, `runEvals` and `readEvalResults` (`ai/tools/eval-tools.ts` with `agentPrompt`), plus an Evals section in the agent prompt (`/evals`, `/evals run`). Saving or running shows the live eval card in the chat.
+- **UI.** The agent page has an Evals tab that mounts the shared Evals panel (`public/js/evals.js`) with `data-project-id="agent:<agentId>"` and `data-subject="agent"`.
+
 ## 11. WebSocket event taxonomy
 
 All events fan out via `broadcastToUser(userId, payload)` — every tab open for that user receives them. Filtered client-side by `agentId` when relevant.

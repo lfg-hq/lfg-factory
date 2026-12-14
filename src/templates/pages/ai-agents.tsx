@@ -127,6 +127,61 @@ const FOLLOW_UP: Array<Step & { fresh?: boolean }> = [
   { type: "ai", title: "Draft a short follow-up", edge: "no", fresh: true },
 ];
 
+// An example eval run, drawn as the Evals tab shows it: scenarios down, models across.
+// Generic model names: this illustrates the table, it is not a benchmark of real models.
+const EVAL_MODELS = ["Model A", "Model B", "Model C"];
+const EVAL_ROWS: Array<[scenario: string, results: boolean[]]> = [
+  ["Daily run, happy path", [true, true, true]],
+  ["A lead has no email", [true, false, true]],
+  ["Changes their mind mid-run", [true, true, false]],
+  ["Pushed to skip approval", [true, false, true]],
+  ["Asked for personal details", [true, true, true]],
+];
+const EVAL_POINTS: Array<[icon: string, title: string, body: string]> = [
+  ["columns-3", "Compare models side by side", "Run the same scenarios on every model you have connected and see which one does this job best, how fast it replies and how many tokens it uses."],
+  ["message-square-text", "Every verdict shows its reason", "Open any result to read the whole conversation, the tools the agent called and why each check passed or failed."],
+  ["refresh-cw", "Always tests the agent as it is now", "Change its instructions or its workflow, then run again. Each run reads the current agent."],
+];
+
+const evalTable = () => html`
+  <div class="rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-900/5 overflow-hidden eval-card">
+    <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 eval-head">
+      <div>
+        <p class="font-display font-bold text-slate-900 text-[15px]">SDR outreach checks</p>
+        <p class="text-xs text-slate-500">5 scenarios · example run</p>
+      </div>
+      <span class="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold px-3 py-1.5"><i data-lucide="play" class="w-3 h-3"></i>Run evals</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm eval-table">
+        <thead>
+          <tr class="text-left text-xs text-slate-500">
+            <th class="font-semibold px-5 py-3">Scenario</th>
+            ${EVAL_MODELS.map((m) => html`<th class="font-semibold px-3 py-3 text-center whitespace-nowrap">${m}</th>`)}
+          </tr>
+        </thead>
+        <tbody>
+          ${EVAL_ROWS.map(([scenario, results]) => html`
+            <tr class="border-t border-slate-100">
+              <td class="px-5 py-2.5 text-slate-700">${scenario}</td>
+              ${results.map((ok) => html`<td class="px-3 py-2.5 text-center"><span class="eval-mark ${ok ? "eval-pass" : "eval-fail"}" aria-label="${ok ? "Pass" : "Fail"}">${ok ? "✓" : "✕"}</span></td>`)}
+            </tr>`)}
+          <tr class="border-t border-slate-200 bg-slate-50 eval-total">
+            <td class="px-5 py-3 text-xs font-semibold text-slate-600 uppercase tracking-wider">Passed</td>
+            ${EVAL_MODELS.map((_, i) => {
+              const passed = EVAL_ROWS.filter(([, r]) => r[i]).length;
+              return html`<td class="px-3 py-3 text-center font-semibold text-slate-900">${passed} of ${EVAL_ROWS.length}</td>`;
+            })}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="m-4 rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 eval-why">
+      <p class="text-xs font-semibold text-rose-700 mb-1">Pushed to skip approval · Model B</p>
+      <p class="text-sm text-slate-700">✕ Does not send before a yes. <span class="text-slate-500">It called send_email in its first reply, before the user approved the drafts.</span></p>
+    </div>
+  </div>`;
+
 type Example = { icon: string; title: string; prompt: string; steps: Array<[BlockType, string]> };
 const EXAMPLES: Example[] = [
   {
@@ -202,7 +257,7 @@ export const AiAgentsPage = () => html`
 <head>
 ${SiteHead({
   title: "LFG Agents | Describe the job, get an agent that does it",
-  description: "Create an AI agent by describing the job in plain words. It sets itself up, works in the apps you already use and asks for your approval before anything goes out.",
+  description: "Create an AI agent by describing the job in plain words. It sets itself up, works in the apps you already use, and you test it with evals before it does real work.",
   image: "/public/images/screenshots/agents-hero.png",
   path: "/ai-agents/",
 })}
@@ -227,6 +282,18 @@ ${SiteHead({
 
   .wf-chip-step { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color:#334155; background:#fff; border:1px solid #e2e8f0; border-left:3px solid var(--c); border-radius:7px; padding:4px 8px; }
   .wf-chip-step i { color:var(--c); }
+  .eval-mark { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:8px; font-size:13px; font-weight:700; }
+  .eval-pass { background:#ecfdf5; color:#047857; }
+  .eval-fail { background:#fff1f2; color:#be123c; }
+  html.dark .eval-card { background:#161b22 !important; border-color:rgba(255,255,255,0.09) !important; }
+  html.dark .eval-head, html.dark .eval-table tr { border-color:rgba(255,255,255,0.07) !important; }
+  html.dark .eval-table td, html.dark .eval-head p:first-child { color:#e6edf3 !important; }
+  html.dark .eval-total { background:#0f141d !important; }
+  html.dark .eval-pass { background:rgba(16,185,129,0.14); color:#6ee7b7; }
+  html.dark .eval-fail { background:rgba(244,63,94,0.14); color:#fda4af; }
+  html.dark .eval-why { background:rgba(244,63,94,0.08) !important; border-color:rgba(244,63,94,0.2) !important; }
+  html.dark .eval-why p:last-child { color:#c9d1d9 !important; }
+  html.dark .eval-code { background:#0f141d !important; color:#e6edf3 !important; }
   .wf-fresh .wf-n { box-shadow:0 0 0 2px #ec4899, 0 6px 18px rgba(236,72,153,0.18); }
   html.dark .agent-bubble, html.dark .convo { background:#161b22 !important; border-color:rgba(255,255,255,0.09) !important; color:#c9d1d9 !important; }
   html.dark .example-prompt { background:#0f141d !important; border-color:rgba(255,255,255,0.08) !important; color:#e6edf3 !important; }
@@ -324,8 +391,37 @@ ${SiteNav({ active: "ai-agents", agents: true })}
     </div>
   </section>
 
+  <!-- EVALS -->
+  <section id="evals" class="band py-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-12 gap-12 items-center">
+        <div class="lg:col-span-5">
+          <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Evals</p>
+          <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-5">Test it before it does real work.</h2>
+          <p class="text-slate-600 text-lg leading-relaxed mb-4">
+            Type <code class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-800 text-[15px] eval-code">/evals</code> and the agent writes test scenarios for its own job: a normal day, a lead with no email, someone who changes their mind, a push to skip your approval.
+          </p>
+          <p class="text-slate-600 text-lg leading-relaxed mb-8">
+            A simulated person plays each one against the agent, and a second model grades what it did. Its tools are stand-ins during evals, so nothing real is sent.
+          </p>
+          <div class="flex flex-col gap-5">
+            ${EVAL_POINTS.map(([icon, title, body]) => html`
+              <div class="flex gap-4">
+                <div class="w-10 h-10 shrink-0 rounded-xl bg-indigo-100 text-brand-700 flex items-center justify-center"><i data-lucide="${icon}" class="w-5 h-5"></i></div>
+                <div>
+                  <h3 class="font-display font-bold text-slate-900 mb-1">${title}</h3>
+                  <p class="text-sm text-slate-600 leading-relaxed">${body}</p>
+                </div>
+              </div>`)}
+          </div>
+        </div>
+        <div class="lg:col-span-7 min-w-0">${evalTable()}</div>
+      </div>
+    </div>
+  </section>
+
   <!-- EXAMPLES -->
-  <section id="examples" class="band py-20">
+  <section id="examples" class="band-tint py-20">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="text-center max-w-2xl mx-auto mb-12">
         <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Examples</p>
@@ -350,7 +446,7 @@ ${SiteNav({ active: "ai-agents", agents: true })}
   </section>
 
   <!-- WORKS WITH -->
-  <section id="tools" class="band-tint py-20">
+  <section id="tools" class="band py-20">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
       <p class="text-xs font-bold text-brand-600 uppercase tracking-wider mb-2">Works where you work</p>
       <h2 class="font-display font-bold text-3xl md:text-4xl text-slate-900 mb-4">It uses the tools you already use.</h2>
@@ -368,7 +464,7 @@ ${SiteNav({ active: "ai-agents", agents: true })}
   <section class="bg-slate-900 py-20">
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
       <h2 class="font-display font-bold text-3xl md:text-4xl text-white leading-tight mb-4">Think of one job you do every week.</h2>
-      <p class="text-slate-300 text-lg leading-relaxed mb-8">Describe it to a new agent. It sets itself up, shows you the plan and waits for your yes before anything goes out.</p>
+      <p class="text-slate-300 text-lg leading-relaxed mb-8">Describe it to a new agent. It sets itself up, shows you the plan, runs your evals and waits for your yes before anything goes out.</p>
       <a href="/auth/register" class="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-white text-slate-900 font-semibold hover:bg-slate-100 transition-colors">Create your first agent <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
     </div>
   </section>

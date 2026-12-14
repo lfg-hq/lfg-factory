@@ -1017,6 +1017,14 @@ export async function deleteAgent(
   }
 
   await db.delete(agents).where(eq(agents.id, agent.id));
+  // Its eval suites are keyed by "agent:<agentId>", not a foreign key; runs and results cascade.
+  try {
+    const { evalSuites } = await import("../db/schema/evals.ts");
+    const { agentScope } = await import("./evals/scope.ts");
+    await db.delete(evalSuites).where(eq(evalSuites.projectId, agentScope(agentId)));
+  } catch (error) {
+    console.error(`[agent-manager] Could not delete evals of agent ${agentId}:`, (error as Error).message);
+  }
 
   console.log(`[agent-manager] Deleted agent ${agentId}`);
   return { deleted: true, message: "Agent deleted" };

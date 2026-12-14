@@ -16,6 +16,7 @@ import {
   type EvalScenario, type EvalTool, type Run, type RunModel, type Suite, type ToolCall, type TranscriptEntry, type Verdict,
 } from "./store.ts";
 import type { ModelResolver } from "./models.ts";
+import { projectOf } from "./scope.ts";
 
 const END = "[END]";
 /** Failures we worded ourselves (no key saved, no access, subscription not connected): safe and useful to show as they are. */
@@ -146,7 +147,7 @@ export async function startRun(input: StartRun): Promise<Run> {
   controllers.set(run.id, abort); liveRuns.add(run.id);
 
   // A run started from a chat turn must not inherit that turn's subscription login: each model is resolved on its own.
-  const work = withoutSubscription(() => withUsage({ userId: input.userId, projectId: suite.projectId, operation: "evals" }, async () => {
+  const work = withoutSubscription(() => withUsage({ userId: input.userId, projectId: projectOf(suite.projectId), operation: "evals" }, async () => {
     const cells = await resultsOf(run.id);
     const tools = toolsOf(suite);
     const resolved = new Map<string, ReturnType<ModelResolver>>();

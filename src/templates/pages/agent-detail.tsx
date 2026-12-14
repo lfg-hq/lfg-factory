@@ -255,6 +255,7 @@ export function AgentDetailPage({
     <div class="artifacts-tabs" style="display:flex;justify-content:space-between;align-items:center;">
       <div style="display:flex;flex-wrap:wrap;">
         <button class="tab-button active" data-tab="workflow" onclick="switchTab('workflow')">Workflow</button>
+        <button class="tab-button" data-tab="evals" onclick="switchTab('evals')">Evals</button>
         <button class="tab-button" data-tab="settings" onclick="switchTab('settings')">Settings</button>
         <button class="tab-button" data-tab="secrets" onclick="switchTab('secrets')">Secrets</button>
         <button class="tab-button" data-tab="data" onclick="switchTab('data')">Data Room</button>
@@ -272,6 +273,10 @@ export function AgentDetailPage({
       <div class="tab-content">
         <!-- Workflow Tab (canvas built by agent-workflow.js) -->
         <div class="tab-pane active" id="workflow"></div>
+
+        <!-- Evals Tab: scenarios played against this agent on several models, graded (public/js/evals.js).
+             Its suites are scoped "agent:<agentId>" (services/evals/scope.ts). -->
+        <div class="tab-pane" id="evals"><div id="evals-root" data-project-id="agent:${agent.agentId}" data-subject="agent"></div></div>
 
         <!-- Settings Tab -->
         <div class="tab-pane" id="settings">
@@ -522,6 +527,8 @@ export function AgentDetailPage({
   <script src="/public/js/sidebar.js?v=20261118-peek"></script>
   <link rel="stylesheet" href="/public/css/chat-artifacts.css?v=20261124-ticket-set" />
   <script src="/public/js/chat-artifacts.js?v=20261124-ticket-set"></script>
+  <link rel="stylesheet" href="/public/css/evals.css?v=20261215-agents" />
+  <script src="/public/js/evals.js?v=20261215-agents"></script>
   <script src="/public/js/chatgpt-connection.js?v=20261018"></script>
   <script src="/public/js/computer-signin.js?v=20261202"></script>
   <script src="/public/js/chat.js?v=20261202-signin"></script>

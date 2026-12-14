@@ -863,6 +863,14 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
     // work, so a 10-minute command isn't mistaken for a hung stream and aborted.
     const agentTools = createAgentTools({ agentId: agentRecord.agentId, userId, onActivity: req.onActivity });
     tools = { ...tools, ...agentTools };
+    // Evals of this agent: scenarios played against its current instructions and workflow,
+    // with stand-in tools, compared across the owner's models. Live chat only, not scheduled runs.
+    {
+      const { agentScope } = await import("../services/evals/scope.ts");
+      const { agentEvalPrompt } = await import("../services/evals/agent-prompt.ts");
+      const evalAgentId = agentRecord.agentId;
+      Object.assign(tools, (await import("./tools/eval-tools.ts")).evalTools({ projectId: agentScope(evalAgentId), userId, agentPrompt: () => agentEvalPrompt(evalAgentId, userId) }));
+    }
   }
 
   // ── Project context flags (for product prompt) ────────────────────────────
