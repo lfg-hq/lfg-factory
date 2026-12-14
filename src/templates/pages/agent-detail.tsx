@@ -527,19 +527,31 @@ export function AgentDetailPage({
   <script src="/public/js/agents.js"></script>
   <link rel="stylesheet" href="/public/css/agent-workflow.css?v=20261209c" />
   <script src="/public/js/agent-workflow.js?v=20261209c"></script>
+  <!-- Opens the Settings menu (sliders button) and the Role / Model menus from their labels. -->
+  <script src="/public/js/custom-dropdown.js"></script>
 
   <script>
     // Model selector
     document.querySelectorAll('#model-submenu .submenu-option').forEach(btn => {
       btn.addEventListener('click', async () => {
         const key = btn.dataset.value;
+        // custom-dropdown.js marks the new choice as soon as it is clicked; put the old one back if saving fails.
+        const prevBtn = document.querySelector('#model-submenu .submenu-option.selected');
+        const prevLabel = document.getElementById('current-model-left')?.textContent;
         const response = await fetch('/api/settings/model', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ modelKey: key }),
           credentials: 'include',
         });
-        if (!response.ok) { const error = await response.json(); alert(error.error || 'Could not change model'); return; }
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          document.querySelectorAll('#model-submenu .submenu-option').forEach(b => b.classList.toggle('selected', b === prevBtn));
+          const label = document.getElementById('current-model-left');
+          if (label && prevLabel) label.textContent = prevLabel;
+          alert(error.error || 'Could not change model');
+          return;
+        }
         document.querySelectorAll('#model-submenu .submenu-option').forEach(b => b.classList.remove('selected'));
         btn.classList.add('selected');
         const label = document.getElementById('current-model-left');
