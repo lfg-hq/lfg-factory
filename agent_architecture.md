@@ -167,6 +167,18 @@ Backward compatible: legacy rows have `tool_steps = null` and fall back to text-
 
 Manual triggers: `POST /api/agents/:id/run` or the inline webhook URL on each agent.
 
+## 10b. Workflow (visual flowchart)
+
+`agents.workflow` (jsonb) holds a small graph: blocks (`trigger`, `research`, `read`, `contacts`, `app`, `ai`, `condition`, `approval`, `wait`, `output`, each with title, detail, optional Composio `app` slug and trigger `schedule`) and connections (optionally labelled, e.g. `yes`/`no`). Logic lives in `services/agent-workflow.ts` (validation, top-to-bottom auto-layout, prompt rendering); `services/agent-workflow-store.ts` loads/saves it.
+
+Two editors, one graph:
+- **Chat:** the `updateWorkflow` tool sends the whole graph plus `base_version`. The system prompt renders the current workflow as a numbered plan with block ids and the version, and tells the agent to draft one as soon as the user describes the agent, then refine it each turn.
+- **Canvas:** the Workflow tab (`public/js/agent-workflow.js`) — add blocks from the menu or drag them in, drag to move, drag from a block's bottom dot to connect, click to edit, Delete to remove. Saves debounced to `PUT /api/agents/:id/workflow`.
+
+Every save bumps `version`. A save whose `base_version` is stale is refused (409 for the canvas; the tool returns the current graph so the model re-applies its change). Saves broadcast `agent_workflow_updated`; the canvas redraws and, on the agent's first draft, opens the panel on the Workflow tab.
+
+At run time (chat, schedules, webhooks) the agent follows the plan with its existing tools; approval blocks stop a live chat until the user says yes, and unattended runs prepare everything and report it as waiting for approval.
+
 ## 11. WebSocket event taxonomy
 
 All events fan out via `broadcastToUser(userId, payload)` — every tab open for that user receives them. Filtered client-side by `agentId` when relevant.
@@ -179,6 +191,7 @@ All events fan out via `broadcastToUser(userId, payload)` — every tab open for
 | `connector_required` | `requestConnectorAuth` OAuth path | Inline "Connect Service" button |
 | `connector_connected` | OAuth callback OR silent enable | Auto-resend last user message (queued if mid-stream) |
 | `secret_required` | `requestSecret` | Centered dismissable secret card |
+| `agent_workflow_updated` | `updateWorkflow` tool / canvas save | Redraws the Workflow canvas; first agent draft opens it |
 
 ## 12. Streaming pipeline (chat side)
 

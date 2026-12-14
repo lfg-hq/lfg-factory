@@ -13,7 +13,7 @@ import { AppShotAssets } from "./app-shots.tsx";
  */
 
 export type SitePage =
-  | "home" | "how-it-works" | "agent" | "self-host"
+  | "home" | "how-it-works" | "agent" | "ai-agents" | "self-host"
   | "software-services" | "startups" | "services"
   | "vs-coding-agents" | "white-label" | "about"
   | "portfolio" | "blog" | "none";
@@ -302,6 +302,7 @@ export const SiteFooter = () => html`
           <li><a href="/#pipeline" class="hover:text-white transition-colors">How it works</a></li>
           <li><a href="/#governance" class="hover:text-white transition-colors">Governance</a></li>
           <li><a href="/agent/" class="hover:text-white transition-colors">Platform architecture</a></li>
+          <li><a href="/ai-agents/" class="hover:text-white transition-colors">AI agents</a></li>
           <li><a href="/how-it-works/" class="hover:text-white transition-colors">The five stages</a></li>
           <li><a href="/vs-coding-agents/" class="hover:text-white transition-colors">LFG vs. coding agents</a></li>
           <li><a href="/self-host/" class="hover:text-white transition-colors">Self-host and setup</a></li>

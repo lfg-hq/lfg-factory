@@ -254,7 +254,8 @@ export function AgentDetailPage({
     <!-- Tabs Navigation -->
     <div class="artifacts-tabs" style="display:flex;justify-content:space-between;align-items:center;">
       <div style="display:flex;flex-wrap:wrap;">
-        <button class="tab-button active" data-tab="settings" onclick="switchTab('settings')">Settings</button>
+        <button class="tab-button active" data-tab="workflow" onclick="switchTab('workflow')">Workflow</button>
+        <button class="tab-button" data-tab="settings" onclick="switchTab('settings')">Settings</button>
         <button class="tab-button" data-tab="secrets" onclick="switchTab('secrets')">Secrets</button>
         <button class="tab-button" data-tab="data" onclick="switchTab('data')">Data Room</button>
         <button class="tab-button" data-tab="schedules" onclick="switchTab('schedules')">Schedules</button>
@@ -269,8 +270,11 @@ export function AgentDetailPage({
 
     <div class="artifacts-content">
       <div class="tab-content">
+        <!-- Workflow Tab (canvas built by agent-workflow.js) -->
+        <div class="tab-pane active" id="workflow"></div>
+
         <!-- Settings Tab -->
-        <div class="tab-pane active" id="settings">
+        <div class="tab-pane" id="settings">
           <div style="padding:20px;">
             <form id="agent-settings-form" onsubmit="handleSaveSettings(event)">
               <div class="form-group">
@@ -522,6 +526,8 @@ export function AgentDetailPage({
   <script src="/public/js/computer-signin.js?v=20261202"></script>
   <script src="/public/js/chat.js?v=20261202-signin"></script>
   <script src="/public/js/agents.js"></script>
+  <link rel="stylesheet" href="/public/css/agent-workflow.css?v=20261209c" />
+  <script src="/public/js/agent-workflow.js?v=20261209c"></script>
   <!-- Opens the Settings menu (sliders button) and the Role / Model menus from their labels. -->
   <script src="/public/js/custom-dropdown.js"></script>
 

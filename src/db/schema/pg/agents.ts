@@ -43,6 +43,10 @@ export const agents = pgTable(
     // Phase 4 — Structured state
     state: jsonb("state").$type<Record<string, unknown>>().default({}),
 
+    // Visual workflow (blocks + connections). Edited from the chat (updateWorkflow tool)
+    // and the drag-and-drop canvas. Null = no workflow yet. Shape: AgentWorkflow.
+    workflow: jsonb("workflow").$type<Record<string, unknown>>(),
+
     // Phase 2 — Webhook trigger (24 bytes random; not unique-constrained,
     // but indexed for lookup. Token entropy makes collisions effectively impossible.)
     webhookToken: text("webhook_token"),

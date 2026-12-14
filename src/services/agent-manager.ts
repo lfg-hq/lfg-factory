@@ -1037,6 +1037,7 @@ export async function getAgentByConversation(
   instructions: string | null;
   composioToolkits: string[] | null;
   memoryContent: string | null;
+  workflow: unknown;
 } | null> {
   const [agent] = await db
     .select({
@@ -1049,6 +1050,7 @@ export async function getAgentByConversation(
       instructions: agents.instructions,
       composioToolkits: agents.composioToolkits,
       memoryContent: agents.memoryContent,
+      workflow: agents.workflow,
     })
     .from(agents)
     .where(eq(agents.conversationId, conversationId))

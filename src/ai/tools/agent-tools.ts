@@ -18,6 +18,8 @@ import { syncDataRoom } from "../../services/agent-sandbox.ts";
 import { listConnectors, connectToolkit, invalidateComposioToolsCache } from "../../services/composio-manager.ts";
 import { addSchedule, removeSchedule } from "../../services/agent-scheduler.ts";
 import { broadcastToUser } from "../../ws/connection-manager.ts";
+import { BLOCK_TYPES, LIMITS, workflowForModel } from "../../services/agent-workflow.ts";
+import { saveAgentWorkflow } from "../../services/agent-workflow-store.ts";
 import { env } from "../../config/env.ts";
 
 /**
@@ -378,6 +380,63 @@ export function createAgentTools(params: {
         return `Agent updated: ${summary || "(no changes)"}.`;
       } catch (err) {
         return `Failed to update agent: ${(err as Error).message}`;
+      }
+    },
+  });
+
+  const updateWorkflow = tool({
+    description:
+      "Save this agent's workflow — the flowchart the user sees and can edit on the Workflow tab. " +
+      "Send the WHOLE graph every time (it replaces the current one). Keep the ids of blocks that already exist " +
+      "so the user's layout is preserved; give new blocks short new ids (e.g. 'find_leads'). " +
+      "Call it whenever the user describes or changes how the agent should work: steps, order, branches, approvals, " +
+      "which apps it uses, when it runs. Pass base_version from the 'Workflow' section of your instructions.",
+    inputSchema: zodSchema(
+      z.object({
+        base_version: z.number().int().describe("The workflow version you are editing, from your instructions (0 if there is none yet)."),
+        nodes: z
+          .array(
+            z.object({
+              id: z.string().max(40).describe("Stable id: letters, digits, _ or -."),
+              type: z.enum(BLOCK_TYPES).describe(
+                "trigger = how a run starts (manual/schedule/webhook); research = web research; read = read docs, Data Room files or links; " +
+                "contacts = find or pull people/companies; app = an action in a connected app; ai = think/write/score/summarise; " +
+                "condition = branch (label the outgoing connections); approval = pause for a human yes/no; wait = delay; output = deliver the result."
+              ),
+              title: z.string().max(LIMITS.title).describe("Short label shown on the block, e.g. 'Find 20 Series A fintechs'."),
+              detail: z.string().max(LIMITS.detail).optional().describe("What exactly this step does, in one to three sentences."),
+              app: z.string().max(60).optional().describe("Composio toolkit slug for app/contacts/output blocks, e.g. GMAIL, HUBSPOT, APOLLO."),
+              schedule: z.string().max(100).optional().describe("Cron expression for a schedule trigger, e.g. '0 9 * * 1-5'."),
+            })
+          )
+          .max(LIMITS.nodes),
+        edges: z
+          .array(
+            z.object({
+              from: z.string(),
+              to: z.string(),
+              label: z.string().max(LIMITS.label).optional().describe("Branch label after a condition or approval, e.g. 'yes', 'no', 'replied'."),
+            })
+          )
+          .max(LIMITS.edges),
+      })
+    ),
+    execute: async ({ base_version, nodes, edges }) => {
+      try {
+        const result = await saveAgentWorkflow({ agentId, userId, baseVersion: base_version, nodes, edges, by: "agent" });
+        if (!result.ok && result.reason === "not_found") return "Agent not found.";
+        if (!result.ok) {
+          return (
+            `Not saved: the user changed the workflow on the canvas since version ${base_version}. ` +
+            `Current version is ${result.workflow.version}. Re-apply your change on top of this graph and call updateWorkflow again ` +
+            `with base_version ${result.workflow.version}:\n` +
+            JSON.stringify(workflowForModel(result.workflow))
+          );
+        }
+        const wf = result.workflow;
+        return `Workflow saved as version ${wf.version}: ${wf.nodes.length} blocks, ${wf.edges.length} connections. The user can see and edit it on the Workflow tab.`;
+      } catch (err) {
+        return `Failed to save workflow: ${(err as Error).message}`;
       }
     },
   });
@@ -770,6 +829,7 @@ export function createAgentTools(params: {
     runPython,
     updateMemory,
     proposeAgentConfig,
+    updateWorkflow,
     lookupComposioToolkits,
     requestConnectorAuth,
     createSchedule,

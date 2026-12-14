@@ -33,6 +33,8 @@ import {
 } from "../../services/s3.ts";
 import { listSecrets, upsertSecret, deleteSecret } from "../../services/agent-secrets.ts";
 import { listRunsForAgent } from "../../services/agent-runs.ts";
+import { readWorkflow } from "../../services/agent-workflow.ts";
+import { saveAgentWorkflow } from "../../services/agent-workflow-store.ts";
 import { sandboxes } from "../../db/schema/sandbox.ts";
 import type { auth } from "../../auth/index.ts";
 
@@ -827,6 +829,43 @@ agentsApi.post("/:agentId/run", async (c) => {
   } catch (err) {
     return c.json({ error: (err as Error).message }, 400);
   }
+});
+
+// ── Workflow (visual flowchart) ──────────────────────────────────────
+
+agentsApi.get("/:agentId/workflow", async (c) => {
+  const user = c.get("user");
+  const { agentId } = c.req.param();
+  const [agent] = await db
+    .select({ workflow: agents.workflow, composioToolkits: agents.composioToolkits })
+    .from(agents)
+    .where(and(eq(agents.agentId, agentId), eq(agents.userId, user.id)))
+    .limit(1);
+  if (!agent) return c.json({ error: "Agent not found" }, 404);
+  return c.json({
+    workflow: readWorkflow(agent.workflow),
+    enabled_toolkits: agent.composioToolkits ?? [],
+  });
+});
+
+agentsApi.put("/:agentId/workflow", async (c) => {
+  const user = c.get("user");
+  const { agentId } = c.req.param();
+  const body = await c.req.json<{ nodes?: unknown; edges?: unknown; base_version?: number | null }>().catch(() => null);
+  if (!body || !Array.isArray(body.nodes) || !Array.isArray(body.edges)) {
+    return c.json({ error: "nodes and edges are required" }, 400);
+  }
+  const result = await saveAgentWorkflow({
+    agentId,
+    userId: user.id,
+    baseVersion: typeof body.base_version === "number" ? body.base_version : null,
+    nodes: body.nodes,
+    edges: body.edges,
+    by: "user",
+  });
+  if (!result.ok && result.reason === "not_found") return c.json({ error: "Agent not found" }, 404);
+  if (!result.ok) return c.json({ error: "conflict", workflow: result.workflow }, 409);
+  return c.json({ workflow: result.workflow });
 });
 
 // ── Runs — Phase 1 F2 read API ───────────────────────────────────────
