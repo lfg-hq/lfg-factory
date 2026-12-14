@@ -16,8 +16,8 @@ const ideaForm = (id: string) => html`<form class="vh-form" action="${CHAT}" met
 
 export const VentureAnalystPage = ({ signedIn = false }: { signedIn?: boolean } = {}) => html`<!doctype html>
 <html lang="en"><head>${SiteHead({ title: "LFG Ventures | Your AI venture partner", description: "LFG is a venture partner that invests tokens and agent execution, not cash. Your business, built free. We get paid, only if you do. Start with a conversation.", path: "/venture", image: "/public/images/og-venture.png" })}
-<link rel="stylesheet" href="/public/venture/landing.css">
-<script defer src="/public/venture/landing.js"></script></head>
+<link rel="stylesheet" href="/public/venture/landing.css?v=20261214-tour">
+<script defer src="/public/venture/landing.js?v=20261214-tour"></script></head>
 <body class="vh-body text-slate-900 font-sans">${SiteNav({ venture: true, signedIn })}
 <main class="vh">
 
@@ -43,16 +43,16 @@ export const VentureAnalystPage = ({ signedIn = false }: { signedIn?: boolean } 
     <div class="vh-head">
       <p class="vh-kicker">Your mission</p>
       <h2 class="vh-h2" id="shot-title">Every stage, every token, in plain view.</h2>
-      <p class="vh-lede">Your venture is a mission with seven stages, from pitch to the next tranche. You always see whose move it is, the analyst's verdict and what would make it a yes, what our agents are building, how many tokens are left and what your customers are doing.</p>
+      <p class="vh-lede">Your venture is a mission with seven stages, from pitch to the next tranche. One page shows whose move it is, the verdict and the reasons behind it, the full report, what our agents are building and the results that unlock more tokens.</p>
     </div>
-    <div class="vh-frame">
-      <div class="vh-frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>lfg.run/venture/mission</span></div>
-      <img src="/public/images/screenshots/venture-mission.png" width="2560" height="1720" loading="lazy" alt="The LFG mission page for a plumbers' booking app: a seven-stage map with the rocket at Build, a banner saying it is the founder's move with the next quest, and tabs for the mission, the analyst report, the deal and the flight log.">
-    </div>
-    <div class="vh-callouts">
-      <div><b>Whose move</b><span>One clear next step, yours or ours.</span></div>
-      <div><b>The verdict</b><span>Fund, or not yet with what would make it a yes.</span></div>
-      <div><b>Fuel and results</b><span>Tokens left, work shipped, revenue week by week.</span></div>
+    <div class="vh-tour" data-tour>
+      <div class="vh-tour-tabs" role="tablist" aria-label="Mission screens">
+        ${TOUR.map((t, i) => html`<button class="vh-tour-tab" type="button" role="tab" id="tour-tab-${t.id}" aria-controls="tour-${t.id}" aria-selected="${i === 0 ? "true" : "false"}" tabindex="${i === 0 ? "0" : "-1"}"><span class="vh-tour-n">0${i + 1}</span><b>${t.title}</b><span>${t.text}</span></button>`)}
+      </div>
+      <div class="vh-frame">
+        <div class="vh-frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>lfg.run/venture/mission</span></div>
+        ${TOUR.map((t, i) => html`<figure class="vh-tour-panel" id="tour-${t.id}" role="tabpanel" aria-labelledby="tour-tab-${t.id}" data-first="${i === 0 ? "1" : "0"}"><img src="/public/images/screenshots/${t.img}.png" width="2560" height="1720" loading="${i === 0 ? "eager" : "lazy"}" alt="${t.alt}"></figure>`)}
+      </div>
     </div>
   </section>
 </div>
@@ -119,7 +119,7 @@ export const VentureAnalystPage = ({ signedIn = false }: { signedIn?: boolean } 
       <h2 class="vh-h2" id="size-title">Sized to the idea.</h2>
       <p class="vh-lede">Each tranche of tokens is released against one objective: a question your business needs answered. The agents build only what helps validate it. Answer it with real results, and the next tranche unlocks.</p>
       <p class="vh-lede">The analyst sets objectives that fit your business and measures them in revenue, paying customers or active users. Results come from LFG's analytics and billing, so everyone sees the same numbers.</p>
-      <div class="vh-results"><img src="/public/images/screenshots/venture-results.png" width="1196" height="480" loading="lazy" alt="Results card from the venture dashboard: revenue, paying customers and weekly active users rising over five readings."></div>
+      <div class="vh-results vh-score"><img src="/public/images/screenshots/venture-mission-scoreboard.png" width="720" height="808" loading="lazy" alt="The scoreboard on a mission page: monthly revenue, paying customers, weekly active users, sign-ups and conversion rate, each rising since the last reading."></div>
     </div>
     <div class="vh-plan vh-obj" aria-label="Example tranche objective">
       <div class="vh-plan-top"><span>Tranche 1 · objective</span><span class="vh-tag done">3M tokens released</span></div>
@@ -191,7 +191,7 @@ export const VentureAnalystPage = ({ signedIn = false }: { signedIn?: boolean } 
     <div class="vh-col">
       <div class="vh-tile"><h3>Remembers your context</h3><p>Every conversation builds on the last, so you never start from scratch.</p></div>
       <div class="vh-tile"><h3>Brainstorms with you</h3><p>Talk through ideas and get fresh suggestions for what to try next.</p></div>
-      <div class="vh-tile"><h3>Keeps you honest</h3><p>Clear to-dos with success signals, checked at every check-in.</p></div>
+      <div class="vh-tile"><h3>Keeps you honest</h3><p>Quests with clear success signals, checked at every check-in.</p></div>
     </div>
   </div>
 </section>
@@ -221,6 +221,15 @@ export const VentureAnalystPage = ({ signedIn = false }: { signedIn?: boolean } 
 </div></section>
 
 </main>${SiteFooter()}</body></html>`;
+
+// The mission tour: five real screens of /venture/mission, one per tab.
+const TOUR = [
+  { id: "move", title: "Whose move", img: "venture-mission", text: "A map from pitch to the next tranche, and one clear next step.", alt: "A mission page for a plumbers' booking app: a seven-stage map with the rocket at Build, and a banner saying it is the founder's move with the next quest." },
+  { id: "verdict", title: "The verdict", img: "venture-mission-verdict", text: "Fund or not yet, the reasons, our call, the tranche and the deal.", alt: "The analyst's verdict on a mission page: Fund, the reasons, LFG's approval of 3M tokens, the proposed revenue share and the check-in schedule, beside the fuel gauge and scoreboard." },
+  { id: "chat", title: "Chat beside it", img: "venture-mission-chat", text: "The analyst works next to your mission. Save a plan and the page updates.", alt: "The analyst chat open in a side panel next to the mission map, discussing the plumbers' pain, distribution and competition." },
+  { id: "report", title: "The full report", img: "venture-mission-report", text: "Market size, founder fit, go-to-market, milestones and risks, with sources.", alt: "The analyst report tab: why the verdict is Fund, the recommended 3.2M-token tranche broken into work items, and next steps." },
+  { id: "progress", title: "Quests and trophies", img: "venture-mission-progress", text: "Your quests, what our agents are shipping, and trophies for real progress.", alt: "Quests with three of four done, the crew panel showing shipped work and tokens used, and a trophy case with ten of sixteen trophies earned." },
+];
 
 // Static, trusted icon paths only.
 const svg = (d: string, size = 18, width = 2.2) => html`<svg aria-hidden="true" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${raw(d)}</svg>`;

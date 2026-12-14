@@ -40,6 +40,43 @@
       }
     });
   }
+  // Mission tour: tabs switch the screen. It steps through on its own while
+  // on screen, until the visitor picks a tab.
+  for (const tour of document.querySelectorAll('[data-tour]')) {
+    const tabs = [...tour.querySelectorAll('[role=tab]')];
+    const panels = tabs.map(t => document.getElementById(t.getAttribute('aria-controls')));
+    let current = 0, timer = null, visible = false, touched = false;
+    const show = (i, focus) => {
+      current = (i + tabs.length) % tabs.length;
+      tabs.forEach((t, j) => { const on = j === current; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; panels[j].hidden = !on; });
+      if (focus) tabs[current].focus();
+      const strip = tabs[current].parentElement;
+      if (strip.scrollWidth > strip.clientWidth) strip.scrollTo({ left: tabs[current].offsetLeft - strip.offsetLeft - 16, behavior: 'smooth' });
+    };
+    const stop = () => { touched = true; clearInterval(timer); timer = null; };
+    const run = () => {
+      clearInterval(timer); timer = null;
+      if (touched || !visible || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      timer = setInterval(() => show(current + 1), 6000);
+    };
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => { stop(); show(i); });
+      t.addEventListener('keydown', e => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (step) { e.preventDefault(); stop(); show(current + step, true); }
+        else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); stop(); show(e.key === 'Home' ? 0 : tabs.length - 1, true); }
+      });
+    });
+    tour.addEventListener('pointerenter', () => { clearInterval(timer); timer = null; });
+    tour.addEventListener('pointerleave', run);
+    show(0); tour.classList.add('ready');
+    // Fetch the other screens once the tour is near, so switching never shows an empty frame.
+    const warm = () => panels.forEach(p => { const img = p.querySelector('img'); if (img) img.loading = 'eager'; });
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([entry], observer) => { if (entry.isIntersecting) { warm(); observer.disconnect(); } }, { rootMargin: '600px 0px' }).observe(tour);
+      new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; run(); }, { threshold: 0.4 }).observe(tour);
+    } else warm();
+  }
   // Coming back with the browser's back button: the form is usable again.
   addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 })();
