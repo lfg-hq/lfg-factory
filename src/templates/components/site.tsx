@@ -165,6 +165,7 @@ export const CONTACT_HREF = "/#start";
 const NAV: Array<[href: string, label: string]> = [
   ["/portfolio/", "Portfolio"],
   ["/#pipeline", "How it works"],
+  ["/ai-agents/", "Agents"],
   ["/#offers", "Work with us"],
   ["/blog/", "Blog"],
 ];
