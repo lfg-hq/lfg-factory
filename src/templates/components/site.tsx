@@ -198,8 +198,8 @@ export const SiteNav = ({ active = "none", venture = false, signedIn = false }: 
       <a href="/" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors">Software factory <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
       <span class="hidden md:block w-px h-5 bg-slate-200 mx-1.5" aria-hidden="true"></span>
       ${signedIn
-        ? html`<a href="/venture/dashboard" class="inline-flex items-center gap-2 bg-slate-900 hover:bg-brand-700 text-white pl-4 pr-3.5 py-2 rounded-full text-sm font-semibold shadow-sm transition-colors whitespace-nowrap"><i data-lucide="layout-dashboard" class="w-4 h-4"></i>Your dashboard</a>`
-        : html`<a href="/venture/dashboard" class="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-900 border border-slate-200 hover:border-slate-300 pl-3.5 pr-4 py-2 rounded-full text-sm font-semibold shadow-sm transition-colors whitespace-nowrap"><i data-lucide="log-in" class="w-4 h-4 text-brand-600"></i>Sign in</a>`}
+        ? html`<a href="/venture/mission" class="inline-flex items-center gap-2 bg-slate-900 hover:bg-brand-700 text-white pl-4 pr-3.5 py-2 rounded-full text-sm font-semibold shadow-sm transition-colors whitespace-nowrap"><i data-lucide="layout-dashboard" class="w-4 h-4"></i>Your dashboard</a>`
+        : html`<a href="/venture/mission" class="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-900 border border-slate-200 hover:border-slate-300 pl-3.5 pr-4 py-2 rounded-full text-sm font-semibold shadow-sm transition-colors whitespace-nowrap"><i data-lucide="log-in" class="w-4 h-4 text-brand-600"></i>Sign in</a>`}
     </div>
   </div>
 </nav>

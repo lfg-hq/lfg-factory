@@ -2,7 +2,7 @@ import { html } from "hono/html";
 
 // The analyst's own page: the same chat as the landing panel, full height,
 // inside the venture app bar. public/venture/analyst.js runs in "page" mode here.
-export const VentureChatPage = () => html`<!doctype html>
+export const VentureChatPage = ({ embed = false }: { embed?: boolean } = {}) => html`<!doctype html>
 <html lang="en"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Venture Analyst | LFG</title><meta name="robots" content="noindex">
@@ -10,21 +10,21 @@ export const VentureChatPage = () => html`<!doctype html>
 <script>if (localStorage.getItem('lfg-theme') === 'dark') document.documentElement.classList.add('dark');</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/public/venture/analyst.css?v=20261126-todos">
+<link rel="stylesheet" href="/public/venture/analyst.css?v=20261214-panel2">
 <link rel="stylesheet" href="/public/venture/dashboard.css?v=20261126-todos">
 <script defer src="/public/js/marked.min.js"></script>
 <script defer src="/public/venture/markdown.js"></script>
 <script defer src="/public/js/dictation.js"></script>
-<script defer src="/public/venture/analyst.js?v=20261126-todos"></script></head>
-<body class="vd-body" data-venture-mode="page">
-<header class="vd-bar">
+<script defer src="/public/venture/analyst.js?v=20261214-panel"></script></head>
+<body class="vd-body${embed ? ' va-embed' : ''}" data-venture-mode="page">
+${embed ? '' : html`<header class="vd-bar">
 <a class="vd-brand" href="/"><span class="vd-logo" aria-hidden="true">${rocket}</span>LFG</a>
-<span class="vd-sep" aria-hidden="true">/</span><a class="vd-crumb" href="/venture/dashboard">Ventures</a>
+<span class="vd-sep" aria-hidden="true">/</span><a class="vd-crumb" href="/venture/mission">Ventures</a>
 <span class="vd-sep" aria-hidden="true">/</span><span class="vd-crumb">Analyst</span>
-</header>
+</header>`}
 <main class="va-chatpage">
 <section class="va-panel" id="va-panel" aria-label="Venture analyst chat" tabindex="-1">
-<header class="va-head"><span class="va-avatar" aria-hidden="true">${bot}</span><div><strong id="va-heading">Venture Analyst</strong><small id="va-status">Loading…</small></div><a id="va-dashboard" class="va-dash" href="/venture/dashboard" hidden>Go to dashboard <span aria-hidden="true">→</span></a><button id="va-close" aria-label="Close" hidden></button></header>
+<header class="va-head"><span class="va-avatar" aria-hidden="true">${bot}</span><div><strong id="va-heading">Venture Analyst</strong><small id="va-status">Loading…</small></div><a id="va-dashboard" class="va-dash" href="/venture/mission" hidden>Your mission <span aria-hidden="true">→</span></a><button id="va-close" aria-label="Close" hidden></button></header>
 <div id="va-stage" aria-live="polite"></div>
 </section>
 </main></body></html>`;

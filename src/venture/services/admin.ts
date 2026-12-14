@@ -86,7 +86,7 @@ export async function adminVentureList(filter: VentureFilter = {}) {
       lastFounderMessageAt: s.lastFounderAt, lastMessageAt: s.lastAt, lastSpeaker: s.lastSpeaker,
       // When the founder went silent after the analyst spoke, this is what they were asked.
       leftWithQuestions: s.lastSpeaker === 'analyst' ? s.lastAnalystAsked : null,
-      url: `${appUrl()}/venture/dashboard?scope=all&v=${encodeURIComponent(c.id)}`,
+      url: `${appUrl()}/venture/mission?scope=all&v=${encodeURIComponent(c.id)}`,
     };
   });
   return list.filter(v => (filter.includeArchived || !v.archived)

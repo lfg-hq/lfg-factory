@@ -41,18 +41,18 @@ export const VentureAnalystPage = ({ signedIn = false }: { signedIn?: boolean } 
 
   <section class="vh-shot" aria-labelledby="shot-title">
     <div class="vh-head">
-      <p class="vh-kicker">Your venture dashboard</p>
-      <h2 class="vh-h2" id="shot-title">Every token, every milestone, in plain view.</h2>
-      <p class="vh-lede">See the objective you're working toward and how close you are, what the agents are building, how many tokens are left in the tranche and what your customers are doing.</p>
+      <p class="vh-kicker">Your mission</p>
+      <h2 class="vh-h2" id="shot-title">Every stage, every token, in plain view.</h2>
+      <p class="vh-lede">Your venture is a mission with seven stages, from pitch to the next tranche. You always see whose move it is, the analyst's verdict and what would make it a yes, what our agents are building, how many tokens are left and what your customers are doing.</p>
     </div>
     <div class="vh-frame">
-      <div class="vh-frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>lfg.run/venture/dashboard</span></div>
-      <img src="/public/images/screenshots/venture-dashboard.png" width="2560" height="1720" loading="lazy" alt="The LFG venture dashboard for a plumbers' booking app in week 5: the tranche 1 objective, will plumbers pay $49 a month, is 96% done at 24 of 25 paying plumbers; 2.2M of 3M tokens spent, 770K left, 2 of 5 work items shipped and $1,176 in monthly revenue.">
+      <div class="vh-frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>lfg.run/venture/mission</span></div>
+      <img src="/public/images/screenshots/venture-mission.png" width="2560" height="1720" loading="lazy" alt="The LFG mission page for a plumbers' booking app: a seven-stage map with the rocket at Build, a banner saying it is the founder's move with the next quest, and tabs for the mission, the analyst report, the deal and the flight log.">
     </div>
     <div class="vh-callouts">
-      <div><b>Tokens left</b><span>The budget still in your tranche, always current.</span></div>
-      <div><b>Work shipped</b><span>Each item with its cost and ship date.</span></div>
-      <div><b>Results</b><span>Revenue, customers and users, week by week.</span></div>
+      <div><b>Whose move</b><span>One clear next step, yours or ours.</span></div>
+      <div><b>The verdict</b><span>Fund, or not yet with what would make it a yes.</span></div>
+      <div><b>Fuel and results</b><span>Tokens left, work shipped, revenue week by week.</span></div>
     </div>
   </section>
 </div>
@@ -77,7 +77,7 @@ export const VentureAnalystPage = ({ signedIn = false }: { signedIn?: boolean } 
       <h2 class="vh-h2" id="how-title">How it works</h2>
       <ol class="vh-steps">
         <li><span>01</span><div><h3>Talk</h3><p>Chat with the analyst about the idea and what you bring.</p></div></li>
-        <li><span>02</span><div><h3>Get a verdict</h3><p>Fund, not yet, or no. With a token budget and a proposed deal.</p></div></li>
+        <li><span>02</span><div><h3>Get a verdict</h3><p>Fund or not yet. A fund comes with a token budget and a proposed deal; a not yet says what would make it a yes.</p></div></li>
         <li><span>03</span><div><h3>Sign</h3><p>Agree the terms. Ask to renegotiate if they don't fit.</p></div></li>
         <li><span>04</span><div><h3>Build toward the milestone</h3><p>The first tranche of tokens is for one milestone. Agents build and run it. You talk to customers.</p></div></li>
         <li><span>05</span><div><h3>Check in and level up</h3><p>Real results unlock the next tranche, and the loop starts again.</p></div></li>
@@ -173,7 +173,7 @@ export const VentureAnalystPage = ({ signedIn = false }: { signedIn?: boolean } 
       </ul>
     </div>
     <div class="vh-plan" aria-label="Example feedback">
-      <div class="vh-plan-top"><b>Email automation for newsletter creators</b><span class="vh-tag warn">Needs more info</span></div>
+      <div class="vh-plan-top"><b>Email automation for newsletter creators</b><span class="vh-tag warn">Not yet</span></div>
       <div class="vh-fb"><small>Missing</small><p>Which creators, and what they pay for tools today.</p></div>
       <div class="vh-fb"><small>Next steps</small><p>Pick one niche. Talk to 10 creators in it.</p></div>
       <div class="vh-fb"><small>Then</small><p>Bring the answers back. The analyst reassesses.</p></div>

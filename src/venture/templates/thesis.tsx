@@ -64,7 +64,8 @@ export const VentureThesisPage = () => html`<!doctype html>
       <small>The rule</small>
       <p class="vt-formula">Tranche = cost of the next milestone</p>
       <p class="vt-formula sub">only if expected return ≫ tranche</p>
-      <div class="vt-verdicts"><span class="vl-pill good">Fund</span><span class="vl-pill warn">Needs more info</span><span class="vl-pill bad">Decline</span><span class="vl-pill bad">Prohibited</span></div>
+      <div class="vt-verdicts"><span class="vl-pill good">Fund</span><span class="vl-pill warn">Not yet</span></div>
+      <p class="vt-note">Not yet always comes with what would make it a yes. Ideas that are illegal or harmful are not eligible.</p>
       <p class="vt-note">Every claim is labelled sourced, founder-reported or estimate. Unknowns stay unknown.</p>
     </div>
   </div>

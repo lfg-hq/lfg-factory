@@ -539,7 +539,7 @@ for (const [i, s] of samples.entries()) {
     const content = validateAssessment(s.assessment(sourceIds), new Set(sourceIds));
     const [assessment] = await db.insert(ventureAssessments).values({ id: `${s.id}-a1`, conversationId: s.id, version: 1, status: content.status, contentJson: content, createdAt: assessedAt }).returning();
     const r = content.recommendation;
-    await db.insert(ventureEvents).values({ conversationId: s.id, kind: 'assessment', title: `Assessment v1: ${{ fund: 'Fund', needs_more_info: 'Needs more info', decline: 'Decline', prohibited: 'Prohibited' }[r.verdict]}`, detail: r.summary, tokens: r.verdict === 'fund' ? r.tokenTranche.totalTokens : null, occurredAt: assessedAt });
+    await db.insert(ventureEvents).values({ conversationId: s.id, kind: 'assessment', title: `Assessment v1: ${{ fund: 'Fund', needs_more_info: 'Not yet', decline: 'Not yet', prohibited: 'Not eligible' }[r.verdict]}`, detail: r.summary, tokens: r.verdict === 'fund' ? r.tokenTranche.totalTokens : null, occurredAt: assessedAt });
     await saveTasks(s.id, assessment!);
     for (const position of s.done ?? []) {
       const tasks = await db.select().from(ventureTasks).where(eq(ventureTasks.assessmentId, assessment!.id));
@@ -548,7 +548,7 @@ for (const [i, s] of samples.entries()) {
     }
     if (s.decision) {
       await db.insert(ventureDecisions).values({ id: `${s.id}-d1`, conversationId: s.id, assessmentId: assessment!.id, assessmentVersion: 1, adminUserId: owner.id, createdAt: decidedAt, ...s.decision });
-      const label = { approved: `LFG approved ${s.decision.tokensApproved / 1e6}M tokens`, needs_more_info: 'LFG decision: Needs more info', declined: 'LFG decision: Declined', prohibited: 'LFG decision: Prohibited' }[s.decision.decision];
+      const label = { approved: `LFG approved ${s.decision.tokensApproved / 1e6}M tokens`, needs_more_info: 'LFG decision: Not yet', declined: 'LFG decision: Not yet', prohibited: 'LFG decision: Not eligible' }[s.decision.decision];
       await db.insert(ventureEvents).values({ conversationId: s.id, kind: 'decision', title: label, detail: s.decision.founderNote ?? null, tokens: s.decision.tokensApproved || null, occurredAt: decidedAt });
     }
     if (s.agreement && s.decision?.decision === 'approved' && r.deal) {

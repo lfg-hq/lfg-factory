@@ -94,3 +94,6 @@
 .va-team-label{display:block;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#92400e}
 .dark .va-message.team{background:#2a2410;border-color:#5c4a12}
 .dark .va-team-label{color:#fcd34d}
+
+/* Inside the Mission view's side panel: the chat fills the frame, no app bar or card edges. */
+.va-embed .va-chatpage{max-width:none;padding:0;height:100dvh}.va-embed .va-chatpage .va-panel{border:0;border-radius:0;box-shadow:none}.va-embed .va-head{display:none}.va-embed .va-views{padding-top:4px}

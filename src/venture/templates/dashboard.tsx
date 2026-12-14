@@ -15,7 +15,7 @@ export const VentureDashboardPage = () => html`<!doctype html>
 <link rel="stylesheet" href="/public/venture/dashboard.css?v=20261126-todos">
 <script defer src="/public/js/marked.min.js"></script>
 <script defer src="/public/venture/markdown.js"></script>
-<script defer src="/public/venture/dashboard.js?v=20261212-mission"></script></head>
+<script defer src="/public/venture/dashboard.js?v=20261214-notyet2"></script></head>
 <body class="vd-body">
 <header class="vd-bar">
 <a class="vd-brand" href="/"><span class="vd-logo" aria-hidden="true">${rocket}</span>LFG</a>

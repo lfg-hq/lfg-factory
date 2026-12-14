@@ -37,7 +37,9 @@ export function dealTermsProblem(d: DealTerms) {
 }
 const tokens = z.number().int().nonnegative().max(TOKEN_POLICY.maxFirstTranche);
 const recommendation = z.object({
-  verdict: z.enum(['fund', 'needs_more_info', 'decline', 'prohibited']),
+  // Two verdicts: fund, or not yet (needs_more_info). prohibited is the safety block.
+  // Assessments saved before this may still say 'decline'; every screen reads that as not yet.
+  verdict: z.enum(['fund', 'needs_more_info', 'prohibited']),
   summary: text,
   rationale: claims,
   tier: z.enum(['micro', 'small_business', 'venture_scale']).nullable(),

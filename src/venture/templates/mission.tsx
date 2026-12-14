@@ -1,7 +1,9 @@
 import { html } from "hono/html";
 
-// Mission view: the founder dashboard as a game. One venture is one mission:
-// a seven-stage map, whose move it is, quests, fuel (tokens) and trophies.
+// Mission view: the venture dashboard as a game, and the main venture page.
+// One venture is one mission: a seven-stage map, whose move it is, the analyst's
+// verdict and full report, quests, fuel (tokens), the deal, trophies, and the
+// analyst chat in a side panel. Reviewers also get every founder's missions.
 // It reads the same /api/venture data as the classic dashboard and adds no
 // state of its own on the server; public/venture/mission.js derives the rest.
 export const VentureMissionPage = () => html`<!doctype html>
@@ -13,8 +15,11 @@ export const VentureMissionPage = () => html`<!doctype html>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/public/venture/dashboard.css?v=20261126-todos">
-<link rel="stylesheet" href="/public/venture/mission.css?v=20261212-mission">
-<script defer src="/public/venture/mission.js?v=20261212-mission"></script></head>
+<link rel="stylesheet" href="/public/venture/analyst.css?v=20261214-panel2">
+<link rel="stylesheet" href="/public/venture/mission.css?v=20261214-panel2">
+<script defer src="/public/js/marked.min.js"></script>
+<script defer src="/public/venture/markdown.js"></script>
+<script defer src="/public/venture/mission.js?v=20261214-panel2"></script></head>
 <body class="vd-body vg-body">
 <header class="vd-bar vg-bar">
 <a class="vd-brand" href="/"><span class="vd-logo" aria-hidden="true">${rocket}</span>LFG</a>

@@ -26,8 +26,10 @@
   const barOf = pct => { const bar = el('span'); bar.style.width = `${Math.min(100, Math.max(0, pct))}%`; return bar; };
 
   // ---- formatting ---------------------------------------------------------
-  const VERDICT = { fund: ['Fund', 'good'], needs_more_info: ['Needs more info', 'warn'], decline: ['Decline', 'bad'], prohibited: ['Prohibited', 'bad'] };
-  const DECISION = { approved: ['Approved', 'good'], needs_more_info: ['Needs more info', 'warn'], declined: ['Declined', 'bad'], prohibited: ['Prohibited', 'bad'] };
+  // Two verdicts: Fund or Not yet. Older records may say decline/declined; they read as Not yet.
+  // Prohibited is the safety block for illegal or harmful ideas, not a verdict.
+  const VERDICT = { fund: ['Fund', 'good'], needs_more_info: ['Not yet', 'warn'], decline: ['Not yet', 'warn'], prohibited: ['Not eligible', 'bad'] };
+  const DECISION = { approved: ['Approved', 'good'], needs_more_info: ['Not yet', 'warn'], declined: ['Not yet', 'warn'], prohibited: ['Not eligible', 'bad'] };
   const STATUS = { planned: ['Planned', 'neutral'], in_progress: ['In progress', 'info'], shipped: ['Shipped', 'good'], blocked: ['Blocked', 'bad'] };
   const TIER = { micro: 'Micro business', small_business: 'Small business', venture_scale: 'Venture scale' };
   const WORK = { landing_page: 'Landing page', content_strategy: 'Content strategy', mvp: 'MVP', product_feature: 'Product feature', integration: 'Integration', support_tooling: 'Support tooling', security: 'Security', maintenance: 'Maintenance', marketing: 'Marketing', sales: 'Sales', analytics: 'Analytics', operations: 'Operations' };
@@ -176,8 +178,8 @@
     ['building', 'Building', v => v.progress.total > 0],
     ['review', 'Awaiting review', v => !v.decision && Boolean(v.assessment?.verdict)],
     ['signing', 'Awaiting signatures', v => ['awaiting_signatures', 'changes_requested'].includes(v.deal?.status)],
-    ['info', 'Needs info', v => (v.decision?.decision || v.assessment?.verdict) === 'needs_more_info'],
-    ['closed', 'Declined', v => ['declined', 'prohibited', 'decline'].includes(v.decision?.decision || v.assessment?.verdict)],
+    ['notyet', 'Not yet', v => ['needs_more_info', 'declined', 'decline'].includes(v.decision?.decision || v.assessment?.verdict)],
+    ['blocked', 'Not eligible', v => (v.decision?.decision || v.assessment?.verdict) === 'prohibited'],
     ['draft', 'Not assessed', v => !v.assessment],
     ['quiet', 'Gone quiet', v => v.engagement?.engagement === 'quiet'],
     ['dropped', 'Dropped off', v => v.engagement?.engagement === 'dropped'],
@@ -401,7 +403,7 @@
       h('div', 'vd-timeline', ...groups.map(g => h('div', 'vd-week',
         h('div', 'vd-week-head', el('strong', g.key), g.week ? el('span', range(g.week), 'vd-sub') : null),
         h('ol', 'vd-events', ...g.events.map(e => h('li', `vd-event ${e.kind}`,
-          h('div', 'vd-event-body', el('strong', e.title), e.detail ? el('p', e.detail, 'vd-sub') : null),
+          h('div', 'vd-event-body', el('strong', String(e.title).replace(/: (Needs more info|Decline|Declined|No)$/i, ': Not yet').replace(/: Prohibited$/i, ': Not eligible')), e.detail ? el('p', e.detail, 'vd-sub') : null),
           h('div', 'vd-event-meta', el('span', shortDate(e.occurredAt), 'vd-sub'), e.tokens && ['shipped', 'spend'].includes(e.kind) ? el('span', `${compact(e.tokens)} · ${cost(e.tokens)}`, 'vd-sub') : null))))))));
   }
 
@@ -628,19 +630,19 @@
   function decisionForm(data, r, reload) {
     const form = el('form', '', 'vd-card vd-decide');
     const choice = el('select'); choice.setAttribute('aria-label', 'Decision');
-    [['approved', 'Approve tranche'], ['needs_more_info', 'Needs more info'], ['declined', 'Decline'], ['prohibited', 'Prohibited (illegal / harmful)']].forEach(([v, l]) => choice.append(new Option(l, v)));
+    [['approved', 'Fund: approve a tranche'], ['needs_more_info', 'Not yet: say what would make it a yes'], ['prohibited', 'Not eligible (illegal or harmful)']].forEach(([v, l]) => choice.append(new Option(l, v)));
     const amount = el('input'); amount.type = 'number'; amount.min = '0'; amount.step = '1000'; amount.setAttribute('aria-label', 'Tokens approved');
-    const suggested = { fund: 'approved', needs_more_info: 'needs_more_info', decline: 'declined', prohibited: 'prohibited' };
+    const suggested = { fund: 'approved', needs_more_info: 'needs_more_info', decline: 'needs_more_info', prohibited: 'prohibited' };
     choice.value = suggested[r?.verdict] || 'needs_more_info';
     // Start from what LFG already decided, else from the analyst's recommendation.
-    if (data.decision) choice.value = data.decision.decision;
+    if (data.decision) choice.value = data.decision.decision === 'declined' ? 'needs_more_info' : data.decision.decision;
     amount.value = String(data.decision?.decision === 'approved' ? data.decision.tokensApproved : r?.verdict === 'fund' ? r.tokenTranche.totalTokens : 0);
     const dollars = el('span', '', 'vd-sub');
     const deal = termFields(data.agreements.current ?? r?.deal ?? {});
     const dealBox = h('div', 'vd-deal-terms', el('span', 'Deal terms (the agreement both sides sign)', 'vd-stat-label'), deal.node);
     const sync = () => { amount.disabled = choice.value !== 'approved'; dealBox.hidden = amount.disabled; if (amount.disabled) amount.value = '0'; dollars.textContent = Number(amount.value) ? `≈ ${cost(Number(amount.value))}` : ''; };
     choice.onchange = sync; amount.oninput = sync; sync();
-    const note = el('textarea'); note.rows = 2; note.maxLength = 2000; note.placeholder = 'Note to the founder (they’ll see this)';
+    const note = el('textarea'); note.rows = 2; note.maxLength = 2000; note.placeholder = 'Note to the founder (they’ll see this). For Not yet, say what would make it a yes.';
     const internal = el('textarea'); internal.rows = 2; internal.maxLength = 4000; internal.placeholder = 'Internal note (LFG only)';
     const submit = el('button', data.decision ? 'Update decision' : 'Record decision', 'vd-btn primary'); submit.type = 'submit';
     const feedback = el('p', '', 'vd-muted'); feedback.setAttribute('role', 'status');

@@ -24,8 +24,8 @@ export const METRICS = {
   conversion_rate: 'Conversion rate (%)',
 } as const;
 export type MetricName = keyof typeof METRICS;
-const VERDICT_LABEL: Record<string, string> = { fund: 'Fund', needs_more_info: 'Needs more info', decline: 'Decline', prohibited: 'Prohibited' };
-const DECISION_LABEL: Record<string, string> = { approved: 'Approved', needs_more_info: 'Needs more info', declined: 'Declined', prohibited: 'Prohibited' };
+const VERDICT_LABEL: Record<string, string> = { fund: 'Fund', needs_more_info: 'Not yet', decline: 'Not yet', prohibited: 'Not eligible' };
+const DECISION_LABEL: Record<string, string> = { approved: 'Approved', needs_more_info: 'Not yet', declined: 'Not yet', prohibited: 'Not eligible' };
 const WEEK = 7 * 86_400_000;
 const usd = (tokens: number) => tokens / 1_000_000 * env.VENTURE_USD_PER_MILLION_TOKENS;
 const compact = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);

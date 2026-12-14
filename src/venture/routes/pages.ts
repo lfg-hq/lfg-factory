@@ -19,7 +19,8 @@ venturePages.get("/venture", c => loggedRequest(c.req.raw, "venture.landing", as
 }));
 venturePages.get("/venture/terms", c => loggedRequest(c.req.raw, "venture.terms", async () => c.html(VentureTermsPage())));
 venturePages.get("/venture/thesis", c => loggedRequest(c.req.raw, "venture.thesis", async () => c.html(VentureThesisPage())));
-venturePages.get("/venture/chat", c => loggedRequest(c.req.raw, "venture.chat", async () => c.html(VentureChatPage())));
+// ?embed=1 is the same chat without the app bar, for the Mission view's side panel.
+venturePages.get("/venture/chat", c => loggedRequest(c.req.raw, "venture.chat", async () => c.html(VentureChatPage({ embed: c.req.query("embed") === "1" }))));
 venturePages.get("/venture/dashboard", c => loggedRequest(c.req.raw, "venture.dashboard", async () => c.html(VentureDashboardPage())));
 // The same ventures as a game: stage map, whose move it is, quests, fuel and trophies.
 venturePages.get("/venture/mission", c => loggedRequest(c.req.raw, "venture.mission", async () => c.html(VentureMissionPage())));

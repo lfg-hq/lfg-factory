@@ -6,7 +6,11 @@
   // "page" is the analyst's own page (/venture/chat); otherwise this is
   // the landing panel, which only signs people in and hands over to that page.
   const pageMode = document.body.dataset.ventureMode === 'page';
-  const chatPage = id => `/venture/chat${id ? `?c=${encodeURIComponent(id)}` : ''}`;
+  // Inside the Mission view's side panel (?embed=1): no app bar, and the mission hears about saved plans.
+  const embedded = pageMode && new URLSearchParams(location.search).get('embed') === '1' && window.parent !== window;
+  const tell = event => { if (embedded) window.parent.postMessage({ source: 'venture-chat', event, id: selectedId }, location.origin); };
+  const chatPage = id => { const q = new URLSearchParams(); if (id) q.set('c', id); if (embedded) q.set('embed', '1'); return `/venture/chat${q.size ? `?${q}` : ''}`; };
+  const missionPage = id => `/venture/mission${id ? `?v=${encodeURIComponent(id)}` : ''}`;
   const narrow = matchMedia('(max-width:1023px)');
   let expanded = false, controller, streamController, activeTurn, epoch = 0, loadEpoch = 0, returnFocus = cta, selectedId = null;
   const drafts = new Map(), sourceMap = new Map();
@@ -18,9 +22,9 @@
   const dashboard = $('va-dashboard');
   // One clear way to the dashboard, in the panel header, once signed in.
   function showDashboard(id) {
-    if (!dashboard) return;
+    if (!dashboard || embedded) return;
     dashboard.hidden = false;
-    dashboard.href = `/venture/dashboard${id ? `?v=${encodeURIComponent(id)}` : ''}`;
+    dashboard.href = missionPage(id);
   }
   const hideDashboard = () => { if (dashboard) dashboard.hidden = true; };
   // Friendly text first; the correlation ID stays available but small.
@@ -48,12 +52,13 @@
   };
   // Icon-only buttons keep a text name for screen readers (and tests).
   // "Your plan is on the dashboard" card, shown when an assessment is saved.
-  const VERDICT_TEXT = { fund: 'Fund', needs_more_info: 'Needs more info', decline: 'Decline', prohibited: 'Prohibited' };
+  const VERDICT_TEXT = { fund: 'Fund', needs_more_info: 'Not yet', decline: 'Not yet', prohibited: 'Not eligible' };
   function savedNotice(id, details) {
     const card = element('div', '', 'va-saved');
     const text = element('div', '', 'va-saved-text');
-    text.append(element('strong', 'Saved to your dashboard'), element('span', details || 'Your verdict, missing inputs and next steps are ready to review.', ''));
-    const go = element('a', 'Open dashboard →', 'va-saved-link'); go.href = `/venture/dashboard?v=${encodeURIComponent(id)}`;
+    text.append(element('strong', 'Saved to your mission'), element('span', details || 'Your verdict, missing inputs and next steps are ready to review.', ''));
+    const go = element('a', embedded ? 'See it on your mission →' : 'Open your mission →', 'va-saved-link'); go.href = missionPage(id);
+    if (embedded) go.onclick = e => { e.preventDefault(); tell('show'); };
     card.append(text, go); return card;
   }
   function iconButton(label, svgMarkup, className) {
@@ -99,9 +104,9 @@
     return data;
   }
   function authView(error) {
-    stage.replaceChildren(); hideDashboard(); status.textContent = nextPage ? 'Sign in to open your dashboard' : 'Your assessment starts here';
+    stage.replaceChildren(); hideDashboard(); status.textContent = nextPage ? 'Sign in to open your mission' : 'Your assessment starts here';
     const content = element('div', '', 'va-content'), auth = element('div', '', 'va-auth');
-    auth.append(panel.querySelector('.va-avatar').cloneNode(true), element('h2', nextPage ? 'Sign in to see your dashboard' : 'Meet your venture analyst'), element('p', 'Sign in to start a conversation about your idea, your background, and what comes next. Only you and LFG’s venture review team can see it.'));
+    auth.append(panel.querySelector('.va-avatar').cloneNode(true), element('h2', nextPage ? 'Sign in to see your mission' : 'Meet your venture analyst'), element('p', 'Sign in to start a conversation about your idea, your background, and what comes next. Only you and LFG’s venture review team can see it.'));
     if (error) auth.append(element('p', message(error), 'va-error'));
     const google = button('Continue with Google', signin, 'va-google');
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -259,7 +264,7 @@
   async function savePlanPrompt(id, content) {
     try { const { assessment } = await api(`/api/venture/conversations/${encodeURIComponent(id)}/assessment`); if (assessment || selectedId !== id) return; } catch { return; }
     const bar = element('div', '', 'va-save-plan');
-    const go = button('Save plan to dashboard', async () => {
+    const go = button('Save plan to mission', async () => {
       if (activeTurn) return;
       const requestId = crypto.randomUUID(); activeTurn = { id, requestId };
       go.disabled = true; go.textContent = 'Saving…';
@@ -267,11 +272,12 @@
         const data = await api(`/api/venture/conversations/${encodeURIComponent(id)}/assessment`, { method: 'POST', body: JSON.stringify({ requestId }) });
         const r = data.assessment?.contentJson?.recommendation;
         bar.replaceWith(savedNotice(id, [r ? VERDICT_TEXT[r.verdict] : null, r?.founderCommitments?.length ? `${r.founderCommitments.length} to-dos` : null].filter(Boolean).join(' · ') || null));
+        tell('assessment');
         content.scrollTop = content.scrollHeight;
-      } catch (error) { go.disabled = false; go.textContent = 'Save plan to dashboard'; bar.querySelector('.va-muted')?.remove(); bar.append(element('span', message(error), 'va-muted')); }
+      } catch (error) { go.disabled = false; go.textContent = 'Save plan to mission'; bar.querySelector('.va-muted')?.remove(); bar.append(element('span', message(error), 'va-muted')); }
       finally { activeTurn = null; }
     }, 'va-save-btn');
-    bar.append(element('span', 'Put the verdict, missing inputs and your next steps on the dashboard.', ''), go);
+    bar.append(element('span', 'Put the verdict, missing inputs and your next steps on your mission.', ''), go);
     stage.querySelector('.va-composer')?.before(bar);
   }
   function composer(id, content, onCreated) {
@@ -316,7 +322,7 @@
         try { id = (await api('/api/venture/conversations', { method: 'POST', body: JSON.stringify({ title: text.replace(/\s+/g, ' ').slice(0, 80) }) })).conversation.id; }
         catch (error) { send.disabled = false; feedback.textContent = message(error); return; }
         if (version !== epoch) return;
-        selectedId = id; onCreated?.(id, text);
+        selectedId = id; onCreated?.(id, text); tell('created');
       }
       activeTurn = { id, requestId }; streamController = new AbortController();
       drafts.delete(id); input.value = ''; fit(); input.disabled = true; send.disabled = true; send.hidden = true; mic.disabled = true; stopButton.hidden = false;
@@ -345,11 +351,11 @@
             const event = JSON.parse(line);
             if (event.type === 'text') { answerText += event.text; frame ||= requestAnimationFrame(paint); }
             if (['assessment', 'error', 'done'].includes(event.type) || (event.type === 'progress' && !/^Saving your plan/.test(event.message))) stopSaving();
-            if (event.type === 'assessment') { content.append(savedNotice(id, [event.verdict ? VERDICT_TEXT[event.verdict] : null, event.commitments ? `${event.commitments} to-do${event.commitments === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') || null)); stage.querySelector('.va-save-plan')?.remove(); say(feedback, ''); }
+            if (event.type === 'assessment') { tell('assessment'); content.append(savedNotice(id, [event.verdict ? VERDICT_TEXT[event.verdict] : null, event.commitments ? `${event.commitments} to-do${event.commitments === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') || null)); stage.querySelector('.va-save-plan')?.remove(); say(feedback, ''); }
             if (event.type === 'progress') { if (/^Searching|^Reading/.test(event.message)) typing.querySelector('.va-typing-text').textContent = turnSources.length ? `Researching · ${turnSources.length} sources` : 'Researching'; else if (/^Saving your plan/.test(event.message)) { const started = Date.now(), tick = () => { const s = Math.round((Date.now() - started) / 1000); say(feedback, `${event.message} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); }; stopSaving(); tick(); saving = setInterval(tick, 1000); } else say(feedback, event.message); }
             if (event.type === 'source') { addSource(event.source); turnSources.push(event.source); typing.querySelector('.va-typing-text').textContent = `Researching · ${turnSources.length} sources`; }
             if (event.type === 'error') { failed = true; say(feedback, event.message, requestId); }
-            if (event.type === 'done') { finished = true; if (event.status === 'completed') say(feedback, ''); }
+            if (event.type === 'done') { finished = true; tell('turn'); if (event.status === 'completed') say(feedback, ''); }
           }
           content.scrollTop = content.scrollHeight;
         }
@@ -402,8 +408,8 @@
         // At the venture limit: explain instead of offering a chat that can't be saved.
         stage.querySelector('.va-composer')?.remove();
         const note = element('div', '', 'va-notice va-limit');
-        const dash = element('a', 'Open your dashboard', 'va-source'); dash.href = '/venture/dashboard';
-        note.append(element('span', `You can have ${ventureLimit.max} active venture${ventureLimit.max === 1 ? '' : 's'} at a time. Open it from your dashboard, or archive it there to start another.`), dash);
+        const dash = element('a', 'Open your mission', 'va-source'); dash.href = missionPage(); if (embedded) dash.target = '_top';
+        note.append(element('span', `You can have ${ventureLimit.max} active venture${ventureLimit.max === 1 ? '' : 's'} at a time. Open it from your mission, or archive it in the classic view to start another.`), dash);
         content.replaceChildren(element('div', 'NEW CONVERSATION', 'va-label'), note);
         return;
       }
