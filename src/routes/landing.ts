@@ -7,6 +7,7 @@ import { DevelopmentServicesPage } from "../templates/pages/development-services
 import { PortfolioIndexPage, PortfolioProjectPage } from "../templates/pages/portfolio-pages.tsx";
 import { getPortfolioProject, PORTFOLIO } from "../data/portfolio.ts";
 import { AgentPage } from "../templates/pages/agent.tsx";
+import { AiAgentsPage } from "../templates/pages/ai-agents.tsx";
 import { SelfHostPage } from "../templates/pages/self-host.tsx";
 import { WhiteLabelPage } from "../templates/pages/white-label.tsx";
 import { VsCodingAgentsPage } from "../templates/pages/vs-coding-agents.tsx";
@@ -100,7 +101,7 @@ landing.get("/", (c) => {
 // Crawlers: which marketing pages exist, and where the app's own endpoints are off limits.
 const SITE = "https://lfg.run";
 const SITEMAP_PAGES = [
-  "/", "/how-it-works/", "/agent/", "/self-host/", "/vs-coding-agents/",
+  "/", "/how-it-works/", "/agent/", "/ai-agents/", "/self-host/", "/vs-coding-agents/",
   "/software-services/", "/white-label/", "/startups/", "/services/",
   "/portfolio/", "/about/", "/blog/", "/build-sprint", "/privacy/", "/terms/",
 ];
@@ -148,6 +149,10 @@ landing.get("/apps/", (c) => c.redirect("/apps"));
 
 landing.get("/agent", (c) => c.redirect("/agent/"));
 landing.get("/agent/", (c) => c.html(AgentPage()));
+
+// LFG Agents marketing page. Not /agents: that path is the signed-in app's agent list.
+landing.get("/ai-agents", (c) => c.redirect("/ai-agents/"));
+landing.get("/ai-agents/", (c) => c.html(AiAgentsPage()));
 
 landing.get("/self-host", (c) => c.redirect("/self-host/"));
 landing.get("/self-host/", (c) => c.html(SelfHostPage()));
