@@ -145,6 +145,9 @@ ${SiteHead({
   title: "Portfolio | Built on the LFG Software Factory",
   description: "Production systems built on LFG's open-source, model-agnostic software factory: client systems shipped from the first commit, and the products we run on it ourselves.",
   path: "/portfolio/",
+  image: "/public/images/og/portfolio.png",
+  imageSize: [1200, 630],
+  imageAlt: "Portfolio: client work and products built on the LFG Software Factory",
 })}
 </head>
 <body class="text-slate-900 font-sans selection:bg-brand-600 selection:text-white">
@@ -229,7 +232,10 @@ ${SiteHead({
   title: `${p.name}: ${p.tagline} | LFG Portfolio`,
   description: p.summary,
   path: `/portfolio/${p.slug}/`,
-  ...(p.image ? { image: p.image } : {}),
+  // Share card made by scripts/make-portfolio-og.py; re-run it after adding a project.
+  image: `/public/images/og/portfolio-${p.slug}.png`,
+  imageSize: [1200, 630],
+  imageAlt: `${p.name}: ${p.tagline}`,
 })}
 </head>
 <body class="text-slate-900 font-sans selection:bg-brand-600 selection:text-white">

@@ -24,10 +24,13 @@ interface HeadOptions {
   path: string;
   /** og:image, defaults to the ticket board — real product, never stock AI art. */
   image?: string;
+  /** Set for a purpose-made 1200x630 share card, so LinkedIn and others show a large preview. */
+  imageAlt?: string;
+  imageSize?: [number, number];
   noindex?: boolean;
 }
 
-export const SiteHead = ({ title, description, path, image = "/public/images/screenshots/agent-ticket-board.png", noindex = false }: HeadOptions) => html`
+export const SiteHead = ({ title, description, path, image = "/public/images/screenshots/agent-ticket-board.png", imageAlt, imageSize, noindex = false }: HeadOptions) => html`
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${title}</title>
@@ -38,6 +41,9 @@ export const SiteHead = ({ title, description, path, image = "/public/images/scr
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://lfg.run${path}">
   <meta property="og:image" content="https://lfg.run${image}">
+  ${imageSize ? html`<meta property="og:image:width" content="${imageSize[0]}">
+  <meta property="og:image:height" content="${imageSize[1]}">` : ""}
+  ${imageAlt ? html`<meta property="og:image:alt" content="${imageAlt}">` : ""}
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${title}">
   <meta name="twitter:description" content="${description}">
