@@ -181,7 +181,10 @@ ${SiteHead({
   title: "LFG | Your own AI software factory",
   description: "LFG is an open-source AI software factory: scoping, planning, ticketing, implementation and end-to-end testing in one pipeline on your own repos. Works with Claude Code, Codex, Pi or a custom harness, on subscriptions or API tokens. Our team sets it up in 2 weeks.",
   path: "/",
-  image: "/public/images/social/home-og.jpg",
+  // Share card made by scripts/make-portfolio-og.py home
+  image: "/public/images/og/home.png",
+  imageSize: [1200, 630],
+  imageAlt: "LFG: your own AI software factory. Scope, plan, ticket, implement and test.",
 })}
 <script type="application/ld+json">${raw(FAQ_JSONLD)}</script>
 ${turnstileSiteKey ? html`<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ""}
