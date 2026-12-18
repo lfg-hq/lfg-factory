@@ -20,7 +20,7 @@
   var pane = document.getElementById("workflow");
   if (!agentId || !pane) return;
 
-  var NODE_W = 200;
+  var NODE_W = 220;
 
   var TYPES = {
     trigger:   { label: "Trigger",        icon: "fa-bolt",            color: "#f59e0b", hint: "How a run starts: manually, on a schedule or by webhook" },
@@ -389,6 +389,23 @@
     }
   }
 
+  // Fetch again when you come back to it (tab shown, window focused, socket back), in case a
+  // live update was missed; an unsaved edit of yours is never replaced.
+  async function refreshIfChanged() {
+    if (!loaded || dirty || drag) return;
+    try {
+      var res = await fetch("/api/agents/" + agentId + "/workflow", { credentials: "include", cache: "no-store" });
+      if (!res.ok) return;
+      var data = await res.json();
+      enabledToolkits = data.enabled_toolkits || enabledToolkits;
+      if (data.workflow && (data.workflow.version || 0) > wf.version && !dirty) { adopt(data.workflow, true); setTimeout(fit, 60); }
+    } catch (err) { /* offline: keep what is shown */ }
+  }
+  function shown() { var p = document.getElementById("workflow"); return !!(p && p.classList.contains("active")); }
+  window.addEventListener("focus", function () { if (shown()) refreshIfChanged(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && shown()) refreshIfChanged(); });
+  document.addEventListener("agent-tab-shown", function (e) { if (e.detail === "workflow") refreshIfChanged(); });
+
   async function load() {
     try {
       var res = await fetch("/api/agents/" + agentId + "/workflow", { credentials: "include" });
@@ -420,11 +437,13 @@
     var r = viewport.getBoundingClientRect();
     if (!r.width || !r.height) return;
     var pad = 40;
-    var k = Math.min(1.2, (r.width - pad * 2) / (maxX - minX), (r.height - pad * 2) / (maxY - minY));
-    k = Math.max(0.3, k);
+    var k = Math.min(1.1, (r.width - pad * 2) / (maxX - minX), (r.height - pad * 2) / (maxY - minY));
+    // Keep blocks readable: a long chain does not shrink below 0.9, it starts at the top and scrolls.
+    var tall = k < 0.9;
+    k = Math.max(0.9, k);
     view.k = k;
     view.x = (r.width - (maxX - minX) * k) / 2 - minX * k;
-    view.y = (r.height - (maxY - minY) * k) / 2 - minY * k;
+    view.y = tall ? pad - minY * k : (r.height - (maxY - minY) * k) / 2 - minY * k;
     applyView();
   }
 
@@ -473,8 +492,8 @@
       var step = layer[n.id] || 0;
       var lane = lanes[step] || 0;
       lanes[step] = lane + 1;
-      n.x = 40 + lane * 240;
-      n.y = 40 + step * 120;
+      n.x = 40 + lane * 280;
+      n.y = 40 + step * 140;
     });
     render();
     fit();

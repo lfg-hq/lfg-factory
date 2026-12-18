@@ -269,6 +269,7 @@
   };
 
   document.addEventListener("agent-dashboard-shown", load);
+  window.addEventListener("focus", function () { if (isShown()) load(); });
   load();
   if (location.hash === "#dashboard") window.showAgentDashboard();
 })();

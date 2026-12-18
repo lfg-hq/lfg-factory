@@ -837,6 +837,7 @@
     document.getElementById(tabName)?.classList.add("active");
 
     if (tabName === "dashboard") document.dispatchEvent(new Event("agent-dashboard-shown"));
+    document.dispatchEvent(new CustomEvent("agent-tab-shown", { detail: tabName }));
     if (tabName === "data") loadDataFiles();
     if (tabName === "schedules") loadSchedules();
     if (tabName === "secrets") loadSecrets();

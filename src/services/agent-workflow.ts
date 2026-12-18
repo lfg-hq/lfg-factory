@@ -58,8 +58,8 @@ export interface AgentWorkflow {
 export const LIMITS = { nodes: 60, edges: 120, title: 80, detail: 1000, label: 40 } as const;
 
 // Flow runs top to bottom (fits a tall side panel): steps go down, siblings go across.
-const STEP_H = 120;
-const LANE_W = 240;
+const STEP_H = 140;
+const LANE_W = 280;
 
 function str(v: unknown, max: number): string {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -213,7 +213,7 @@ export function layoutNew(nodes: LooseNode[], edges: WorkflowEdge[]): WorkflowNo
   const placed: WorkflowNode[] = [];
   const byId = new Map<string, WorkflowNode>();
   for (const n of nodes) if (n.x !== null && n.y !== null) { const p = n as WorkflowNode; placed.push(p); byId.set(p.id, p); }
-  const overlaps = (x: number, y: number) => placed.some((p) => Math.abs(p.x - x) < 220 && Math.abs(p.y - y) < 100);
+  const overlaps = (x: number, y: number) => placed.some((p) => Math.abs(p.x - x) < 260 && Math.abs(p.y - y) < 120);
   // Visit in layer order so a chain of new nodes lines up behind its parent.
   const layer = layers(nodes, edges);
   const pending = nodes.filter((n) => n.x === null || n.y === null).sort((a, b) => layer.get(a.id)! - layer.get(b.id)!);
