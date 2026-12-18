@@ -6,6 +6,7 @@
   var agentId = root.getAttribute("data-agent-id");
   var data = null;
   var openSets = {};
+  var activeTab = "overview";
   var filters = {};
 
   function esc(s) { var d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
@@ -115,21 +116,22 @@
     return ds.rows.filter(function (r) { return ds.columns.some(function (c) { return String(r[c] == null ? "" : r[c]).toLowerCase().indexOf(q) !== -1; }); });
   }
 
-  function renderDatasets(d) {
+  function renderDatasets(d, list) {
     if (!d.datasets.length) {
       return '<section class="ad-section"><h3 class="ad-h">Results</h3><div class="ad-empty-state">' +
         '<i class="fas fa-table" aria-hidden="true"></i><p>Nothing collected yet. When the agent finds leads, companies or anything else, they show here as tables you can search and download.</p></div></section>';
     }
-    return d.datasets.map(function (ds) {
+    return list.map(function (ds) {
       var open = openSets[ds.id] !== false;
       var counts = {};
       if (ds.columns.indexOf("status") !== -1) ds.rows.forEach(function (r) { var s = r.status == null || r.status === "" ? "no status" : String(r.status); counts[s] = (counts[s] || 0) + 1; });
       var chips = Object.keys(counts).map(function (s) { return '<span class="ad-chip ad-' + statusTone(s) + '">' + esc(s) + " " + counts[s] + "</span>"; }).join("");
       var rows = datasetRows(ds);
       // Status is what you scan for: show it second, after the row's name.
-      var cols = ds.columns.slice();
+      // The agent's chosen columns keep its order.
+      var cols = ds.shownColumns && ds.shownColumns.length ? ds.shownColumns.slice() : ds.columns.slice();
       var si = cols.indexOf("status");
-      if (si > 1) { cols.splice(si, 1); cols.splice(1, 0, "status"); }
+      if (!ds.shownColumns && si > 1) { cols.splice(si, 1); cols.splice(1, 0, "status"); }
       return '<section class="ad-section ad-dataset" data-dataset="' + esc(ds.id) + '">' +
         '<div class="ad-dataset-head">' +
           '<button type="button" class="ad-dataset-toggle" data-action="toggle" data-id="' + esc(ds.id) + '" aria-expanded="' + open + '">' +
@@ -181,11 +183,31 @@
     if (!data) { root.innerHTML = '<div class="ad-loading"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> Loading the dashboard…</div>'; return; }
     var focused = document.activeElement && document.activeElement.classList.contains("ad-search") ? document.activeElement.getAttribute("data-id") : null;
     var caret = focused ? document.activeElement.selectionStart : 0;
+    // Tabs the agent arranged (arrangeDashboard); tables on no tab stay on the Overview.
+    var tabs = data.tabs || [];
+    if (activeTab !== "overview" && !tabs.some(function (t) { return t.id === activeTab; })) activeTab = "overview";
+    var byId = {};
+    data.datasets.forEach(function (ds) { byId[ds.id] = ds; });
+    var placed = {};
+    tabs.forEach(function (t) { t.datasets.forEach(function (id) { placed[id] = true; }); });
+    var tabBar = tabs.length ? '<div class="ad-tabs" role="tablist">' + [{ id: "overview", title: "Overview", datasets: [] }].concat(tabs).map(function (t) {
+      var n = t.id === "overview" ? 0 : t.datasets.reduce(function (sum, id) { return sum + (byId[id] ? byId[id].rows.length : 0); }, 0);
+      return '<button type="button" role="tab" class="ad-tab' + (t.id === activeTab ? " active" : "") + '" aria-selected="' + (t.id === activeTab) + '" data-action="tab" data-id="' + esc(t.id) + '">' + esc(t.title) + (n ? '<span class="ad-tab-count">' + n + "</span>" : "") + "</button>";
+    }).join("") + "</div>" : "";
+    var body;
+    if (activeTab === "overview") {
+      var rest = data.datasets.filter(function (ds) { return !placed[ds.id]; });
+      body = renderTop(data) +
+        '<div class="ad-grid"><div class="ad-main">' + renderWaiting(data) + renderSummary(data) + (rest.length || !data.datasets.length ? renderDatasets(data, rest) : "") + renderRuns(data) + "</div>" + renderSide(data) + "</div>";
+    } else {
+      var tab = tabs.filter(function (t) { return t.id === activeTab; })[0];
+      var list = tab.datasets.map(function (id) { return byId[id]; }).filter(Boolean);
+      body = '<div class="ad-main">' + (list.length ? renderDatasets(data, list) : '<div class="ad-empty-state"><p>No tables on this tab yet.</p></div>') + "</div>";
+    }
     root.innerHTML = '<div class="ad-inner">' +
-      '<div class="ad-titlebar"><span class="ad-muted">Updated ' + esc(ago(data.updatedAt) || "never") + '</span>' +
-        '<button type="button" class="ad-icon-btn ad-refresh" data-action="refresh" title="Refresh" aria-label="Refresh"><i class="fas fa-rotate" aria-hidden="true"></i></button></div>' +
-      renderTop(data) +
-      '<div class="ad-grid"><div class="ad-main">' + renderWaiting(data) + renderSummary(data) + renderDatasets(data) + renderRuns(data) + "</div>" + renderSide(data) + "</div></div>";
+      '<div class="ad-titlebar">' + (tabBar || '<span class="ad-muted">Updated ' + esc(ago(data.updatedAt) || "never") + "</span>") +
+        '<button type="button" class="ad-icon-btn ad-refresh" data-action="refresh" title="Refresh' + (tabBar ? " (updated " + esc(ago(data.updatedAt) || "never") + ")" : "") + '" aria-label="Refresh"><i class="fas fa-rotate" aria-hidden="true"></i></button></div>' +
+      body + "</div>";
     if (focused) {
       var el = root.querySelector('.ad-search[data-id="' + CSS.escape(focused) + '"]');
       if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (_) {} }
@@ -240,6 +262,7 @@
     if (!el) return;
     var action = el.getAttribute("data-action");
     if (action === "refresh") load();
+    else if (action === "tab") { activeTab = el.getAttribute("data-id"); render(); root.scrollTop = 0; }
     else if (action === "toggle") { var id = el.getAttribute("data-id"); openSets[id] = openSets[id] === false; render(); }
     else if (action === "reply") {
       if (typeof window.setAgentPanelFull === "function") window.setAgentPanelFull(false);

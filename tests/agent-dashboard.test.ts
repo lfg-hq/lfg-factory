@@ -78,6 +78,30 @@ test("the prompt snapshot lists each table with its row count and statuses", asy
   expect(dash.dashboardContext({})).toBe("");
 });
 
+test("arrangeDashboard puts tables on tabs, picks columns, renames and removes", async () => {
+  await dash.saveResults("row1", { dataset: "UAE companies", rows: [{ name: "Amber", domain: "amber.test", size: "$20M", status: "picked" }] });
+  const r = await dash.arrangeDashboard("row1", {
+    tabs: [{ title: "Companies", datasets: ["UAE companies"] }],
+    tables: [{ dataset: "Fintech leads", title: "Outreach", columns: ["name", "status", "email", "nope"] }],
+  });
+  expect(r.tabs).toEqual([{ title: "Overview", tables: ["leads"] }, { title: "Companies", tables: ["uae_companies"] }]);
+  expect(r.notes).toEqual(["leads: no column nope (columns: name, email, status, source, role)"]);
+  let data = await dash.buildDashboard("sdr", "u1");
+  expect(data!.tabs).toEqual([{ id: "companies", title: "Companies", datasets: ["uae_companies"] }]);
+  expect(data!.datasets.find((d) => d.id === "leads")).toMatchObject({ title: "Outreach", shownColumns: ["name", "status", "email"] });
+  const [row] = sqlite.query("SELECT state FROM agent WHERE id = 'row1'").all() as any[];
+  expect(dash.dashboardContext(JSON.parse(row.state))).toContain('on the "Companies" tab');
+
+  await expect(dash.arrangeDashboard("row1", { tabs: [{ title: "X", datasets: ["missing"] }] })).rejects.toThrow("No table \"missing\"");
+  await dash.arrangeDashboard("row1", { removeTables: ["uae_companies"], tables: [{ dataset: "leads", columns: [] }] });
+  data = await dash.buildDashboard("sdr", "u1");
+  expect(data!.datasets.map((d) => d.id)).toEqual(["leads"]);
+  expect(data!.tabs).toEqual([{ id: "companies", title: "Companies", datasets: [] }]);
+  expect(data!.datasets[0]!.shownColumns).toBeUndefined();
+  await dash.arrangeDashboard("row1", { tabs: [] });
+  expect((await dash.buildDashboard("sdr", "u1"))!.tabs).toEqual([]);
+});
+
 test("the API serves the dashboard and a spreadsheet-safe CSV", async () => {
   const { default: api } = await import("../src/routes/api/agents.ts");
   const res = await api.request("/sdr/dashboard");

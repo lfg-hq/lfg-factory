@@ -885,6 +885,37 @@ export function createAgentTools(params: {
     },
   });
 
+  const arrangeDashboard = tool({
+    description:
+      "Change how this agent's Dashboard is laid out, whenever the user asks for it or a better layout helps: put tables " +
+      "on tabs of their own (tables on no tab stay on the Overview tab, with the status cards), rename a table or change " +
+      "its description, choose which columns show and in what order (the rest stay in the data and the CSV), or remove a " +
+      "table. tabs replaces the whole set of extra tabs: pass every tab you want, or [] to put everything back on the " +
+      "Overview. Tables are named by their dataset id or title. The summary, numbers and waiting list are set with updateDashboard.",
+    inputSchema: zodSchema(
+      z.object({
+        tabs: z.array(z.object({ title: z.string().describe("Tab name, e.g. 'Companies'"), datasets: z.array(z.string()).describe("Tables on this tab, by dataset id or title, in order.") })).max(8).optional(),
+        tables: z.array(z.object({
+          dataset: z.string().describe("The table, by dataset id or title."),
+          title: z.string().optional(),
+          description: z.string().optional(),
+          columns: z.array(z.string()).optional().describe("Columns to show, in order; [] shows all again."),
+        })).optional(),
+        removeTables: z.array(z.string()).optional().describe("Tables to delete with their rows. Only when the user asks."),
+      })
+    ),
+    execute: async (input) => {
+      try {
+        const { arrangeDashboard: arrange } = await import("../../services/agent-dashboard.ts");
+        const result = await arrange(await agentRowId(), input);
+        broadcastToUser(userId, { type: "agent_dashboard_updated", agent_id: agentId });
+        return result;
+      } catch (err) {
+        return { error: (err as Error).message };
+      }
+    },
+  });
+
   // ── Run steps: which workflow block the agent is on, shown live on the canvas ──
   const reportStep = tool({
     description:
@@ -935,6 +966,7 @@ export function createAgentTools(params: {
     requestSecret,
     saveResults,
     updateDashboard,
+    arrangeDashboard,
     reportStep,
   };
 }

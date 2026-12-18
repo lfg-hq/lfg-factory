@@ -5,6 +5,8 @@
  * - saveResults: rows it found or worked on (leads, companies, tickets), grouped in named
  *   datasets and updated in place by a key (an email, a URL), each with a status column.
  * - updateDashboard: a one-line summary, a few numbers, and what it needs from the person.
+ * - arrangeDashboard: how it is laid out: tabs and the tables on each, table titles, which
+ *   columns show and in what order, and removing tables.
  *
  * Stored in agents.state.dashboard (no schema change). GET /api/agents/:id/dashboard adds
  * the parts LFG already knows: the agent's status, its runs, its schedules and workflow.
@@ -24,7 +26,12 @@ export interface Dataset {
   keyField: string | null;
   rows: Row[];
   updatedAt: string;
+  /** Columns shown, in order (others stay in the data and the CSV). Absent: all columns. */
+  shownColumns?: string[];
 }
+
+/** A tab of its own, holding some tables. Tables on no tab show on the Overview. */
+export interface DashboardTab { id: string; title: string; datasets: string[] }
 
 export interface DashboardState {
   summary?: string;
@@ -32,6 +39,7 @@ export interface DashboardState {
   waitingOn?: Array<{ title: string; detail?: string; since: string }>;
   datasets?: Record<string, Dataset>;
   log?: Array<{ at: string; text: string }>;
+  tabs?: DashboardTab[];
   updatedAt?: string;
 }
 
@@ -132,6 +140,63 @@ export async function updateDashboard(agentRowId: string, input: UpdateDashboard
   return { saved: true, waitingOn: next.waitingOn?.length ?? 0 };
 }
 
+export interface ArrangeDashboardInput {
+  tabs?: Array<{ title: string; datasets: string[] }>;
+  tables?: Array<{ dataset: string; title?: string; description?: string; columns?: string[] }>;
+  removeTables?: string[];
+}
+
+/**
+ * Lay the dashboard out: tabs (each replaces the old set; [] puts everything back on the
+ * Overview), table titles and descriptions, the columns shown and their order, removing tables.
+ */
+export async function arrangeDashboard(agentRowId: string, input: ArrangeDashboardInput) {
+  const notes: string[] = [];
+  const next = await writeDashboard(agentRowId, (d) => {
+    const datasets = { ...(d.datasets ?? {}) };
+    const ids = () => Object.keys(datasets);
+    const known = (name: string) => {
+      const id = datasets[name] ? name : slugOf(name);
+      if (datasets[id]) return id;
+      const byTitle = ids().find((k) => datasets[k]!.title.toLowerCase() === name.toLowerCase());
+      if (byTitle) return byTitle;
+      throw new Error(`No table "${name}". Tables: ${ids().map((k) => `${k} (${datasets[k]!.title})`).join(", ") || "none yet"}.`);
+    };
+    for (const name of input.removeTables ?? []) { const id = known(name); delete datasets[id]; notes.push(`removed ${id}`); }
+    for (const t of input.tables ?? []) {
+      const id = known(t.dataset);
+      const ds = { ...datasets[id]! };
+      if (t.title) ds.title = t.title.slice(0, 80);
+      if (t.description !== undefined) ds.description = t.description.slice(0, 300) || undefined;
+      if (t.columns) {
+        const missing = t.columns.filter((c) => !ds.columns.includes(c));
+        if (missing.length) notes.push(`${id}: no column ${missing.join(", ")} (columns: ${ds.columns.join(", ")})`);
+        const shown = t.columns.filter((c) => ds.columns.includes(c));
+        ds.shownColumns = shown.length ? shown : undefined;
+      }
+      datasets[id] = ds;
+    }
+    let tabs = d.tabs ?? [];
+    if (input.tabs) {
+      const seen = new Set<string>();
+      tabs = input.tabs.slice(0, 8).map((t) => {
+        let id = slugOf(t.title);
+        while (seen.has(id)) id += "_2";
+        seen.add(id);
+        return { id, title: t.title.slice(0, 40), datasets: Array.from(new Set(t.datasets.map(known))) };
+      });
+    }
+    // Drop removed tables from tabs.
+    tabs = tabs.map((t) => ({ ...t, datasets: t.datasets.filter((x) => datasets[x]) }));
+    return addLog({ ...d, datasets, tabs }, "Rearranged the dashboard");
+  });
+  return {
+    saved: true,
+    tabs: [{ title: "Overview", tables: Object.keys(next.datasets ?? {}).filter((id) => !(next.tabs ?? []).some((t) => t.datasets.includes(id))) }, ...(next.tabs ?? []).map((t) => ({ title: t.title, tables: t.datasets }))],
+    ...(notes.length ? { notes } : {}),
+  };
+}
+
 /** A few lines for the agent's prompt: what it already has, so it updates rather than repeats. */
 export function dashboardContext(state: unknown): string {
   const d = readDashboard(state);
@@ -141,8 +206,10 @@ export function dashboardContext(state: unknown): string {
   if (d.summary) lines.push(`Summary: ${d.summary}`);
   for (const [id, ds] of sets) {
     const statuses = ds.columns.includes("status") ? Object.entries(ds.rows.reduce<Record<string, number>>((acc, r) => { const s = String(r.status ?? "none"); acc[s] = (acc[s] ?? 0) + 1; return acc; }, {})).map(([s, n]) => `${n} ${s}`).join(", ") : "";
-    lines.push(`- Dataset "${id}" (${ds.title}): ${ds.rows.length} rows, columns ${ds.columns.join(", ")}${ds.keyField ? `, keyed by ${ds.keyField}` : ""}${statuses ? `; ${statuses}` : ""}`);
+    const tab = d.tabs?.find((t) => t.datasets.includes(id));
+    lines.push(`- Dataset "${id}" (${ds.title}): ${ds.rows.length} rows, columns ${ds.columns.join(", ")}${ds.shownColumns ? ` (showing ${ds.shownColumns.join(", ")})` : ""}${ds.keyField ? `, keyed by ${ds.keyField}` : ""}${statuses ? `; ${statuses}` : ""}; on the ${tab ? `"${tab.title}"` : "Overview"} tab`);
   }
+  if (d.tabs?.length) lines.push(`Tabs: Overview, ${d.tabs.map((t) => t.title).join(", ")}`);
   if (d.waitingOn?.length) lines.push(`Waiting on the user: ${d.waitingOn.map((w) => w.title).join("; ")}`);
   return lines.join("\n");
 }
@@ -160,11 +227,12 @@ export async function buildDashboard(agentId: string, userId: string) {
   const upcoming = schedules.filter((s) => s.enabled && s.nextRunAt).sort((a, b) => +new Date(a.nextRunAt!) - +new Date(b.nextRunAt!));
   const active = runs.find((r) => r.status === "running" || r.status === "queued") ?? null;
   return {
-    agent: { id: agent.agentId, name: agent.name, status: agent.status, paused: !!(agent as any).paused },
+    agent: { id: agent.agentId, name: agent.name, status: agent.status },
     summary: d.summary ?? null,
     metrics: d.metrics ?? [],
     waitingOn: d.waitingOn ?? [],
     datasets: Object.entries(d.datasets ?? {}).map(([id, ds]) => ({ id, ...ds })),
+    tabs: (d.tabs ?? []).map((t) => ({ ...t, datasets: t.datasets.filter((x) => d.datasets?.[x]) })),
     log: [...(d.log ?? [])].reverse(),
     updatedAt: d.updatedAt ?? null,
     nextRun: upcoming[0] ? { at: upcoming[0].nextRunAt, name: upcoming[0].name, cron: upcoming[0].cronExpression } : null,
