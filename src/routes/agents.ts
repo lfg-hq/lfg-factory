@@ -1,4 +1,4 @@
-import { availableChatModels } from "../services/available-models.ts";
+import { chatPickerModels } from "../services/available-models.ts";
 /**
  * Agent Page Routes
  */
@@ -153,7 +153,10 @@ agentsRoutes.get("/agents/:agentId", async (c) => {
     mergedToolkits.push({ slug, name: t.toolkit });
   }
 
-  const models = await availableChatModels(user.id);
+  // The same picker as the project chat: with "Use my computer for AI" on, the agent runs
+  // on that computer's Claude Code / Codex, on the person's own subscription.
+  const picker = await chatPickerModels(user.id);
+  const models = picker.models;
 
   return c.html(
     AgentDetailPage({
@@ -174,7 +177,8 @@ agentsRoutes.get("/agents/:agentId", async (c) => {
         runTimeoutMs: agent.runTimeoutMs,
       },
       composioToolkits: mergedToolkits,
-      modelKey: modelSel?.selectedModel ?? DEFAULT_MODEL_KEY,
+      modelKey: picker.local ? picker.selectedKey : models.some((m) => m.key === modelSel?.selectedModel) ? modelSel!.selectedModel : models[0]?.key ?? DEFAULT_MODEL_KEY,
+      localAgent: picker.local ? { efforts: picker.efforts, effort: picker.effort } : undefined,
       models,
     })
   );

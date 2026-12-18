@@ -220,6 +220,8 @@ async function runAgentTaskInternal(input: RunAgentTaskInput): Promise<RunAgentT
 
   const agentTools = createAgentTools({ agentId, userId });
   tools = { ...tools, ...agentTools };
+  // No tool result carries one of the agent's stored key values (services/secret-guard.ts).
+  tools = (await import("./secret-guard.ts")).withSecretsMasked(tools, agent.id);
 
   // ── 6. System prompt (identical to chat-side agent) ───────────────────────
   // filter='connected' on session-scoped endpoint returns 0 for manageConnections

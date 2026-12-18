@@ -422,16 +422,17 @@ export async function handleStream(req: StreamRequest): Promise<{ conversationId
       : withUserSubscription(req.userId, req.projectId, () => handleStreamInternal(req))));
 }
 
-/** Same rule as handleStreamInternal's useLocal: an ordinary chat of someone with local AI on. */
+/** Same rule as handleStreamInternal's useLocal: a chat (an Agent's included) of someone with local AI on. */
 async function answersOnTheirComputer(req: StreamRequest): Promise<boolean> {
   if (req.instantMode) return false;
-  if (req.conversationId && await getAgentByConversation(req.conversationId)) return false;
   const { localAiSettings } = await import("../services/runner/opt-in.ts");
   return (await localAiSettings(req.userId)).enabled;
 }
 
 async function handleStreamInternal(req: StreamRequest): Promise<{ conversationId: string }> {
-  const { ws, userId, userMessage, projectId, turboMode, instantMode, abortController, isVoice } = req;
+  const { ws, userId, projectId, turboMode, instantMode, abortController, isVoice } = req;
+  // An Agent chat message loses any pasted API key before it is saved or sent (step 1b).
+  let userMessage = req.userMessage;
 
   chatStage('conversation_setup');
   // ── 1. Resolve or create conversation ───────────────────────────────────────
@@ -483,6 +484,20 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
   chatStage('history_and_context');
   // ── 1b. Detect agent conversation ────────────────────────────────────────────
   const agentRecord = convId ? await getAgentByConversation(convId) : null;
+
+  // ── 1c. Keys pasted into an Agent chat ───────────────────────────────────────
+  // Stored as the agent's encrypted Secrets; the message keeps "[secret NAME]" in their place,
+  // so the key is never saved as chat text or sent to a model (services/secret-guard.ts).
+  let pastedSecrets: string[] = [];
+  if (agentRecord && userMessage) {
+    const captured = await (await import("../services/secret-guard.ts")).capturePastedSecrets(userMessage, agentRecord)
+      .catch((error) => { console.error("[stream] could not store a pasted key:", (error as Error).message); return null; });
+    if (captured?.saved.length) {
+      userMessage = captured.text;
+      pastedSecrets = captured.saved;
+      ws.send(JSON.stringify({ type: "user_message_redacted", agent_id: agentRecord.agentId, content: userMessage, keys: pastedSecrets }));
+    }
+  }
 
   // ── 2. Save user message ─────────────────────────────────────────────────────
   if (currentUsage()) currentUsage()!.conversationId = convId;
@@ -555,6 +570,7 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
   // the request no longer ended on what the user asked, and Anthropic models rejected the
   // turn outright ("Multiple system messages…").
   const turnContext: string[] = [];
+  if (pastedSecrets.length) turnContext.push(`The user pasted ${pastedSecrets.length === 1 ? "an API key" : "API keys"} in this message. ${pastedSecrets.length === 1 ? "It was" : "They were"} saved to this agent's encrypted Secrets as ${pastedSecrets.join(", ")} and replaced in the message by [secret NAME]. Use ${pastedSecrets.length === 1 ? "it" : "them"} as environment variables in the sandbox ($${pastedSecrets[0]}). Tell the user in one short line that the key was saved securely under that name, and that next time they can paste keys into the Set key box instead of the chat.`);
 
   // Status events do not consume conversation slots, but recent results/questions
   // remain visible as bounded historical evidence for follow-up answers.
@@ -570,8 +586,9 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
   }
 
   // "Use my computer for AI": this person's chat turns run on their own computer's agent
-  // (Claude Code / Codex / Copilot via LFG Desktop). Not for instant or custom-agent chats.
-  const localAi = !instantMode && !agentRecord && convId
+  // (Claude Code / Codex / Copilot via LFG Desktop), on their own subscription. Agents too:
+  // their tools (sandbox, apps, workflow, evals) reach it over MCP (ai/mcp-tools.ts). Not for instant chats.
+  const localAi = !instantMode && convId
     ? await import("../services/runner/opt-in.ts").then(m => m.localAiSettings(userId))
     : null;
   const useLocal = !!localAi?.enabled;
@@ -1039,6 +1056,8 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
       notification_type: "tool_detail", function_name: "updatePlan", detail }));
   } }) };
   tools = withConversationContext(readingTools(tools, userMessage), convId, userId, internalProjectId, userMsgRow?.id);
+  // No tool result in an Agent chat carries one of its stored key values (services/secret-guard.ts).
+  if (agentRecord) tools = (await import("../services/secret-guard.ts")).withSecretsMasked(tools, agentRecord.id);
 
   if(internalProjectId && userMsgRow?.id) {
     // Quick changes are off: every change is a ticket in its epic, with the epic's docs kept
@@ -1162,6 +1181,7 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
     const result = useLocal
       ? await (await import("../services/runner/chat-turn.ts")).startLocalChatTurn({
           userId, conversationId: convId!, projectId: internalProjectId ?? null, messageId: userMsgRow?.id,
+          forAgent: !!agentRecord,
           agent: localAi!.agent, model: localAi!.model, effort: localAi!.effort,
           // The same per-turn block the web chat appends to the user's message.
           turnContext: turnContext.length ? turnContextBlock(turnContext) : undefined,

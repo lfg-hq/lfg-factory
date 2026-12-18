@@ -50,6 +50,14 @@
           resubmitLastUserMessage(data.toolkit);
         }
       }
+    } else if (data.type === "user_message_redacted") {
+      // A key pasted into the message was stored as an encrypted Secret: show the placeholder
+      // in its bubble too, so the key is not left on screen or re-sent from there.
+      if (!agentId || data.agent_id === agentId) {
+        const userMsgs = document.querySelectorAll(".message.user .message-content, .message-user .message-content");
+        const last = userMsgs[userMsgs.length - 1];
+        if (last && typeof data.content === "string") last.textContent = data.content;
+      }
     } else if (data.type === "secret_required") {
       if (!agentId || data.agent_id === agentId) {
         renderSecretRequired(data.key, data.description, data.service);

@@ -29,6 +29,8 @@ interface AgentDetailPageProps {
   composioToolkits: ComposioToolkit[];
   modelKey?: string;
   models?: Array<{ key: string; label: string; providerLabel: string; requiresPro: boolean }>;
+  /** "Use my computer for AI" is on: the picker lists that computer's agent and its effort levels. */
+  localAgent?: { efforts: string[]; effort: string | null };
 }
 
 export function AgentDetailPage({
@@ -37,6 +39,7 @@ export function AgentDetailPage({
   composioToolkits,
   modelKey = "claude_4.5_sonnet",
   models = [],
+  localAgent,
 }: AgentDetailPageProps) {
   const avatarLetter = (user.name?.[0] ?? user.email?.[0] ?? "?").toUpperCase();
   const statusColors: Record<string, string> = {
@@ -237,6 +240,7 @@ export function AgentDetailPage({
         placeholder: agent.name === "New Agent" ? "Describe what this agent should do..." : `Message ${agent.name}...`,
         models,
         selectedModelKey: modelKey,
+        localAgent,
         selectedRoleKey: "product_analyst",
         roleOptions: [{ key: "product_analyst", label: "Analyst" }],
         showTurboToggle: false,
@@ -532,7 +536,8 @@ export function AgentDetailPage({
   <script src="/public/js/chatgpt-connection.js?v=20261018"></script>
   <script src="/public/js/computer-signin.js?v=20261202"></script>
   <script src="/public/js/chat.js?v=20261202-signin"></script>
-  <script src="/public/js/agents.js"></script>
+  ${localAgent ? html`<script src="/public/js/local-agent.js?v=20261218"></script>` : ""}
+  <script src="/public/js/agents.js?v=20261218-keys"></script>
   <link rel="stylesheet" href="/public/css/agent-workflow.css?v=20261209c" />
   <script src="/public/js/agent-workflow.js?v=20261209c"></script>
   <!-- Opens the Settings menu (sliders button) and the Role / Model menus from their labels. -->

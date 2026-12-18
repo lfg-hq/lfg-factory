@@ -13,6 +13,10 @@
  *   web; only their live progress lines are dropped (they went to the chat socket).
  * Left out: provider web search (the agent has its own), Composio connectors,
  * quickChange (off by default).
+ *
+ * A turn of one of the person's Agents also gets that agent's own tools, as its web chat
+ * does: its sandbox, web research, the apps enabled on it, workflow, schedules, memory,
+ * secrets and evals. Every result is masked for its stored key values (secret-guard.ts).
  */
 
 import { eq } from "drizzle-orm";
@@ -35,8 +39,32 @@ export async function buildMcpTools(grant: TurnGrant): Promise<Record<string, an
     if (project) Object.assign(tools, await previewTools(grant, project.publicId));
   }
   // The agent runs on the user's computer and may read the app from a local checkout.
+  const found = await (await import("../services/agent-manager.ts")).getAgentByConversation(grant.conversationId);
+  const agent = found && found.userId === grant.userId ? found : null;
+  if (agent) Object.assign(tools, await agentTools(agent, grant));
   tools = withConversationContext(tools, grant.conversationId, grant.userId, grant.projectId, grant.messageId, { localCheckout: true });
+  if (agent) tools = (await import("../services/secret-guard.ts")).withSecretsMasked(tools, agent.id);
   return tools;
+}
+
+/** An Agent's own tools, for a turn in that agent's conversation. */
+async function agentTools(agent: { id: string; agentId: string; composioToolkits: string[] | null }, grant: TurnGrant): Promise<Record<string, any>> {
+  const { createAgentTools, createWebResearchTools } = await import("./tools/agent-tools.ts");
+  const { getComposioTools } = await import("../services/composio-manager.ts");
+  const { evalTools } = await import("./tools/eval-tools.ts");
+  const { agentScope } = await import("../services/evals/scope.ts");
+  const { agentEvalPrompt } = await import("../services/evals/agent-prompt.ts");
+  // Only the apps enabled on this agent, as in its web chat.
+  const apps = await Promise.race([
+    getComposioTools(grant.userId, agent.composioToolkits ?? []).catch(() => ({})),
+    new Promise<Record<string, never>>((resolve) => setTimeout(() => resolve({}), 10_000)),
+  ]);
+  return {
+    ...apps,
+    ...createWebResearchTools(),
+    ...createAgentTools({ agentId: agent.agentId, userId: grant.userId }),
+    ...evalTools({ projectId: agentScope(agent.agentId), userId: grant.userId, agentPrompt: () => agentEvalPrompt(agent.agentId, grant.userId) }),
+  };
 }
 
 /** The live preview, as the web chat gets it (stream-handler.ts): read-only inspection,
