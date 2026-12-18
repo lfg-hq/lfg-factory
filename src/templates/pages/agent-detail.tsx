@@ -84,6 +84,7 @@ export function AgentDetailPage({
 <link rel="stylesheet" href="/public/css/build-notifications.css?v=4" />
   <link rel="stylesheet" href="/public/css/calm.css?v=5" />
   ${QuickSwitchAssets()}
+  <link rel="stylesheet" href="${fresh("/public/css/agent-dashboard.css")}" />
 </head>
 <body
   data-user-id="${user.id}"
@@ -176,6 +177,11 @@ export function AgentDetailPage({
               </a>
             ` : ""}
           </div>
+          <!-- Chat or Dashboard (public/js/agent-dashboard.js) -->
+          <div class="agent-view-switch" role="tablist" aria-label="View">
+            <button type="button" class="agent-view-btn active" role="tab" aria-selected="true" data-view="chat"><i class="fas fa-comment" aria-hidden="true"></i>Chat</button>
+            <button type="button" class="agent-view-btn" role="tab" aria-selected="false" data-view="dashboard"><i class="fas fa-chart-simple" aria-hidden="true"></i>Dashboard<span class="agent-view-badge" id="agent-waiting-badge" hidden></span></button>
+          </div>
           <div style="display:flex;gap:0.5rem;align-items:center;">
             <!-- Pause toggle is shown only when the agent has scheduled work
                  to suppress. For unscheduled agents, there's nothing to pause. -->
@@ -190,6 +196,7 @@ export function AgentDetailPage({
       </div>
 
       <!-- Messages (chat.js renders here) -->
+      <section class="agent-dashboard" id="agent-dashboard" data-agent-id="${agent.agentId}" hidden aria-label="Dashboard"></section>
       <div class="chat-messages" id="chat-messages">
         <div class="message-container">
           ${agent.conversationId ? html`
@@ -546,6 +553,7 @@ export function AgentDetailPage({
   <script src="/public/js/chat.js?v=20261202-signin"></script>
   ${localAgent ? html`<script src="/public/js/local-agent.js?v=20261218"></script>` : ""}
   <script src="${fresh("/public/js/agents.js")}"></script>
+  <script src="${fresh("/public/js/agent-dashboard.js")}"></script>
   <link rel="stylesheet" href="/public/css/agent-workflow.css?v=20261209c" />
   <script src="/public/js/agent-workflow.js?v=20261209c"></script>
   <!-- Opens the Settings menu (sliders button) and the Role / Model menus from their labels. -->

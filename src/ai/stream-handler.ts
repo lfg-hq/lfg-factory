@@ -931,6 +931,11 @@ async function handleStreamInternal(req: StreamRequest): Promise<{ conversationI
       connectedToolkits: connectorList.items.filter((t: any) => t.isConnected).map((t: any) => t.slug),
       enabledToolkits: agentRecord.composioToolkits ?? [],
       workflow: readWorkflow(agentRecord.workflow),
+      dashboard: await import("../services/agent-dashboard.ts").then(async (m) => {
+        const { agents: agentTable } = await import("../db/schema/agents.ts");
+        const [row] = await db.select({ state: agentTable.state }).from(agentTable).where(eq(agentTable.id, agentRecord.id)).limit(1);
+        return m.dashboardContext(row?.state);
+      }).catch(() => ""),
     });
   } else if (instantMode) {
     systemPrompt = getInstantSystemPrompt();

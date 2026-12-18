@@ -992,4 +992,45 @@ agentsApi.put("/:agentId/state", async (c) => {
   return c.json({ status: "ok" });
 });
 
+// ── Dashboard: what the agent collected, where it stands (services/agent-dashboard.ts) ──
+
+agentsApi.get("/:agentId/dashboard", async (c) => {
+  const { buildDashboard } = await import("../../services/agent-dashboard.ts");
+  const data = await buildDashboard(c.req.param("agentId"), c.get("user").id);
+  if (!data) return c.json({ error: "Agent not found" }, 404);
+  c.header("Cache-Control", "private, no-store");
+  return c.json(data);
+});
+
+agentsApi.get("/:agentId/dashboard/datasets/:datasetId/csv", async (c) => {
+  const { readDashboard } = await import("../../services/agent-dashboard.ts");
+  const [agent] = await db.select({ name: agents.name, state: agents.state }).from(agents)
+    .where(and(eq(agents.agentId, c.req.param("agentId")), eq(agents.userId, c.get("user").id))).limit(1);
+  if (!agent) return c.json({ error: "Agent not found" }, 404);
+  const ds = readDashboard(agent.state).datasets?.[c.req.param("datasetId")];
+  if (!ds) return c.json({ error: "No such table" }, 404);
+  const quote = (v: unknown) => {
+    const text = v === null || v === undefined ? "" : String(v);
+    // A leading = + - @ would run as a formula in a spreadsheet.
+    const safe = /^[=+\-@]/.test(text) ? "'" + text : text;
+    return /[",\n\r]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+  };
+  const csv = [ds.columns.map(quote).join(","), ...ds.rows.map((r) => ds.columns.map((col) => quote(r[col])).join(","))].join("\r\n");
+  const file = `${(agent.name || "agent").replace(/[^A-Za-z0-9 _-]+/g, "").trim() || "agent"} - ${ds.title.replace(/[^A-Za-z0-9 _-]+/g, "").trim() || "results"}.csv`;
+  return c.body(csv, 200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${file}"` });
+});
+
+agentsApi.delete("/:agentId/dashboard/datasets/:datasetId", async (c) => {
+  const { readDashboard } = await import("../../services/agent-dashboard.ts");
+  const [agent] = await db.select({ id: agents.id, state: agents.state }).from(agents)
+    .where(and(eq(agents.agentId, c.req.param("agentId")), eq(agents.userId, c.get("user").id))).limit(1);
+  if (!agent) return c.json({ error: "Agent not found" }, 404);
+  const state = { ...((agent.state as Record<string, unknown> | null) ?? {}) };
+  const dashboard = readDashboard(state);
+  const datasets = { ...(dashboard.datasets ?? {}) };
+  delete datasets[c.req.param("datasetId")];
+  await db.update(agents).set({ state: { ...state, dashboard: { ...dashboard, datasets } } as any, updatedAt: new Date() }).where(eq(agents.id, agent.id));
+  return c.json({ status: "ok" });
+});
+
 export default agentsApi;

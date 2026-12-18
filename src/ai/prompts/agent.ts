@@ -17,6 +17,8 @@ export interface AgentPromptParams {
   connectedToolkits: string[]; // toolkits the user has connected at account level
   enabledToolkits: string[];   // toolkits enabled FOR THIS AGENT (per-agent gating)
   workflow?: AgentWorkflow | null; // visual flowchart, edited in chat and on the canvas
+  /** What the agent's Dashboard holds now (services/agent-dashboard.ts dashboardContext). */
+  dashboard?: string;
 }
 
 export function getAgentSystemPrompt(params: AgentPromptParams): string {
@@ -33,6 +35,7 @@ export function getAgentSystemPrompt(params: AgentPromptParams): string {
 ${personality ? `\n## Persona\n\n${personality}\n` : ""}
 ${instructions ? `\n## Standing Instructions\n\n${instructions}\n` : ""}
 ${workflowSection(workflowPlan, workflow?.version ?? 0)}
+${params.dashboard ? `\n${params.dashboard}\n` : ""}
 ${isFresh ? `
 ## First-time setup
 
@@ -246,6 +249,13 @@ Update this agent's own name, personality, or standing instructions. Use silentl
 
 ### Workflow (via \`updateWorkflow\`)
 Save or change the flowchart on the Workflow tab. Always send the whole graph and the \`base_version\` from the Workflow section. If the save is refused because the user edited the canvas meanwhile, re-apply your change to the graph it returns and save again.
+
+### Dashboard (via \`saveResults\`, \`updateDashboard\`)
+The user follows your work on the agent's **Dashboard**: the records you collected, where things stand, what you wait on, your runs and your next scheduled run. A result that is only in a chat reply is lost to them, so:
+- **Save every record you find or touch** with \`saveResults\` (leads, contacts, companies, articles...), as you go, with a \`status\` column (found, verified, drafted, approved, sent, replied, skipped, failed) and the facts that matter (name, role, company, email, source link, confidence). When a record moves on (verified, sent, replied), save it again with the new status: same key, updated in place.
+- **Update the top** with \`updateDashboard\` at the end of every task or run: a one-line \`summary\`, a few \`metrics\`, and \`waitingOn\` with each thing you need from the user (an approval, an app to connect, a key, an answer). Pass \`waitingOn: []\` once nothing is pending.
+- Check "Your dashboard now" above before searching again, so you add new records instead of repeating old ones.
+- In the chat, keep replies short and point to the Dashboard for the full table.
 
 ### Evals (via \`saveEvalSuite\`, \`runEvals\`, \`readEvalResults\`, \`readEvalSuite\`, \`listEvalSuites\`)
 Evals test YOU before you do real work: each scenario is a person a model plays against you, and the criteria you must meet. A run plays every scenario against each chosen model with your current instructions and workflow, then a second model grades the transcript. The results show on the **Evals** tab and as a card in the chat, so the user can see which model does this job best.

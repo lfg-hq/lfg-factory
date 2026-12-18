@@ -239,6 +239,7 @@ async function runAgentTaskInternal(input: RunAgentTaskInput): Promise<RunAgentT
     connectedToolkits: connectorList.items.filter((t: any) => t.isConnected).map((t: any) => t.slug),
     enabledToolkits: agent.composioToolkits ?? [],
     workflow: readWorkflow(agent.workflow),
+    dashboard: (await import("./agent-dashboard.ts")).dashboardContext(agent.state),
   });
 
   // ── 7. Run the LLM (non-streaming — we want the final text only) ──────────

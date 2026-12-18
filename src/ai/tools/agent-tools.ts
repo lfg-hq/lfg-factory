@@ -819,6 +819,70 @@ export function createAgentTools(params: {
     },
   });
 
+  // ── Dashboard: what the agent collected and where it stands (services/agent-dashboard.ts) ──
+  const agentRowId = async () => {
+    const [row] = await db.select({ id: agents.id }).from(agents).where(eq(agents.agentId, agentId)).limit(1);
+    if (!row) throw new Error("Agent not found");
+    return row.id;
+  };
+  const cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+
+  const saveResults = tool({
+    description:
+      "Save records you found or worked on to this agent's Dashboard, where the user sees them as a table: " +
+      "leads, contacts, companies, articles, tickets, anything with rows. Call it as soon as you have results, " +
+      "not only at the end, and again whenever a record changes (an email verified, a message sent, a reply in). " +
+      "Rows with the same key (email, id, url...) are updated in place, so re-saving a row with a new status is how " +
+      "you track progress. Include a 'status' column with a short stage word (found, verified, drafted, approved, " +
+      "sent, replied, skipped, failed) and a 'source' column when you have one.",
+    inputSchema: zodSchema(
+      z.object({
+        dataset: z.string().describe("Short name of the table, e.g. 'leads' or 'companies'. Reuse the same name to add to it."),
+        title: z.string().optional().describe("Heading shown on the Dashboard, e.g. 'Fintech leads'."),
+        description: z.string().optional().describe("One line on what this table holds."),
+        rows: z.array(z.record(z.string(), cell)).min(1).max(200).describe("The records, one object per row, with the same keys across rows. Plain values only."),
+        keyField: z.string().optional().describe("Column that identifies a row (default: email, id, url, domain or name, whichever exists)."),
+        replace: z.boolean().optional().describe("true to replace the whole table instead of adding to it."),
+      })
+    ),
+    execute: async (input) => {
+      try {
+        const { saveResults: save } = await import("../../services/agent-dashboard.ts");
+        const result = await save(await agentRowId(), input);
+        broadcastToUser(userId, { type: "agent_dashboard_updated", agent_id: agentId });
+        return result;
+      } catch (err) {
+        return { error: `Could not save results: ${(err as Error).message}` };
+      }
+    },
+  });
+
+  const updateDashboard = tool({
+    description:
+      "Update the top of this agent's Dashboard: a one-line summary of where the work stands, a few headline numbers, " +
+      "and what you are waiting on from the user. Call it at the end of every task or run, and whenever you stop to " +
+      "wait on the user (an approval, an app to connect, a key, an answer). Each field you pass replaces its old value; " +
+      "pass waitingOn: [] once nothing is pending.",
+    inputSchema: zodSchema(
+      z.object({
+        summary: z.string().optional().describe("One or two plain sentences, e.g. '5 leads found today, 2 emails verified, drafts waiting for approval.'"),
+        metrics: z.array(z.object({ label: z.string(), value: z.union([z.string(), z.number()]) })).max(8).optional().describe("Headline numbers, e.g. [{label:'Leads found', value: 30}, {label:'Emails sent', value: 4}]."),
+        waitingOn: z.array(z.object({ title: z.string().describe("What you need, e.g. 'Approve 5 draft emails'"), detail: z.string().optional() })).max(10).optional().describe("Everything you need from the user right now; [] when nothing."),
+        note: z.string().optional().describe("One line for the activity log, e.g. 'Verified 3 emails with Hunter'."),
+      })
+    ),
+    execute: async (input) => {
+      try {
+        const { updateDashboard: update } = await import("../../services/agent-dashboard.ts");
+        const result = await update(await agentRowId(), input);
+        broadcastToUser(userId, { type: "agent_dashboard_updated", agent_id: agentId });
+        return result;
+      } catch (err) {
+        return { error: `Could not update the dashboard: ${(err as Error).message}` };
+      }
+    },
+  });
+
   // ── Web research (Exa) — provider-agnostic, available on EVERY model ──────────
   const { webSearch, readUrl } = createWebResearchTools();
 
@@ -836,5 +900,7 @@ export function createAgentTools(params: {
     listSchedules,
     deleteSchedule,
     requestSecret,
+    saveResults,
+    updateDashboard,
   };
 }
