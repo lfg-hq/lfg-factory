@@ -75,7 +75,7 @@ test("existing blocks keep their positions; a new block lands below its parent w
   );
   const byId = Object.fromEntries(v3.nodes.map((n) => [n.id, n]));
   expect(byId.draft).toMatchObject({ x: 900, y: 600 });
-  expect(byId.wait!.y).toBe(byId.send!.y + 120);
+  expect(byId.wait!.y).toBe(byId.send!.y + 140);
   expect(byId.wait!.x).toBeGreaterThan(byId.send!.x); // log sits right below send, so it shifts across
   for (const n of v3.nodes) {
     if (n.id === "wait") continue;
