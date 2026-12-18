@@ -177,11 +177,6 @@ export function AgentDetailPage({
               </a>
             ` : ""}
           </div>
-          <!-- Chat or Dashboard (public/js/agent-dashboard.js) -->
-          <div class="agent-view-switch" role="tablist" aria-label="View">
-            <button type="button" class="agent-view-btn active" role="tab" aria-selected="true" data-view="chat"><i class="fas fa-comment" aria-hidden="true"></i>Chat</button>
-            <button type="button" class="agent-view-btn" role="tab" aria-selected="false" data-view="dashboard"><i class="fas fa-chart-simple" aria-hidden="true"></i>Dashboard<span class="agent-view-badge" id="agent-waiting-badge" hidden></span></button>
-          </div>
           <div style="display:flex;gap:0.5rem;align-items:center;">
             <!-- Pause toggle is shown only when the agent has scheduled work
                  to suppress. For unscheduled agents, there's nothing to pause. -->
@@ -189,14 +184,13 @@ export function AgentDetailPage({
               <i class="fas fa-pause"></i> Pause
             </button>
             <button id="artifacts-button" class="agent-panel-btn" type="button" title="Show or hide the agent panel" aria-controls="artifacts-panel">
-              <i class="fas fa-table-columns" aria-hidden="true"></i><span>Panel</span>
+              <i class="fas fa-table-columns" aria-hidden="true"></i><span>Panel</span><span class="agent-view-badge" data-waiting-badge hidden></span>
             </button>
           </div>
         </div>
       </div>
 
       <!-- Messages (chat.js renders here) -->
-      <section class="agent-dashboard" id="agent-dashboard" data-agent-id="${agent.agentId}" hidden aria-label="Dashboard"></section>
       <div class="chat-messages" id="chat-messages">
         <div class="message-container">
           ${agent.conversationId ? html`
@@ -266,15 +260,16 @@ export function AgentDetailPage({
     <!-- Four everyday tabs; the rest sit under More (agents.js keeps the More label in step). -->
     <div class="artifacts-tabs agent-tabs">
       <div class="agent-tabs-main" role="tablist">
-        <button class="tab-button active" data-tab="workflow" onclick="switchTab('workflow')">Workflow</button>
+        <button class="tab-button active" data-tab="dashboard" onclick="switchTab('dashboard')">Dashboard<span class="agent-view-badge" data-waiting-badge hidden></span></button>
+        <button class="tab-button" data-tab="workflow" onclick="switchTab('workflow')">Workflow</button>
         <button class="tab-button" data-tab="evals" onclick="switchTab('evals')">Evals</button>
         <button class="tab-button" data-tab="schedules" onclick="switchTab('schedules')">Schedules</button>
-        <button class="tab-button" data-tab="runs" onclick="switchTab('runs')">Runs</button>
         <div class="agent-tabs-more">
           <button type="button" class="agent-more-btn" id="agent-more-btn" aria-haspopup="menu" aria-expanded="false">
             <span id="agent-more-label">More</span><i class="fas fa-chevron-down" aria-hidden="true"></i>
           </button>
           <div class="agent-more-menu" id="agent-more-menu" role="menu">
+            <button type="button" class="tab-button agent-more-item" role="menuitem" data-tab="runs" onclick="switchTab('runs')"><i class="fas fa-list-check" aria-hidden="true"></i>Runs</button>
             <button type="button" class="tab-button agent-more-item" role="menuitem" data-tab="settings" onclick="switchTab('settings')"><i class="fas fa-sliders" aria-hidden="true"></i>Settings</button>
             <button type="button" class="tab-button agent-more-item" role="menuitem" data-tab="secrets" onclick="switchTab('secrets')"><i class="fas fa-key" aria-hidden="true"></i>Secrets</button>
             <button type="button" class="tab-button agent-more-item" role="menuitem" data-tab="data" onclick="switchTab('data')"><i class="fas fa-folder-open" aria-hidden="true"></i>Data Room</button>
@@ -283,15 +278,23 @@ export function AgentDetailPage({
           </div>
         </div>
       </div>
-      <button type="button" class="agent-panel-close" id="artifacts-toggle" title="Hide the panel" aria-label="Hide the panel">
-        <i class="fas fa-xmark" aria-hidden="true"></i>
-      </button>
+      <div class="agent-panel-actions">
+        <button type="button" class="agent-panel-close" id="agent-panel-wide" title="Widen the panel" aria-label="Widen the panel" aria-pressed="false">
+          <i class="fas fa-up-right-and-down-left-from-center" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="agent-panel-close" id="artifacts-toggle" title="Hide the panel" aria-label="Hide the panel">
+          <i class="fas fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
     </div>
 
     <div class="artifacts-content">
       <div class="tab-content">
+        <!-- Dashboard Tab: results, status, what the agent waits on, runs (public/js/agent-dashboard.js) -->
+        <div class="tab-pane active" id="dashboard"><section class="agent-dashboard" id="agent-dashboard" data-agent-id="${agent.agentId}" aria-label="Dashboard"></section></div>
+
         <!-- Workflow Tab (canvas built by agent-workflow.js) -->
-        <div class="tab-pane active" id="workflow"></div>
+        <div class="tab-pane" id="workflow"></div>
 
         <!-- Evals Tab: scenarios played against this agent on several models, graded (public/js/evals.js).
              Its suites are scoped "agent:<agentId>" (services/evals/scope.ts). -->
@@ -554,8 +557,8 @@ export function AgentDetailPage({
   ${localAgent ? html`<script src="/public/js/local-agent.js?v=20261218"></script>` : ""}
   <script src="${fresh("/public/js/agents.js")}"></script>
   <script src="${fresh("/public/js/agent-dashboard.js")}"></script>
-  <link rel="stylesheet" href="/public/css/agent-workflow.css?v=20261209c" />
-  <script src="/public/js/agent-workflow.js?v=20261209c"></script>
+  <link rel="stylesheet" href="${fresh("/public/css/agent-workflow.css")}" />
+  <script src="${fresh("/public/js/agent-workflow.js")}"></script>
   <!-- Opens the Settings menu (sliders button) and the Role / Model menus from their labels. -->
   <script src="/public/js/custom-dropdown.js"></script>
 

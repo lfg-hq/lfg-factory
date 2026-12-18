@@ -1400,6 +1400,17 @@
   cursor: pointer;
 }
 .agent-panel-close:hover { background: var(--bg-tertiary, rgba(148, 163, 184, 0.12)); color: var(--text-color, #e2e8f0); }
+.agent-panel-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; margin-left: auto; }
+#agent-panel-wide { width: auto; min-width: 30px; padding: 0 8px; gap: 6px; font: 500 12.5px/1 inherit; font-family: inherit; }
+#agent-panel-wide[aria-pressed="true"] { background: var(--bg-tertiary, rgba(148, 163, 184, 0.14)); color: var(--text-color, #e2e8f0); }
+[data-theme="light"] #agent-panel-wide[aria-pressed="true"] { background: #f1f5f9; color: #0f172a; }
+
+/* Full width: the chat steps aside, the panel fills the page beside the sidebar. */
+.agent-panel-full .app-container .chat-container { visibility: hidden; }
+.agent-panel-full .artifacts-container { border-left: none; transition: none; max-width: none !important; }
+.agent-panel-full .resize-handle { display: none; }
+.tab-button .agent-view-badge { margin-left: 6px; }
+.agent-panel-btn .agent-view-badge { margin-left: 2px; }
 
 /* ── "Connect <app>" card (agents.js renderConnectorRequired) ─────────
    Sits in the message column like a reply: app logo, one line on why, one button. */

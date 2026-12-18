@@ -523,7 +523,10 @@
     else if (act === "fit") fit();
     else if (act === "zoom-in") zoomAt(1.2);
     else if (act === "zoom-out") zoomAt(1 / 1.2);
-    else if (act === "expand") { openPanel(); setWide(!wide); }
+    else if (act === "expand") {
+      if (typeof window.setAgentPanelFull === "function") { window.setAgentPanelFull(!window.isAgentPanelFull()); setTimeout(fit, 260); }
+      else { openPanel(); setWide(!wide); }
+    }
     else if (act === "run") runInChat();
     else if (act === "close") select(null);
     else if (act === "delete") deleteSelected();

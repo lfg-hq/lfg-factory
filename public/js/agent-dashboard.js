@@ -4,12 +4,9 @@
   var root = document.getElementById("agent-dashboard");
   if (!root) return;
   var agentId = root.getAttribute("data-agent-id");
-  var view = "chat";
   var data = null;
   var openSets = {};
   var filters = {};
-  var refreshTimer = null;
-  var tickTimer = null;
 
   function esc(s) { var d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
 
@@ -185,8 +182,8 @@
     var focused = document.activeElement && document.activeElement.classList.contains("ad-search") ? document.activeElement.getAttribute("data-id") : null;
     var caret = focused ? document.activeElement.selectionStart : 0;
     root.innerHTML = '<div class="ad-inner">' +
-      '<div class="ad-titlebar"><h2>' + esc(data.agent.name) + ' <span class="ad-muted">Dashboard</span></h2>' +
-        '<button type="button" class="ad-btn" data-action="refresh"><i class="fas fa-rotate" aria-hidden="true"></i> Refresh</button></div>' +
+      '<div class="ad-titlebar"><span class="ad-muted">Updated ' + esc(ago(data.updatedAt) || "never") + '</span>' +
+        '<button type="button" class="ad-icon-btn ad-refresh" data-action="refresh" title="Refresh" aria-label="Refresh"><i class="fas fa-rotate" aria-hidden="true"></i></button></div>' +
       renderTop(data) +
       '<div class="ad-grid"><div class="ad-main">' + renderWaiting(data) + renderSummary(data) + renderDatasets(data) + renderRuns(data) + "</div>" + renderSide(data) + "</div></div>";
     if (focused) {
@@ -196,12 +193,19 @@
   }
 
   function updateBadge() {
-    var badge = document.getElementById("agent-waiting-badge");
-    if (!badge) return;
     var n = data ? data.waitingOn.length : 0;
-    badge.hidden = !n;
-    badge.textContent = n ? String(n) : "";
-    badge.title = n ? n + " waiting on you" : "";
+    document.querySelectorAll("[data-waiting-badge]").forEach(function (badge) {
+      badge.hidden = !n;
+      badge.textContent = n ? String(n) : "";
+      badge.title = n ? n + " waiting on you" : "";
+    });
+  }
+
+  // Shown when the panel is open on the Dashboard tab.
+  function isShown() {
+    var panel = document.getElementById("artifacts-panel");
+    var pane = document.getElementById("dashboard");
+    return !!(panel && panel.classList.contains("expanded") && pane && pane.classList.contains("active"));
   }
 
   async function load() {
@@ -214,38 +218,22 @@
       return;
     }
     updateBadge();
-    if (view === "dashboard") render();
+    render();
   }
 
-  // ── View switch ─────────────────────────────────────────────────────
-  function setView(next) {
-    view = next;
-    document.body.classList.toggle("agent-view-dashboard", next === "dashboard");
-    root.hidden = next !== "dashboard";
-    document.querySelectorAll(".agent-view-btn").forEach(function (b) {
-      var on = b.getAttribute("data-view") === next;
-      b.classList.toggle("active", on);
-      b.setAttribute("aria-selected", String(on));
-    });
-    if (history.replaceState) {
-      var url = new URL(location.href);
-      if (next === "dashboard") url.hash = "dashboard"; else url.hash = "";
-      history.replaceState(null, "", url.toString());
-    }
-    clearInterval(refreshTimer); clearInterval(tickTimer);
-    if (next === "dashboard") {
-      render();
-      load();
-      refreshTimer = setInterval(load, 15000);
-      tickTimer = setInterval(function () {
-        root.querySelectorAll("[data-countdown]").forEach(function (el) { el.textContent = until(el.getAttribute("data-countdown")); });
-      }, 1000);
-    }
-  }
+  // Refresh every 15s while it is on screen; the countdown ticks every second.
+  setInterval(function () { if (isShown() && !document.hidden) load(); }, 15000);
+  setInterval(function () {
+    if (!isShown()) return;
+    root.querySelectorAll("[data-countdown]").forEach(function (el) { el.textContent = until(el.getAttribute("data-countdown")); });
+  }, 1000);
 
-  document.querySelectorAll(".agent-view-btn").forEach(function (b) {
-    b.addEventListener("click", function () { setView(b.getAttribute("data-view")); });
-  });
+  function openPanelOn(tab) {
+    var panel = document.getElementById("artifacts-panel");
+    if (panel && !panel.classList.contains("expanded")) document.getElementById("artifacts-button")?.click();
+    if (typeof window.switchTab === "function") window.switchTab(tab);
+  }
+  window.showAgentDashboard = function () { openPanelOn("dashboard"); load(); };
 
   root.addEventListener("click", async function (e) {
     var el = e.target.closest("[data-action]");
@@ -254,16 +242,11 @@
     if (action === "refresh") load();
     else if (action === "toggle") { var id = el.getAttribute("data-id"); openSets[id] = openSets[id] === false; render(); }
     else if (action === "reply") {
-      setView("chat");
+      if (typeof window.setAgentPanelFull === "function") window.setAgentPanelFull(false);
       var input = document.getElementById("chat-input");
       if (input) { input.value = "About \u201c" + el.getAttribute("data-text") + "\u201d: "; input.focus(); input.dispatchEvent(new Event("input", { bubbles: true })); }
     }
-    else if (action === "schedules" || action === "workflow") {
-      setView("chat");
-      var panel = document.getElementById("artifacts-panel");
-      if (panel && !panel.classList.contains("expanded")) document.getElementById("artifacts-button")?.click();
-      if (typeof window.switchTab === "function") window.switchTab(action);
-    }
+    else if (action === "schedules" || action === "workflow") openPanelOn(action);
     else if (action === "delete") {
       var dsId = el.getAttribute("data-id");
       var ds = data && data.datasets.find(function (x) { return x.id === dsId; });
@@ -285,6 +268,7 @@
     if (typeof prevHandler === "function") return prevHandler.apply(this, arguments);
   };
 
+  document.addEventListener("agent-dashboard-shown", load);
   load();
-  if (location.hash === "#dashboard") setView("dashboard");
+  if (location.hash === "#dashboard") window.showAgentDashboard();
 })();

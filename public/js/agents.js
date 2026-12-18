@@ -836,6 +836,7 @@
     document.querySelectorAll(".tab-pane").forEach(function (c) { c.classList.remove("active"); });
     document.getElementById(tabName)?.classList.add("active");
 
+    if (tabName === "dashboard") document.dispatchEvent(new Event("agent-dashboard-shown"));
     if (tabName === "data") loadDataFiles();
     if (tabName === "schedules") loadSchedules();
     if (tabName === "secrets") loadSecrets();
@@ -1308,6 +1309,7 @@
   function toggleSettingsPanel() {
     if (!panel) return;
     var isExpanded = panel.classList.toggle("expanded");
+    if (!isExpanded) setPanelFull(false);
     if (settingsBtn) { settingsBtn.classList.toggle("active", isExpanded); settingsBtn.setAttribute("aria-pressed", String(isExpanded)); }
     if (appContainer) {
       if (isExpanded) {
@@ -1329,6 +1331,42 @@
     new MutationObserver(syncPanelButton).observe(panel, { attributes: true, attributeFilter: ["class"] });
     syncPanelButton();
   }
+
+  // ── Full width: the panel takes the whole page beside the sidebar and the chat steps
+  // aside; the same button brings the chat back. The workflow canvas's expand uses it too.
+  var fullBtn = document.getElementById("agent-panel-wide");
+  var panelFull = false;
+  function fullWidth() {
+    var sidebar = document.getElementById("sidebar");
+    var left = sidebar ? Math.max(0, sidebar.getBoundingClientRect().right) : 0;
+    return Math.max(380, Math.floor(window.innerWidth - left));
+  }
+  function setPanelFull(on) {
+    if (on === panelFull) return;
+    panelFull = on;
+    if (on && panel && !panel.classList.contains("expanded")) toggleSettingsPanel();
+    var stored = parseInt(localStorage.getItem("agent_panel_width") || "0", 10);
+    document.documentElement.style.setProperty("--agent-panel-width", (on ? fullWidth() : (stored >= 380 ? stored : 440)) + "px");
+    document.documentElement.classList.toggle("agent-panel-full", on);
+    if (fullBtn) {
+      fullBtn.setAttribute("aria-pressed", String(on));
+      fullBtn.title = on ? "Show the chat" : "Full width";
+      fullBtn.setAttribute("aria-label", fullBtn.title);
+      fullBtn.innerHTML = on ? '<i class="fas fa-comment" aria-hidden="true"></i><span>Chat</span>' : '<i class="fas fa-up-right-and-down-left-from-center" aria-hidden="true"></i>';
+    }
+    window.dispatchEvent(new Event("resize"));
+  }
+  window.setAgentPanelFull = setPanelFull;
+  window.isAgentPanelFull = function () { return panelFull; };
+  if (fullBtn) {
+    fullBtn.title = "Full width";
+    fullBtn.setAttribute("aria-label", "Full width");
+    fullBtn.addEventListener("click", function () { setPanelFull(!panelFull); });
+  }
+  window.addEventListener("resize", function () {
+    if (panelFull) document.documentElement.style.setProperty("--agent-panel-width", fullWidth() + "px");
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && panelFull && !document.querySelector(".agent-more-menu.open")) setPanelFull(false); });
 
   if (toggleBtn) toggleBtn.addEventListener("click", toggleSettingsPanel);
   if (settingsBtn) settingsBtn.addEventListener("click", toggleSettingsPanel);
@@ -1388,6 +1426,7 @@
 
     // Re-clamp on viewport resize so the panel never exceeds 70% of new width.
     window.addEventListener("resize", function () {
+      if (window.isAgentPanelFull && window.isAgentPanelFull()) return;
       var maxW = Math.floor(window.innerWidth * MAX_WIDTH_FRAC);
       var current = parseInt(getComputedStyle(panel).width, 10);
       if (current > maxW) syncPanelWidth(maxW);
