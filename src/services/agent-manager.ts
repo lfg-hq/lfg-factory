@@ -1017,6 +1017,14 @@ export async function deleteAgent(
   }
 
   await db.delete(agents).where(eq(agents.id, agent.id));
+  // Its chat goes with it (messages cascade from the conversation).
+  if (agent.conversationId) {
+    try {
+      await db.delete(conversations).where(and(eq(conversations.id, agent.conversationId), eq(conversations.userId, userId)));
+    } catch (error) {
+      console.error(`[agent-manager] Could not delete the chat of agent ${agentId}:`, (error as Error).message);
+    }
+  }
   // Its eval suites are keyed by "agent:<agentId>", not a foreign key; runs and results cascade.
   try {
     const { evalSuites } = await import("../db/schema/evals.ts");

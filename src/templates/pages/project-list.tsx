@@ -1,4 +1,6 @@
 import { NotificationNav } from "../components/notification-nav.tsx";
+import { fresh } from "./whiteboard.tsx";
+import type { AgentCard } from "../../services/agent-cards.ts";
 import { WorkspacePicker, type WorkspaceContext } from '../components/workspace-picker.ts';
 import { html } from "hono/html";
 
@@ -25,15 +27,7 @@ interface InstantApp {
   projectName: string | null;
 }
 
-interface AgentSummary {
-  agentId: string;
-  name: string;
-  status: string;
-  personality: string | null;
-  sandboxUrl: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
+type AgentSummary = AgentCard;
 
 interface PendingInvite {
   token: string;
@@ -56,6 +50,59 @@ interface ProjectListPageProps {
   success?: string;
 }
 
+
+const AGENT_STATE: Record<AgentCard["state"], { label: string; icon: string }> = {
+  working: { label: "Working", icon: "fa-circle-notch fa-spin" },
+  waiting: { label: "Needs you", icon: "fa-hand" },
+  scheduled: { label: "Scheduled", icon: "fa-clock" },
+  ready: { label: "Ready", icon: "fa-circle-check" },
+  error: { label: "Error", icon: "fa-triangle-exclamation" },
+};
+const AGENT_TINTS = ["#7c3aed", "#2563eb", "#0891b2", "#059669", "#d97706", "#db2777", "#4f46e5", "#0d9488"];
+function relTime(iso: string | null, future = false): string {
+  if (!iso) return "";
+  const s = Math.round((new Date(iso).getTime() - Date.now()) / 1000) * (future ? 1 : -1);
+  if (s < 60) return future ? "soon" : "just now";
+  const m = Math.round(s / 60), h = Math.round(m / 60), d = Math.round(h / 24);
+  const v = m < 60 ? `${m} min` : h < 24 ? `${h} h` : `${d} ${d === 1 ? "day" : "days"}`;
+  return future ? `in ${v}` : `${v} ago`;
+}
+const RUN_WORD: Record<string, string> = { success: "Done", error: "Failed", timeout: "Timed out", cancelled: "Cancelled" };
+
+function agentCardHtml(a: AgentCard) {
+  const st = AGENT_STATE[a.state];
+  const tint = AGENT_TINTS[[...a.agentId].reduce((n, ch) => n + ch.charCodeAt(0), 0) % AGENT_TINTS.length];
+  const initial = (a.name.trim()[0] || "A").toUpperCase();
+  return html`
+    <div class="agent-card" data-agent-id="${a.agentId}" style="--agent-tint:${tint}">
+      <a class="agent-card-link" href="/agents/${a.agentId}" aria-label="Open ${a.name}"></a>
+      <div class="agent-card-head">
+        <span class="agent-card-avatar" aria-hidden="true">${initial}</span>
+        <div class="agent-card-title">
+          <h3>${a.name}</h3>
+          <span class="agent-card-state state-${a.state}"><i class="fas ${st.icon}" aria-hidden="true"></i>${st.label}${a.state === "waiting" ? html` · ${a.waiting}` : ""}</span>
+        </div>
+        <div class="agent-card-menu">
+          <button type="button" class="agent-card-more" aria-label="More for ${a.name}" aria-haspopup="menu" aria-expanded="false"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
+          <div class="agent-card-pop" role="menu" hidden>
+            <a role="menuitem" href="/agents/${a.agentId}"><i class="fas fa-arrow-right" aria-hidden="true"></i>Open</a>
+            <button type="button" role="menuitem" data-card-action="window"><i class="fas fa-up-right-from-square" aria-hidden="true"></i>Open in a new window</button>
+            <button type="button" role="menuitem" class="danger" data-card-action="delete"><i class="fas fa-trash" aria-hidden="true"></i>Delete agent</button>
+          </div>
+        </div>
+      </div>
+      <p class="agent-card-desc${a.description ? "" : " muted"}">${a.description ?? "No description yet. Open it and tell it what job to do."}</p>
+      ${a.apps.length ? html`<div class="agent-card-apps">${a.apps.map((x) => html`<span>${x.replace(/_/g, " ").toLowerCase()}</span>`)}</div>` : ""}
+      <dl class="agent-card-stats">
+        <div><dt>Next run</dt><dd>${a.nextRunAt ? relTime(a.nextRunAt, true) : html`<span class="muted">Not scheduled</span>`}</dd></div>
+        <div><dt>Last run</dt><dd>${a.lastRun ? html`<span class="run-${a.lastRun.status}">${RUN_WORD[a.lastRun.status] ?? a.lastRun.status}</span> ${relTime(a.lastRun.at)}` : html`<span class="muted">None yet</span>`}</dd></div>
+        <div><dt>Collected</dt><dd>${a.records ? `${a.records} ${a.records === 1 ? "row" : "rows"}` : html`<span class="muted">Nothing yet</span>`}</dd></div>
+        <div><dt>Workflow</dt><dd>${a.steps ? `${a.steps} steps` : html`<span class="muted">Not drafted</span>`}</dd></div>
+      </dl>
+    </div>
+  `;
+}
+
 export function ProjectListPage({ workspaceContext, user, projects, projectStats = {}, instantApps = [], agents = [], pendingInvites = [], activeTab = "projects", error, success }: ProjectListPageProps) {
   const roleLabel = (r: string) => (r === "viewer" || r === "guest" ? "Viewer" : r === "admin" ? "Admin" : "Collaborator");
   const avatarLetter = (user.name?.[0] ?? user.email?.[0] ?? "?").toUpperCase();
@@ -75,6 +122,7 @@ export function ProjectListPage({ workspaceContext, user, projects, projectStats
   <link rel="stylesheet" href="/public/css/sidebar.css?v=20261118-rail" />
   <link rel="stylesheet" href="/public/css/projects.css" />
   <link rel="stylesheet" href="/public/css/agents.css" />
+  <link rel="stylesheet" href="${fresh("/public/css/agent-cards.css")}" />
   <link rel="stylesheet" href="/public/css/polish.css" />
   <link rel="stylesheet" href="/public/css/light/light-mode.css?v=20261118-ink" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
@@ -276,65 +324,13 @@ export function ProjectListPage({ workspaceContext, user, projects, projectStats
               <button onclick="createNewAgent()" class="btn btn-primary">Create your first agent</button>
             </div>
           ` : html`
-            <div class="project-list">
-              ${agents.map((agent) => {
-                const statusColors: Record<string, string> = {
-                  idle: "#6b7280",
-                  starting: "#f59e0b",
-                  running: "#22c55e",
-                  paused: "#3b82f6",
-                  error: "#ef4444",
-                  stopped: "#6b7280",
-                };
-                const statusColor = statusColors[agent.status] ?? "#6b7280";
-                const dateStr = agent.updatedAt
-                  ? new Date(agent.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-                  : "";
-                return html`
-                  <div class="project-list-item">
-                    <a href="/agents/${agent.agentId}" class="project-list-link" style="text-decoration:none;">
-                      <div class="project-list-main">
-                        <div class="project-list-header">
-                          <span class="project-icon" style="font-size:1.25rem;">
-                            <i class="fas fa-robot" style="color:var(--primary-color);"></i>
-                          </span>
-                          <h3 class="project-name">${agent.name}</h3>
-                          <span style="display:inline-flex;align-items:center;gap:0.375rem;font-size:0.75rem;font-weight:500;color:${statusColor};background:${statusColor}15;padding:0.2rem 0.625rem;border-radius:999px;margin-left:0.5rem;">
-                            ${agent.status === "running" ? html`<span style="width:6px;height:6px;border-radius:50%;background:${statusColor};display:inline-block;"></span>` : ""}
-                            ${agent.status.charAt(0).toUpperCase() + agent.status.slice(1)}
-                          </span>
-                        </div>
-                        <div class="project-stats">
-                          ${agent.personality ? html`
-                            <div class="stat-item">
-                              <i class="fas fa-comment-dots"></i>
-                              <span class="stat-label">${(agent.personality ?? "").slice(0, 60)}${(agent.personality ?? "").length > 60 ? "..." : ""}</span>
-                            </div>
-                          ` : ""}
-                          <div class="stat-item">
-                            <i class="fas fa-calendar"></i>
-                            <span class="stat-label">${dateStr}</span>
-                          </div>
-                          ${agent.sandboxUrl ? html`
-                            <div class="stat-item">
-                              <i class="fas fa-globe" style="color:#22c55e;"></i>
-                              <span class="stat-label" style="color:#22c55e;">Live</span>
-                            </div>
-                          ` : ""}
-                        </div>
-                      </div>
-                    </a>
-                    <div class="project-list-actions">
-                      <a href="/agents/${agent.agentId}" class="project-action-button">
-                        <i class="fas fa-eye"></i> View
-                      </a>
-                      <a href="/agents/central" class="project-action-button">
-                        <i class="fas fa-comments"></i> Central
-                      </a>
-                    </div>
-                  </div>
-                `;
-              })}
+            <div class="agent-cards">
+              ${agents.map((a) => agentCardHtml(a))}
+              <button type="button" class="agent-card agent-card-new" onclick="createNewAgent()">
+                <i class="fas fa-plus" aria-hidden="true"></i>
+                <span>New agent</span>
+                <small>Describe the job in the chat: an HR helper, invoice filing, lead research…</small>
+              </button>
             </div>
           `}
         ` : isAppsTab ? html`
@@ -529,6 +525,7 @@ export function ProjectListPage({ workspaceContext, user, projects, projectStats
   <script src="/public/js/sidebar.js?v=20261118-peek"></script>
   <script src="/public/js/projects.js"></script>
   <script src="/public/js/agents.js"></script>
+  <script src="${fresh("/public/js/agent-cards.js")}"></script>
   <script>
     // Modal open/close
     const modal = document.getElementById('create-modal');

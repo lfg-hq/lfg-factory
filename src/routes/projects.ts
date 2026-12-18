@@ -299,15 +299,7 @@ projectsRouter.get("/projects", async (c) => {
     projectStats,
     instantApps: appRows,
     pendingInvites,
-    agents: agentRows.map((a) => ({
-      agentId: a.agentId,
-      name: a.name,
-      status: a.status,
-      personality: a.personality,
-      sandboxUrl: a.sandboxUrl,
-      createdAt: a.createdAt,
-      updatedAt: a.updatedAt,
-    })),
+    agents: await (await import("../services/agent-cards.ts")).agentCards(agentRows),
     activeTab: tab,
   }));
 });
