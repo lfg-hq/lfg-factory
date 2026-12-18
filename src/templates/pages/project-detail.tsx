@@ -1,3 +1,4 @@
+import { QuickSwitchAssets, QuickSwitchNav } from "../components/quick-switch.tsx";
 import { NotificationNav } from "../components/notification-nav.tsx";
 import { html } from "hono/html";
 
@@ -151,6 +152,7 @@ export function ProjectDetailPage({
 <link rel="stylesheet" href="/public/css/project-team.css">
 <link rel="stylesheet" href="/public/css/build-notifications.css?v=4" />
   <link rel="stylesheet" href="/public/css/calm.css?v=5" />
+  ${QuickSwitchAssets()}
 </head>
 <body data-user-id="${user.id}" data-user-name="${user.name}" data-project-id="${project.projectId}">
 
@@ -200,6 +202,7 @@ export function ProjectDetailPage({
             <i class="fas fa-chalkboard"></i>
             <span class="nav-text">Whiteboards</span>
           </a>
+          ${QuickSwitchNav("agents")}
           <button type="button" class="nav-link sidebar-more-toggle" aria-expanded="false" aria-controls="sidebar-more-items">
             <i class="fas fa-ellipsis"></i>
             <span class="nav-text">More</span>

@@ -152,6 +152,14 @@ async function syncOutcomeTicketStages(projectId: string) {
 const projectsRouter = new Hono<AuthEnv>();
 projectsRouter.use("*", requireAuth);
 
+// The sidebar's Agents switcher (public/js/quick-switch.js): this person's agents, newest first.
+projectsRouter.get("/api/agent-switcher", async (c) => {
+  const rows = await db.select({ agentId: agents.agentId, name: agents.name, status: agents.status })
+    .from(agents).where(eq(agents.userId, c.get("user").id)).orderBy(desc(agents.updatedAt)).limit(50);
+  c.header("Cache-Control", "private, no-store");
+  return c.json({ agents: rows.map((a) => ({ id: a.agentId, name: a.name, status: a.status })) });
+});
+
 // Lightweight sidebar list: same owner/active-member access as the project list.
 projectsRouter.get("/api/project-switcher", async (c) => {
   const userId = c.get("user").id;

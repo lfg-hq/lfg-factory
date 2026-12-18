@@ -1,3 +1,5 @@
+import { fresh } from "./whiteboard.tsx";
+import { QuickSwitchAssets, QuickSwitchNav } from "../components/quick-switch.tsx";
 import { NotificationNav } from "../components/notification-nav.tsx";
 import { html } from "hono/html";
 import { ChatInput } from "../components/chat-input.tsx";
@@ -74,13 +76,14 @@ export function AgentDetailPage({
   <link rel="stylesheet" href="/public/css/sidebar.css?v=20261118-rail" />
   <link rel="stylesheet" href="/public/css/chat.css?v=20261124-screen-strip" />
   <link rel="stylesheet" href="/public/css/artifacts.css" />
-  <link rel="stylesheet" href="/public/css/agents.css" />
+  <link rel="stylesheet" href="${fresh("/public/css/agents.css")}" />
   <link rel="stylesheet" href="/public/css/polish.css" />
   <link rel="stylesheet" href="/public/css/light/light-mode.css?v=20261118-ink" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
   <script src="/public/js/theme-switcher.js"></script>
 <link rel="stylesheet" href="/public/css/build-notifications.css?v=4" />
   <link rel="stylesheet" href="/public/css/calm.css?v=5" />
+  ${QuickSwitchAssets()}
 </head>
 <body
   data-user-id="${user.id}"
@@ -116,10 +119,7 @@ export function AgentDetailPage({
             <i class="fas fa-bolt"></i>
             <span class="nav-text">Instant Apps</span>
           </a>
-          <a href="/projects?tab=agents" class="nav-link active">
-            <i class="fas fa-robot"></i>
-            <span class="nav-text">Agents</span>
-          </a>
+          ${QuickSwitchNav("agents", { active: true })}
         </div>
       </div>
       <div class="sidebar-bottom-content">
@@ -182,8 +182,8 @@ export function AgentDetailPage({
             <button id="agent-pause-btn" class="btn btn-secondary btn-sm" onclick="togglePauseAgent('${agent.agentId}')" style="display:none;" title="Pause scheduled runs">
               <i class="fas fa-pause"></i> Pause
             </button>
-            <button id="artifacts-button" class="artifacts-button" title="Toggle Agent Settings">
-              <i class="fas fa-cog"></i>
+            <button id="artifacts-button" class="agent-panel-btn" type="button" title="Show or hide the agent panel" aria-controls="artifacts-panel">
+              <i class="fas fa-table-columns" aria-hidden="true"></i><span>Panel</span>
             </button>
           </div>
         </div>
@@ -256,20 +256,28 @@ export function AgentDetailPage({
     <div class="artifacts-accent-bar"></div>
 
     <!-- Tabs Navigation -->
-    <div class="artifacts-tabs" style="display:flex;justify-content:space-between;align-items:center;">
-      <div style="display:flex;flex-wrap:wrap;">
+    <!-- Four everyday tabs; the rest sit under More (agents.js keeps the More label in step). -->
+    <div class="artifacts-tabs agent-tabs">
+      <div class="agent-tabs-main" role="tablist">
         <button class="tab-button active" data-tab="workflow" onclick="switchTab('workflow')">Workflow</button>
         <button class="tab-button" data-tab="evals" onclick="switchTab('evals')">Evals</button>
-        <button class="tab-button" data-tab="settings" onclick="switchTab('settings')">Settings</button>
-        <button class="tab-button" data-tab="secrets" onclick="switchTab('secrets')">Secrets</button>
-        <button class="tab-button" data-tab="data" onclick="switchTab('data')">Data Room</button>
         <button class="tab-button" data-tab="schedules" onclick="switchTab('schedules')">Schedules</button>
         <button class="tab-button" data-tab="runs" onclick="switchTab('runs')">Runs</button>
-        <button class="tab-button" data-tab="state" onclick="switchTab('state')">State</button>
-        <button class="tab-button" data-tab="memory" onclick="switchTab('memory')">Memory</button>
+        <div class="agent-tabs-more">
+          <button type="button" class="agent-more-btn" id="agent-more-btn" aria-haspopup="menu" aria-expanded="false">
+            <span id="agent-more-label">More</span><i class="fas fa-chevron-down" aria-hidden="true"></i>
+          </button>
+          <div class="agent-more-menu" id="agent-more-menu" role="menu">
+            <button type="button" class="tab-button agent-more-item" role="menuitem" data-tab="settings" onclick="switchTab('settings')"><i class="fas fa-sliders" aria-hidden="true"></i>Settings</button>
+            <button type="button" class="tab-button agent-more-item" role="menuitem" data-tab="secrets" onclick="switchTab('secrets')"><i class="fas fa-key" aria-hidden="true"></i>Secrets</button>
+            <button type="button" class="tab-button agent-more-item" role="menuitem" data-tab="data" onclick="switchTab('data')"><i class="fas fa-folder-open" aria-hidden="true"></i>Data Room</button>
+            <button type="button" class="tab-button agent-more-item" role="menuitem" data-tab="memory" onclick="switchTab('memory')"><i class="fas fa-brain" aria-hidden="true"></i>Memory</button>
+            <button type="button" class="tab-button agent-more-item" role="menuitem" data-tab="state" onclick="switchTab('state')"><i class="fas fa-database" aria-hidden="true"></i>State</button>
+          </div>
+        </div>
       </div>
-      <button class="panel-arrow-right" id="artifacts-toggle" style="margin-left:auto;padding:8px;background:none;border:none;color:#ccc;cursor:pointer;">
-        <i class="fas fa-chevron-right"></i>
+      <button type="button" class="agent-panel-close" id="artifacts-toggle" title="Hide the panel" aria-label="Hide the panel">
+        <i class="fas fa-xmark" aria-hidden="true"></i>
       </button>
     </div>
 
@@ -537,7 +545,7 @@ export function AgentDetailPage({
   <script src="/public/js/computer-signin.js?v=20261202"></script>
   <script src="/public/js/chat.js?v=20261202-signin"></script>
   ${localAgent ? html`<script src="/public/js/local-agent.js?v=20261218"></script>` : ""}
-  <script src="/public/js/agents.js?v=20261218-keys"></script>
+  <script src="${fresh("/public/js/agents.js")}"></script>
   <link rel="stylesheet" href="/public/css/agent-workflow.css?v=20261209c" />
   <script src="/public/js/agent-workflow.js?v=20261209c"></script>
   <!-- Opens the Settings menu (sliders button) and the Role / Model menus from their labels. -->

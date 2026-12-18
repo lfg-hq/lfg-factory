@@ -796,7 +796,38 @@
     if (tabName === "secrets") loadSecrets();
     if (tabName === "runs") loadRuns();
     if (tabName === "state") loadState();
+
+    // A tab under More: name it on the More button, so the open tab is always visible.
+    var moreItem = document.querySelector('.agent-more-item[data-tab="' + tabName + '"]');
+    var moreBtn = document.getElementById("agent-more-btn");
+    var moreLabel = document.getElementById("agent-more-label");
+    if (moreBtn && moreLabel) {
+      moreBtn.classList.toggle("active", !!moreItem);
+      moreLabel.textContent = moreItem ? moreItem.textContent.trim() : "More";
+    }
+    closeMoreMenu();
   };
+
+  // ── More menu (Settings, Secrets, Data Room, Memory, State) ──────────
+  function closeMoreMenu() {
+    var menu = document.getElementById("agent-more-menu");
+    var btn = document.getElementById("agent-more-btn");
+    if (menu) menu.classList.remove("open");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+  (function () {
+    var btn = document.getElementById("agent-more-btn");
+    var menu = document.getElementById("agent-more-menu");
+    if (!btn || !menu) return;
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var open = !menu.classList.contains("open");
+      menu.classList.toggle("open", open);
+      btn.setAttribute("aria-expanded", String(open));
+    });
+    document.addEventListener("click", function (e) { if (!menu.contains(e.target)) closeMoreMenu(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMoreMenu(); });
+  })();
 
   // ── Data Room ───────────────────────────────────────────────────────
 
@@ -1232,6 +1263,7 @@
   function toggleSettingsPanel() {
     if (!panel) return;
     var isExpanded = panel.classList.toggle("expanded");
+    if (settingsBtn) { settingsBtn.classList.toggle("active", isExpanded); settingsBtn.setAttribute("aria-pressed", String(isExpanded)); }
     if (appContainer) {
       if (isExpanded) {
         appContainer.classList.add("artifacts-expanded");
@@ -1241,13 +1273,25 @@
     }
   }
 
+  // The panel is also opened by other code (the workflow canvas, chat cards): keep the button in step.
+  function syncPanelButton() {
+    if (!panel || !settingsBtn) return;
+    var open = panel.classList.contains("expanded");
+    settingsBtn.classList.toggle("active", open);
+    settingsBtn.setAttribute("aria-pressed", String(open));
+  }
+  if (panel && settingsBtn && window.MutationObserver) {
+    new MutationObserver(syncPanelButton).observe(panel, { attributes: true, attributeFilter: ["class"] });
+    syncPanelButton();
+  }
+
   if (toggleBtn) toggleBtn.addEventListener("click", toggleSettingsPanel);
   if (settingsBtn) settingsBtn.addEventListener("click", toggleSettingsPanel);
 
   // ── Right panel resize (drag the left edge) ────────────────────────
   var resizeHandle = document.getElementById("resize-handle");
   if (resizeHandle && panel) {
-    var MIN_WIDTH = 320;
+    var MIN_WIDTH = 380;
     var MAX_WIDTH_FRAC = 0.7; // 70% of viewport
     // CSS var that both .artifacts-container and .chat-container read.
     // Keeping these in sync prevents the chat header (Pause, gear) from
@@ -1257,7 +1301,7 @@
     }
 
     var storedWidth = parseInt(localStorage.getItem("agent_panel_width") || "0", 10);
-    var initialWidth = storedWidth >= MIN_WIDTH ? storedWidth : 350;
+    var initialWidth = storedWidth >= MIN_WIDTH ? storedWidth : 440;
     syncPanelWidth(initialWidth);
 
     var isResizing = false;

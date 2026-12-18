@@ -92,6 +92,19 @@ function ensureWindow(): BrowserWindow {
     width: 1400, height: 900, minWidth: 480, minHeight: 560, title: "LFG",
     webPreferences: { preload: join(here, "preload.cjs"), contextIsolation: true, sandbox: true },
   });
+  guardWindow(win);
+  win.on("closed", () => { mainWindow = null; });
+  mainWindow = win;
+  return win;
+}
+
+/**
+ * The rules every LFG window follows: other sites open in the person's browser, the
+ * website's sign-in pages show the app's own sign-in, and LFG pages that open a window
+ * (the sidebar's "Open in a new window", e.g. Agents beside a project chat) get a second
+ * app window that follows the same rules.
+ */
+function guardWindow(win: BrowserWindow) {
   // The website's sign-in pages mean "not signed in here": show the app's own sign-in.
   const isSignInPage = (url: URL) => url.origin === origin() && /^\/auth\/(login|register)\/?$/.test(url.pathname);
   const guard = (event: Electron.Event, raw: string) => {
@@ -109,13 +122,24 @@ function ensureWindow(): BrowserWindow {
   win.webContents.on("will-navigate", guard);
   win.webContents.on("will-redirect", guard);
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (new URL(url).origin === origin()) return { action: "allow" };
+    if (new URL(url).origin === origin()) {
+      return { action: "allow", overrideBrowserWindowOptions: { minWidth: 480, minHeight: 560, title: "LFG" } };
+    }
     void shell.openExternal(url);
     return { action: "deny" };
   });
-  win.on("closed", () => { mainWindow = null; });
-  mainWindow = win;
-  return win;
+  win.webContents.on("did-create-window", (child) => guardWindow(child));
+}
+
+/** A second window, e.g. Agents beside the project chats in the first. */
+function openExtraWindow(path: string) {
+  if (!config.serverUrl || !readToken()) return showSignIn();
+  const win = new BrowserWindow({
+    width: 1280, height: 860, minWidth: 480, minHeight: 560, title: "LFG",
+    webPreferences: { preload: join(here, "preload.cjs"), contextIsolation: true, sandbox: true },
+  });
+  guardWindow(win);
+  void win.loadURL(`${origin()}${path}`);
 }
 
 function showSignIn(notice = "") {
@@ -422,6 +446,7 @@ function refreshTray() {
     ] : []),
     { type: "separator" },
     { label: "Open LFG", click: () => showWorkspace() },
+    ...(signedIn ? [{ label: "Open Agents in a new window", click: () => openExtraWindow("/projects?tab=agents") }] : []),
     ...(signedIn ? [{ label: "Open LFG in your browser", click: () => { void shell.openExternal(`${origin()}/projects`); } }] : []),
     { label: "Open work folder", click: () => { const dir = config.workRoot ?? defaultWorkRoot(); mkdirSync(dir, { recursive: true }); void shell.openPath(dir); } },
     { type: "separator" },

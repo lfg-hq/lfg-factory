@@ -1144,11 +1144,15 @@
    needs to match so the header buttons (Pause, gear) stay visible. Drive
    both off a single CSS var that agents.js updates on resize + toggle. */
 .artifacts-container {
-  width: var(--agent-panel-width, 350px) !important;
+  width: var(--agent-panel-width, 440px) !important;
 }
+/* The chat takes what is left beside the sidebar; 100% minus the panel ignored the
+   sidebar and ran the chat box and header under the panel. */
 .app-container.artifacts-expanded .chat-container {
-  width: calc(100% - var(--agent-panel-width, 350px)) !important;
-  margin-right: var(--agent-panel-width, 350px) !important;
+  width: auto !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  margin-right: var(--agent-panel-width, 440px) !important;
 }
 
 /* ── Inline gear button in agent chat header ─────────────────────────
@@ -1270,3 +1274,129 @@
   border-radius: var(--radius);
 }
 
+
+/* ── Agent panel: four tabs + More, a plain Panel button (2026-12-18) ──
+   The panel button used to be .artifacts-button, which artifacts.css and light mode
+   style as a purple circle that rotates on hover. It has its own class now. */
+.agent-panel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #334155);
+  background: transparent;
+  color: var(--text-secondary, #94a3b8);
+  font: 500 13px/1 inherit;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.agent-panel-btn i { font-size: 13px; }
+.agent-panel-btn:hover { color: var(--text-color, #e2e8f0); background: var(--bg-tertiary, rgba(148, 163, 184, 0.12)); }
+.agent-panel-btn.active {
+  color: var(--primary-color, #8b5cf6);
+  border-color: rgba(139, 92, 246, 0.45);
+  background: rgba(139, 92, 246, 0.1);
+}
+[data-theme="light"] .agent-panel-btn { border-color: #e2e8f0; color: #475569; background: #fff; }
+[data-theme="light"] .agent-panel-btn:hover { color: #0f172a; background: #f8fafc; }
+[data-theme="light"] .agent-panel-btn.active { color: #6d28d9; border-color: #c4b5fd; background: #f5f3ff; }
+
+.artifacts-container .agent-tabs {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 0 12px !important;
+  min-height: 48px;
+  overflow: visible !important;
+  flex-wrap: nowrap !important;
+}
+.agent-tabs-main {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.artifacts-container .agent-tabs-main > .tab-button {
+  white-space: nowrap;
+  padding: 14px 8px !important;
+}
+.agent-tabs-more { position: relative; }
+.agent-more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 8px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-secondary, #94a3b8);
+  font: 500 13px/1 inherit;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.agent-more-btn i { font-size: 10px; opacity: 0.8; }
+.agent-more-btn:hover { color: var(--text-color, #e2e8f0); }
+.agent-more-btn.active {
+  color: var(--primary-color, #8b5cf6);
+  border-bottom-color: var(--primary-color, #8b5cf6);
+  font-weight: 600;
+}
+.agent-more-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 60;
+  min-width: 180px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color, #334155);
+  background: var(--bg-secondary, #1f2937);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+}
+.agent-more-menu.open { display: block; }
+.artifacts-container .agent-more-menu .agent-more-item {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px !important;
+  border: none !important;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-color, #e2e8f0);
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  text-align: left;
+  cursor: pointer;
+}
+.agent-more-item i { width: 14px; text-align: center; color: var(--text-secondary, #94a3b8); font-size: 12px; }
+.artifacts-container .agent-more-menu .agent-more-item:hover { background: var(--bg-tertiary, rgba(148, 163, 184, 0.12)); }
+.artifacts-container .agent-more-menu .agent-more-item.active { color: var(--primary-color, #8b5cf6); background: rgba(139, 92, 246, 0.1); }
+.artifacts-container .agent-more-menu .agent-more-item.active i { color: inherit; }
+.artifacts-container .agent-more-menu .agent-more-item::after { display: none !important; }
+[data-theme="light"] .agent-more-menu { background: #fff; border-color: #e2e8f0; }
+[data-theme="light"] .artifacts-container .agent-more-menu .agent-more-item { color: #0f172a; }
+[data-theme="light"] .artifacts-container .agent-more-menu .agent-more-item:hover { background: #f1f5f9; }
+[data-theme="light"] .artifacts-container .agent-more-menu .agent-more-item.active { color: #6d28d9; background: #f5f3ff; }
+
+.agent-panel-close {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary, #94a3b8);
+  cursor: pointer;
+}
+.agent-panel-close:hover { background: var(--bg-tertiary, rgba(148, 163, 184, 0.12)); color: var(--text-color, #e2e8f0); }
