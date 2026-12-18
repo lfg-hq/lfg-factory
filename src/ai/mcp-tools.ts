@@ -28,20 +28,27 @@ import { linkTicketDocumentsTool } from "./tools/ticket-document-tools.ts";
 import type { TurnGrant } from "../services/runner/turn-tokens.ts";
 
 export async function buildMcpTools(grant: TurnGrant): Promise<Record<string, any>> {
-  let tools: Record<string, any> = { ...toolsProduct };
-  const { buildLoadSkillTool } = await import("./tools/skill-tools.ts");
-  tools.loadSkill = buildLoadSkillTool(grant.projectId ?? undefined);
-  if (grant.projectId) {
-    const [project] = await db.select({ publicId: projects.projectId }).from(projects).where(eq(projects.id, grant.projectId)).limit(1);
-    Object.assign(tools, (await import("./tools/note-tools.ts")).noteTools({ projectId: grant.projectId, userId: grant.userId }));
-    Object.assign(tools, (await import("./tools/comment-tools.ts")).commentTools({ projectId: grant.projectId, userId: grant.userId }));
-    if (project) tools.linkTicketDocuments = linkTicketDocumentsTool({ projectId: grant.projectId, publicProjectId: project.publicId, userId: grant.userId });
-    if (project) Object.assign(tools, await previewTools(grant, project.publicId));
-  }
-  // The agent runs on the user's computer and may read the app from a local checkout.
   const found = await (await import("../services/agent-manager.ts")).getAgentByConversation(grant.conversationId);
   const agent = found && found.userId === grant.userId ? found : null;
-  if (agent) Object.assign(tools, await agentTools(agent, grant));
+  let tools: Record<string, any>;
+  if (agent) {
+    // An Agent's turn gets its own tools and the two chat cards, not the project chat's
+    // documents, tickets and epics: those 42 tool definitions (about 9k tokens) were read
+    // on every message and made a plain "Hi" take several seconds longer.
+    tools = { askUser: toolsProduct.askUser, confirmAction: toolsProduct.confirmAction, ...(await agentTools(agent, grant)) };
+  } else {
+    tools = { ...toolsProduct };
+    const { buildLoadSkillTool } = await import("./tools/skill-tools.ts");
+    tools.loadSkill = buildLoadSkillTool(grant.projectId ?? undefined);
+    if (grant.projectId) {
+      const [project] = await db.select({ publicId: projects.projectId }).from(projects).where(eq(projects.id, grant.projectId)).limit(1);
+      Object.assign(tools, (await import("./tools/note-tools.ts")).noteTools({ projectId: grant.projectId, userId: grant.userId }));
+      Object.assign(tools, (await import("./tools/comment-tools.ts")).commentTools({ projectId: grant.projectId, userId: grant.userId }));
+      if (project) tools.linkTicketDocuments = linkTicketDocumentsTool({ projectId: grant.projectId, publicProjectId: project.publicId, userId: grant.userId });
+      if (project) Object.assign(tools, await previewTools(grant, project.publicId));
+    }
+  }
+  // The agent runs on the user's computer and may read the app from a local checkout.
   tools = withConversationContext(tools, grant.conversationId, grant.userId, grant.projectId, grant.messageId, { localCheckout: true });
   if (agent) tools = (await import("../services/secret-guard.ts")).withSecretsMasked(tools, agent.id);
   return tools;
