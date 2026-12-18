@@ -511,25 +511,69 @@
     if (progressClearTimer) { clearTimeout(progressClearTimer); progressClearTimer = null; }
   }
 
-  function renderConnectorRequired(toolkit, redirectUrl) {
+  // Cards the agent shows in the chat (connect an app, set a key) go in the same column
+  // as the messages, so they line up with the replies above them.
+  function chatColumn() {
     const messagesEl = document.getElementById("chat-messages");
-    if (!messagesEl) return;
-    const wrap = document.createElement("div");
-    wrap.className = "message assistant connector-cta";
-    wrap.setAttribute("data-connector-cta", toolkit);
-    wrap.innerHTML =
-      '<div class="message-content">' +
-        '<div style="display:flex;align-items:center;gap:0.75rem;padding:0.5rem 0;">' +
-          '<i class="fas fa-plug" style="color:var(--primary-color);"></i>' +
-          '<span>Connect <strong>' + escapeHtml(toolkit) + '</strong> to continue.</span>' +
-          '<button class="btn btn-primary btn-sm" style="margin-left:auto;" ' +
-            'onclick="openConnectorPopup(\'' + encodeURIComponent(redirectUrl) + '\', \'' + escapeHtml(toolkit) + '\')">' +
-            '<i class="fas fa-external-link-alt"></i> Connect ' + escapeHtml(toolkit) +
-          '</button>' +
-        '</div>' +
-      '</div>';
-    messagesEl.appendChild(wrap);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (!messagesEl) return null;
+    return messagesEl.querySelector(".message-container") || messagesEl;
+  }
+
+  // "HUNTER" → "Hunter", "GOOGLEDRIVE" → "Google Drive"; replaced by Composio's own name when it loads.
+  const TOOLKIT_NAMES = { GOOGLEDRIVE: "Google Drive", GOOGLECALENDAR: "Google Calendar", GOOGLESHEETS: "Google Sheets", GOOGLEDOCS: "Google Docs", GMAIL: "Gmail", HUBSPOT: "HubSpot", LINKEDIN: "LinkedIn", GITHUB: "GitHub", GITLAB: "GitLab", SALESFORCE: "Salesforce", CLICKUP: "ClickUp", YOUTUBE: "YouTube" };
+  function toolkitLabel(slug) {
+    const key = String(slug || "").toUpperCase();
+    if (TOOLKIT_NAMES[key]) return TOOLKIT_NAMES[key];
+    return key.toLowerCase().split(/[_\s-]+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(" ") || "the app";
+  }
+
+  function renderConnectorRequired(toolkit, redirectUrl) {
+    const column = chatColumn();
+    if (!column) return;
+    const slug = String(toolkit || "");
+    document.querySelectorAll('[data-connector-cta="' + CSS.escape(slug) + '"]').forEach(function (el) { el.remove(); });
+    const label = toolkitLabel(slug);
+    const card = document.createElement("div");
+    card.className = "agent-connect-card";
+    card.setAttribute("data-connector-cta", slug);
+    card.innerHTML =
+      '<div class="agent-connect-icon"><i class="fas fa-plug" aria-hidden="true"></i></div>' +
+      '<div class="agent-connect-body">' +
+        '<div class="agent-connect-title">Connect <span class="agent-connect-name">' + escapeHtml(label) + '</span></div>' +
+        '<div class="agent-connect-desc">The agent needs <span class="agent-connect-name">' + escapeHtml(label) + '</span> to carry on. You sign in to it in a new window, and the agent picks up where it left off.</div>' +
+      '</div>' +
+      '<button type="button" class="agent-connect-btn">Connect</button>' +
+      '<button type="button" class="agent-card-dismiss" aria-label="Dismiss"><i class="fas fa-times" aria-hidden="true"></i></button>';
+    const btn = card.querySelector(".agent-connect-btn");
+    btn.addEventListener("click", function () {
+      openConnectorPopup(encodeURIComponent(redirectUrl), slug);
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> Waiting…';
+      // A closed window without connecting leaves the button usable again.
+      setTimeout(function () { if (card.isConnected) { btn.disabled = false; btn.textContent = "Connect"; } }, 60000);
+    });
+    card.querySelector(".agent-card-dismiss").addEventListener("click", function () { card.remove(); });
+    column.appendChild(card);
+    const messagesEl = document.getElementById("chat-messages");
+    if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+
+    // Composio's own name and logo for the app.
+    fetch("/api/composio/connectors?limit=10&search=" + encodeURIComponent(slug.toLowerCase()), { credentials: "include" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        const items = (data && data.items) || [];
+        const item = items.find(function (i) { return String(i.slug || i.toolkit || "").toUpperCase() === slug.toUpperCase(); });
+        if (!item) return;
+        if (item.name) card.querySelectorAll(".agent-connect-name").forEach(function (el) { el.textContent = item.name; });
+        if (item.logo) {
+          const icon = card.querySelector(".agent-connect-icon");
+          const img = document.createElement("img");
+          img.alt = "";
+          img.src = item.logo;
+          img.onload = function () { icon.innerHTML = ""; icon.appendChild(img); icon.classList.add("has-logo"); };
+        }
+      })
+      .catch(function () {});
   }
 
   window.openConnectorPopup = function (encodedUrl, toolkit) {
@@ -542,7 +586,8 @@
 
   function renderSecretRequired(key, description, service) {
     const messagesEl = document.getElementById("chat-messages");
-    if (!messagesEl) return;
+    const column = chatColumn();
+    if (!messagesEl || !column) return;
     const wrap = document.createElement("div");
     wrap.className = "agent-secret-card";
     wrap.setAttribute("data-secret-cta", key);
@@ -565,7 +610,7 @@
           '<i class="fas fa-save"></i> Save' +
         '</button>' +
       '</div>';
-    messagesEl.appendChild(wrap);
+    column.appendChild(wrap);
     messagesEl.scrollTop = messagesEl.scrollHeight;
     setTimeout(() => document.getElementById("secret-input-" + key)?.focus(), 50);
   }
