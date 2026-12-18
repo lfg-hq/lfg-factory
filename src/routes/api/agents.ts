@@ -884,9 +884,12 @@ agentsApi.get("/:agentId/runs", async (c) => {
   if (!agent) return c.json({ error: "Agent not found" }, 404);
 
   const runs = await listRunsForAgent(agent.id, limit);
+  const { runsWithSteps } = await import("../../services/agent-run-steps.ts");
+  const withSteps = runsWithSteps(agent.state);
   return c.json({
     runs: runs.map((r) => ({
       id: r.id,
+      has_steps: withSteps.has(r.id),
       schedule_id: r.scheduleId,
       trigger_type: r.triggerType,
       status: r.status,
@@ -900,6 +903,13 @@ agentsApi.get("/:agentId/runs", async (c) => {
       created_at: r.createdAt,
     })),
   });
+});
+
+// Steps of a run for the workflow canvas (services/agent-run-steps.ts); no run id = the newest.
+agentsApi.get("/:agentId/runs/steps", async (c) => {
+  const { runTrace } = await import("../../services/agent-run-steps.ts");
+  const data = await runTrace(c.req.param("agentId"), c.get("user").id, c.req.query("run") || null);
+  return data ? c.json(data) : c.json({ error: "Agent not found" }, 404);
 });
 
 // ── Secrets — Phase 1 F1 ─────────────────────────────────────────────

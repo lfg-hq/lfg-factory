@@ -168,8 +168,10 @@ export function createAgentTools(params: {
   userId: string;
   /** Proof-of-life callback for the chat's idle watchdog — see startHeartbeat below. */
   onActivity?: () => void;
+  /** The agent_task_run this turn belongs to (scheduled, webhook, run-now); absent in the chat. */
+  runId?: string | null;
 }) {
-  const { agentId, userId, onActivity } = params;
+  const { agentId, userId, onActivity, runId } = params;
 
   /**
    * The chat idle watchdog (src/ws/chat-handler.ts) aborts a run when the MODEL
@@ -883,6 +885,37 @@ export function createAgentTools(params: {
     },
   });
 
+  // ── Run steps: which workflow block the agent is on, shown live on the canvas ──
+  const reportStep = tool({
+    description:
+      "Report your progress through this agent's workflow, block by block, so the user can watch the run on the " +
+      "workflow canvas. Whenever you carry out the workflow (a scheduled run, 'run the workflow', or doing its job " +
+      "from the chat): call it with status 'running' when you start a block, then 'done' (with a short note on the " +
+      "result and, when useful, the output) or 'failed' (note says why) or 'skipped' (note says why), and 'waiting' " +
+      "when the block needs the user (an approval). Use the block ids from the workflow. Pass finish when you stop " +
+      "before the last block. Not for chat that is not a run of the workflow.",
+    inputSchema: zodSchema(
+      z.object({
+        stepId: z.string().describe("The block's id from the workflow, e.g. 'n3'."),
+        status: z.enum(["running", "done", "failed", "skipped", "waiting"]),
+        note: z.string().optional().describe("One short line, e.g. 'Found 5 companies' or 'Hunter not connected'."),
+        output: z.string().optional().describe("What the block produced, when it helps to see it: a list, a draft, numbers. Plain text, kept short."),
+        finish: z.enum(["success", "error"]).optional().describe("End the run here: 'success' when the work is done, 'error' when you cannot go on."),
+      })
+    ),
+    execute: async (input) => {
+      try {
+        const { reportStep: report } = await import("../../services/agent-run-steps.ts");
+        const result = await report({ agentRowId: await agentRowId(), runId, ...input });
+        if ("error" in result) return result;
+        broadcastToUser(userId, { type: "agent_run_step", agent_id: agentId, run_id: result.runId, step_id: input.stepId, step: result.step, finished: result.finished });
+        return { ok: true, runId: result.runId, block: result.stepTitle, finished: result.finished };
+      } catch (err) {
+        return { error: `Could not report the step: ${(err as Error).message}` };
+      }
+    },
+  });
+
   // ── Web research (Exa) — provider-agnostic, available on EVERY model ──────────
   const { webSearch, readUrl } = createWebResearchTools();
 
@@ -902,5 +935,6 @@ export function createAgentTools(params: {
     requestSecret,
     saveResults,
     updateDashboard,
+    reportStep,
   };
 }

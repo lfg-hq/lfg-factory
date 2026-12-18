@@ -479,7 +479,7 @@ export function AgentDetailPage({
               </button>
             </div>
             <p style="color:var(--text-secondary);font-size:0.75rem;margin-bottom:1rem;">
-              Every time the agent is told to do something — from the chat, a schedule, a webhook, or the initial start — it creates a run here. Check status, timing, and errors.
+              A run is one pass through the workflow: on a schedule, from a webhook, from Run now, or when you ask in the chat. Open one on the workflow to see each block's result. Plain chat replies are not runs.
             </p>
             <div id="runs-list">
               <p style="color:var(--text-secondary);font-size:0.875rem;">Loading runs...</p>

@@ -63,6 +63,10 @@
   var dirty = false;
   var loaded = false;
   var seq = 1;
+  // A run shown on the canvas (services/agent-run-steps.ts): { run, steps: {blockId: step}, order }.
+  var runView = null;
+  var runPinned = false; // true when you picked a past run: live steps of another run don't replace it
+  var runChoices = [];
 
   // ── DOM ────────────────────────────────────────────────────────────
   pane.innerHTML =
@@ -84,6 +88,7 @@
         '<button class="wf-btn icon" data-act="fit" title="Fit to screen"><i class="fas fa-expand"></i></button>' +
         '<button class="wf-btn icon" data-act="zoom-in" title="Zoom in"><i class="fas fa-plus"></i></button></div>' +
       '<div class="wf-inspector" id="wf-inspector"></div>' +
+      '<div class="wf-runbar" id="wf-runbar" hidden></div>' +
     '</div>';
 
   var viewport = document.getElementById("wf-viewport");
@@ -93,6 +98,7 @@
   var inspector = document.getElementById("wf-inspector");
   var palette = document.getElementById("wf-palette");
   var statusEl = document.getElementById("wf-status");
+  var runbar = document.getElementById("wf-runbar");
 
   ORDER.forEach(function (t) {
     var b = document.createElement("button");
@@ -152,10 +158,14 @@
     var meta = "";
     if (n.app) meta += '<span class="wf-chip">' + esc(n.app) + "</span>";
     if (n.schedule) meta += '<span class="wf-chip">' + esc(n.schedule) + "</span>";
+    var step = runView && runView.steps[n.id];
+    if (runView) el.classList.add(step ? "run-" + step.status : "run-none");
     el.innerHTML =
       '<div class="wf-node-type"><i class="fas ' + t.icon + '"></i>' + esc(t.label) + "</div>" +
       '<div class="wf-node-title">' + esc(n.title) + "</div>" +
       (meta ? '<div class="wf-node-meta">' + meta + "</div>" : "") +
+      (step ? '<span class="wf-run-badge" title="' + esc(STEP_LABEL[step.status] || step.status) + '"><i class="fas ' + (STEP_ICON[step.status] || "fa-circle") + '"></i></span>' +
+        (step.note ? '<div class="wf-node-run">' + esc(step.note) + "</div>" : "") : "") +
       '<div class="wf-port in"></div><div class="wf-port out" title="Drag to connect"></div>';
     if (n.detail) el.title = n.detail;
     return el;
@@ -178,7 +188,9 @@
       var x1 = o.x, y1 = o.y, x2 = i.x, y2 = i.y;
       var d = edgePath(x1, y1, x2, y2);
       var sel = selected && selected.kind === "edge" && selected.id === e.id;
-      parts.push('<path class="wf-edge' + (sel ? " selected" : "") + '" d="' + d + '" marker-end="url(#wf-arrow' + (sel ? "-sel" : "") + ')"/>');
+      var sa = runView && runView.steps[e.from], sb = runView && runView.steps[e.to];
+      var passed = sa && sa.status === "done" && sb;
+      parts.push('<path class="wf-edge' + (sel ? " selected" : "") + (passed ? " run-passed" : "") + '" d="' + d + '" marker-end="url(#wf-arrow' + (sel ? "-sel" : "") + ')"/>');
       parts.push('<path class="wf-edge-hit" data-edge="' + esc(e.id) + '" d="' + d + '"/>');
       if (e.label) {
         var mx = (x1 + x2) / 2, my = (y1 + y2) / 2, w = e.label.length * 6.4 + 12;
@@ -224,6 +236,16 @@
       if (n.type === "trigger") {
         html += '<label>Schedule (cron)</label><input data-field="schedule" placeholder="0 9 * * 1-5 — leave empty for manual" value="' + esc(n.schedule || "") + '"/>' +
           '<div class="wf-hint">Ask the agent in chat to set up the schedule so it actually fires.</div>';
+      }
+      var st = runView && runView.steps[n.id];
+      if (runView) {
+        html = '<h4>Block<button class="wf-btn icon" data-act="close" title="Close"><i class="fas fa-xmark"></i></button></h4>' +
+          '<div class="wf-run-detail run-' + (st ? st.status : "none") + '">' +
+            '<div class="wf-run-detail-head"><i class="fas ' + (st ? STEP_ICON[st.status] : "fa-circle-minus") + '"></i>' +
+              (st ? esc(STEP_LABEL[st.status]) + (st.at ? '<span class="wf-hint">' + esc(timeAgo(st.at)) + "</span>" : "") : "Not reached in this run") + "</div>" +
+            (st && st.note ? '<div class="wf-run-note">' + esc(st.note) + "</div>" : "") +
+            (st && st.output ? '<label>Output</label><pre class="wf-run-output">' + esc(st.output) + "</pre>" : "") +
+          "</div>" + html.replace(/^<h4>[\s\S]*?<\/h4>/, "");
       }
       html += '<button class="wf-btn wf-danger" data-act="delete"><i class="fas fa-trash"></i> Delete block</button>';
       inspector.innerHTML = html;
@@ -389,10 +411,91 @@
     }
   }
 
+  // ── Runs on the canvas ─────────────────────────────────────────────
+  var STEP_LABEL = { running: "Running", done: "Done", failed: "Failed", skipped: "Skipped", waiting: "Waiting on you" };
+  var STEP_ICON = { running: "fa-circle-notch fa-spin", done: "fa-check", failed: "fa-xmark", skipped: "fa-forward", waiting: "fa-hand" };
+  var RUN_LABEL = { queued: "Queued", running: "Running", success: "Finished", error: "Failed", timeout: "Timed out", cancelled: "Cancelled" };
+  var TRIGGER_LABEL = { cron: "Scheduled run", manual: "Run now", webhook: "Webhook run", start: "First run", chat: "Run from chat" };
+  function timeAgo(iso) {
+    if (!iso) return "";
+    var s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 45) return "just now";
+    var m = Math.round(s / 60); if (m < 60) return m + " min ago";
+    var h = Math.round(m / 60); if (h < 24) return h + " h ago";
+    return Math.round(h / 24) + " d ago";
+  }
+  function hiddenRun() { try { return sessionStorage.getItem("wf_hidden_run_" + agentId); } catch (_) { return null; } }
+
+  async function loadRun(runId, pin) {
+    try {
+      var res = await fetch("/api/agents/" + agentId + "/runs/steps" + (runId ? "?run=" + encodeURIComponent(runId) : ""), { credentials: "include", cache: "no-store" });
+      if (!res.ok) return;
+      var data = await res.json();
+      if (!data.run) { if (!runId) { runView = null; renderRunbar(); render(); } return; }
+      if (!runId && data.run.id === hiddenRun() && data.run.status !== "running") return;
+      runView = data;
+      if (pin !== undefined) runPinned = pin;
+      var first = !viewport.classList.contains("wf-showing-run");
+      loadRunChoices();
+      renderRunbar();
+      render();
+      if (first) setTimeout(fit, 30);
+    } catch (err) { /* keep the canvas as it is */ }
+  }
+  async function loadRunChoices() {
+    try {
+      var res = await fetch("/api/agents/" + agentId + "/runs?limit=30", { credentials: "include", cache: "no-store" });
+      if (!res.ok) return;
+      runChoices = ((await res.json()).runs || []).filter(function (r) { return r.has_steps; });
+      renderRunbar();
+    } catch (err) {}
+  }
+  function renderRunbar() {
+    if (!runView || !runView.run) { runbar.hidden = true; runbar.innerHTML = ""; viewport.classList.remove("wf-showing-run"); return; }
+    var r = runView.run;
+    var steps = runView.steps, ids = Object.keys(steps);
+    var done = ids.filter(function (id) { return steps[id].status === "done"; }).length;
+    var failed = ids.filter(function (id) { return steps[id].status === "failed"; }).length;
+    var current = ids.filter(function (id) { return steps[id].status === "running" || steps[id].status === "waiting"; })[0];
+    var cur = current && nodeById(current);
+    var opts = runChoices.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (c.id === r.id ? " selected" : "") + ">" + esc((TRIGGER_LABEL[c.trigger_type] || c.trigger_type) + " · " + timeAgo(c.started_at || c.created_at) + " · " + (RUN_LABEL[c.status] || c.status)) + "</option>";
+    }).join("");
+    if (!runChoices.some(function (c) { return c.id === r.id; })) opts = '<option value="' + esc(r.id) + '" selected>' + esc((TRIGGER_LABEL[r.trigger] || r.trigger) + " · " + timeAgo(r.startedAt)) + "</option>" + opts;
+    runbar.className = "wf-runbar run-" + r.status;
+    runbar.innerHTML =
+      '<span class="wf-runbar-dot"></span>' +
+      '<span class="wf-runbar-text"><b>' + esc(RUN_LABEL[r.status] || r.status) + "</b> · " + done + " of " + wf.nodes.length + " blocks done" +
+        (failed ? " · " + failed + " failed" : "") + (cur ? " · now on <b>" + esc(cur.title) + "</b>" : "") + "</span>" +
+      '<select class="wf-runbar-pick" title="Show another run">' + opts + "</select>" +
+      '<button class="wf-btn icon" data-act="hide-run" title="Back to editing (hide this run)"><i class="fas fa-xmark"></i></button>';
+    runbar.hidden = false;
+    viewport.classList.add("wf-showing-run");
+  }
+  runbar.addEventListener("change", function (e) {
+    if (e.target.classList.contains("wf-runbar-pick")) loadRun(e.target.value, true);
+  });
+  runbar.addEventListener("click", function (e) {
+    if (!e.target.closest('[data-act="hide-run"]')) return;
+    e.stopPropagation();
+    try { if (runView && runView.run) sessionStorage.setItem("wf_hidden_run_" + agentId, runView.run.id); } catch (_) {}
+    runView = null; runPinned = false;
+    renderRunbar(); render();
+  });
+  // The Runs tab's "Show on workflow".
+  window.showRunOnWorkflow = function (runId) {
+    var panel = document.getElementById("artifacts-panel");
+    if (panel && !panel.classList.contains("expanded")) document.getElementById("artifacts-button")?.click();
+    if (typeof window.switchTab === "function") window.switchTab("workflow");
+    loadRun(runId, true);
+  };
+
   // Fetch again when you come back to it (tab shown, window focused, socket back), in case a
   // live update was missed; an unsaved edit of yours is never replaced.
   async function refreshIfChanged() {
-    if (!loaded || dirty || drag) return;
+    if (!loaded) return;
+    loadRun(runView && runPinned ? runView.run.id : null);
+    if (dirty || drag) return;
     try {
       var res = await fetch("/api/agents/" + agentId + "/workflow", { credentials: "include", cache: "no-store" });
       if (!res.ok) return;
@@ -415,6 +518,7 @@
       adopt(data.workflow || {}, false);
       loaded = true;
       requestAnimationFrame(fit);
+      loadRun(null);
     } catch (err) { /* keep empty state */ }
   }
 
@@ -443,7 +547,9 @@
     k = Math.max(0.9, k);
     view.k = k;
     view.x = (r.width - (maxX - minX) * k) / 2 - minX * k;
-    view.y = tall ? pad - minY * k : (r.height - (maxY - minY) * k) / 2 - minY * k;
+    // Leave room for the run bar when a run is shown.
+    var top = runView && runView.run ? 64 : pad;
+    view.y = tall ? top - minY * k : Math.max(top - minY * k, (r.height - (maxY - minY) * k) / 2 - minY * k);
     applyView();
   }
 
@@ -668,6 +774,20 @@
   // ── Live updates from the agent (chat) ─────────────────────────────
   var prevHandler = window.__handleAgentWsMessage__;
   window.__handleAgentWsMessage__ = function (data) {
+    // A step of a run: show it live, unless you are looking at another run you picked.
+    if (data && data.type === "agent_run_step" && data.agent_id === agentId) {
+      if (runView && runView.run && runView.run.id === data.run_id) {
+        runView.steps[data.step_id] = data.step;
+        if (runView.order.indexOf(data.step_id) === -1) runView.order.push(data.step_id);
+        if (data.finished) loadRun(data.run_id); else { renderRunbar(); render(); }
+      } else if (!runPinned) {
+        loadRun(data.run_id, false);
+      }
+    }
+    // A scheduled or run-now run ended: its status comes from the run record.
+    if (data && data.type === "agent_message" && data.role === "assistant" && data.agent_id === agentId && runView && runView.run && runView.run.status === "running") {
+      setTimeout(function () { if (runView && runView.run) loadRun(runView.run.id); }, 800);
+    }
     if (data && data.type === "agent_workflow_updated" && data.agent_id === agentId && data.workflow) {
       if ((data.workflow.version || 0) > wf.version) {
         var first = wf.nodes.length === 0;

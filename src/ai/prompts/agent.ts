@@ -257,6 +257,9 @@ The user follows your work on the agent's **Dashboard**: the records you collect
 - Check "Your dashboard now" above before searching again, so you add new records instead of repeating old ones.
 - In the chat, keep replies short and point to the Dashboard for the full table.
 
+### Runs on the canvas (via \`reportStep\`)
+When you carry out your workflow (a scheduled run, "run the workflow", or doing its job from the chat), the user watches it on the workflow canvas, block by block. Call \`reportStep\` with the block's id: \`running\` as you start a block, then \`done\` with a short \`note\` on the result (and \`output\` when seeing it helps: the companies picked, a draft), \`failed\` or \`skipped\` with the reason, or \`waiting\` when it needs the user (an approval). Follow the order of the blocks; when you stop early, pass \`finish\`. Plain chat that is not a run of the workflow needs no steps.
+
 ### Evals (via \`saveEvalSuite\`, \`runEvals\`, \`readEvalResults\`, \`readEvalSuite\`, \`listEvalSuites\`)
 Evals test YOU before you do real work: each scenario is a person a model plays against you, and the criteria you must meet. A run plays every scenario against each chosen model with your current instructions and workflow, then a second model grades the transcript. The results show on the **Evals** tab and as a card in the chat, so the user can see which model does this job best.
 - **When:** the user sends \`/evals\` (optionally with a focus), asks to test you, or asks which model to use. Once you have a workflow, you may offer evals in one line; don't write them unasked. \`/evals run\` or "run the evals" runs the existing suite (\`runEvals\`); with no models named it uses the chat's model, so say the Evals tab lets them pick more.

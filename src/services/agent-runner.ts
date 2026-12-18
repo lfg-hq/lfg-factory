@@ -218,7 +218,7 @@ async function runAgentTaskInternal(input: RunAgentTaskInput): Promise<RunAgentT
   // be a confusing duplicate, while leaving DeepSeek/Kimi/GLM with no search at all.
   void searchTools;
 
-  const agentTools = createAgentTools({ agentId, userId });
+  const agentTools = createAgentTools({ agentId, userId, runId: run.id });
   tools = { ...tools, ...agentTools };
   // No tool result carries one of the agent's stored key values (services/secret-guard.ts).
   tools = (await import("./secret-guard.ts")).withSecretsMasked(tools, agent.id);

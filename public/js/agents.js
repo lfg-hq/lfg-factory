@@ -1184,7 +1184,7 @@
       var res = await fetch("/api/agents/" + agentId + "/runs?limit=50");
       var data = await res.json();
       if (!data.runs?.length) {
-        el.innerHTML = '<p style="color:var(--text-secondary);font-size:0.875rem;">No runs yet.</p>';
+        el.innerHTML = '<p style="color:var(--text-secondary);font-size:0.875rem;">No runs yet. Press Run on the Workflow tab, or ask the agent in the chat to run its workflow.</p>';
         return;
       }
       var statusColors = {
@@ -1206,7 +1206,7 @@
         }
         return '<div class="schedule-item">' +
           '<div class="schedule-item-header">' +
-            '<span class="schedule-name" style="text-transform:capitalize;">' + escapeHtml(r.trigger_type) + '</span>' +
+            '<span class="schedule-name">' + escapeHtml(({ cron: "Scheduled", manual: "Run now", webhook: "Webhook", start: "First run", chat: "From chat" })[r.trigger_type] || r.trigger_type) + '</span>' +
             '<div style="display:flex;gap:0.375rem;align-items:center;">' +
               '<span class="schedule-cron" style="color:' + color + ';background:' + color + '15;">' + escapeHtml(r.status) + '</span>' +
               (duration ? '<span class="schedule-cron">' + escapeHtml(duration) + '</span>' : '') +
@@ -1215,8 +1215,9 @@
           '<div class="schedule-command">' + escapeHtml((r.prompt || "").slice(0, 140)) + '</div>' +
           (r.error_message ? '<div style="color:var(--danger-color);font-size:0.6875rem;margin-top:0.25rem;">' + escapeHtml(r.error_message) + '</div>' : '') +
           (r.output_summary ? '<div style="font-size:0.6875rem;color:var(--text-secondary);margin-top:0.25rem;">' + escapeHtml(r.output_summary.slice(0, 200)) + '</div>' : '') +
-          '<div style="font-size:0.6875rem;color:var(--text-secondary);margin-top:0.25rem;">' +
-            new Date(r.created_at).toLocaleString() +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.6875rem;color:var(--text-secondary);margin-top:0.25rem;">' +
+            '<span>' + new Date(r.created_at).toLocaleString() + '</span>' +
+            (r.has_steps ? '<button type="button" class="btn btn-secondary btn-sm" onclick="showRunOnWorkflow(\'' + escapeHtml(r.id) + '\')"><i class="fas fa-diagram-project"></i> Show on workflow</button>' : '') +
           '</div>' +
         '</div>';
       }).join("");
