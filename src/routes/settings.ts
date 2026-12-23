@@ -113,6 +113,9 @@ settingsRouter.post("/settings/save-key", async (c) => {
   const provider = body["provider"] as string;
   const key = (body["key"] as string | undefined)?.trim();
 
+  // The Agents page saves a key too, and gets the person back when it is done.
+  const back = body["returnTo"] === "/agents" ? "/agents" : "/settings?success=Key+saved";
+
   if (!key) return c.redirect("/settings?error=Key+cannot+be+empty");
 
   const fieldMap: Record<string, string> = {
@@ -135,7 +138,7 @@ settingsRouter.post("/settings/save-key", async (c) => {
       set: { [field]: key },
     });
 
-  return c.redirect("/settings?success=Key+saved");
+  return c.redirect(back);
 });
 
 // POST /settings/remove-key

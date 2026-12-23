@@ -1,6 +1,7 @@
 import { isChatTurnActive } from "../services/ticket-chat-turn.ts";
 import { resolveBuilderModelKey } from "../services/build-llm-access.ts";
 import { availableChatModels } from "../services/available-models.ts";
+import { agentSetup } from "../services/agent-setup.ts";
 import { resolveLlmGrants } from "../services/llm-access.ts";
 import { teamAccess, workspaceContext } from "../services/team-access.ts";
 import { Hono } from "hono";
@@ -300,6 +301,7 @@ projectsRouter.get("/projects", async (c) => {
     instantApps: appRows,
     pendingInvites,
     agents: await (await import("../services/agent-cards.ts")).agentCards(agentRows),
+    agentSetup: tab === "agents" ? await agentSetup(user.id) : undefined,
     activeTab: tab,
   }));
 });

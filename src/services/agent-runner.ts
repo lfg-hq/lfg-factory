@@ -27,6 +27,7 @@ import { agents } from "../db/schema/agents.ts";
 import { messages, conversations, modelSelections } from "../db/schema/chat.ts";
 import { llmApiKeys } from "../db/schema/users.ts";
 import { getModelWithSearch, DEFAULT_MODEL_KEY, getProviderName } from "../ai/provider.ts";
+import { availableChatModels } from "./available-models.ts";
 import { currentSubscription } from "../ai/subscription-context.ts";
 import { getAgentSystemPrompt } from "../ai/prompts/agent.ts";
 import { readWorkflow } from "./agent-workflow.ts";
@@ -138,7 +139,9 @@ async function runAgentTaskInternal(input: RunAgentTaskInput): Promise<RunAgentT
     .from(llmApiKeys)
     .where(eq(llmApiKeys.userId, llmAccess.keyUserId));
 
-  const modelKey = currentSubscription() ? `chatgpt/${currentSubscription()!.modelId}` : modelSel?.selectedModel ?? DEFAULT_MODEL_KEY;
+  // Same pick as the chat: their choice if they can use it, else a model they have a key for.
+  const allowedModels = await availableChatModels(userId);
+  const modelKey = currentSubscription() ? `chatgpt/${currentSubscription()!.modelId}` : allowedModels.find((m) => m.key === modelSel?.selectedModel)?.key ?? allowedModels[0]?.key ?? DEFAULT_MODEL_KEY;
   const userApiKeys = apiKeys
     ? {
         anthropic: apiKeys.anthropicApiKey ?? undefined,

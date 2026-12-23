@@ -205,8 +205,8 @@ export const SiteNav = ({ active = "none", venture = false, agents = false, sign
       <a href="#evals" class="hidden md:inline-flex items-center px-3 py-2 rounded-full text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors">Evals</a>
       <a href="#examples" class="hidden md:inline-flex items-center px-3 py-2 rounded-full text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors">Examples</a>
       <button id="theme-toggle" onclick="window.toggleTheme && window.toggleTheme()" class="px-2 text-slate-500 hover:text-slate-900 transition-colors" aria-label="Toggle dark mode"><i data-lucide="moon" class="w-5 h-5"></i></button>
-      <a href="/auth/login" class="hidden sm:inline-flex px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors whitespace-nowrap">Log in</a>
-      <a href="/auth/register" class="inline-flex items-center bg-slate-900 hover:bg-brand-700 text-white px-4 sm:px-5 py-2 rounded-full text-sm font-semibold transition-colors whitespace-nowrap">Create an agent</a>
+      <a href="/auth/login?next=/agents" class="hidden sm:inline-flex px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors whitespace-nowrap">Log in</a>
+      <a href="/auth/register?next=/agents" class="inline-flex items-center bg-slate-900 hover:bg-brand-700 text-white px-4 sm:px-5 py-2 rounded-full text-sm font-semibold transition-colors whitespace-nowrap">Create an agent</a>
     </div>
   </div>
 </nav>

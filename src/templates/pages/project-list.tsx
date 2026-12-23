@@ -1,5 +1,7 @@
 import { NotificationNav } from "../components/notification-nav.tsx";
 import { fresh } from "./whiteboard.tsx";
+import { AgentSetupPanel } from "../components/agent-setup.tsx";
+import type { AgentSetup } from "../../services/agent-setup.ts";
 import type { AgentCard } from "../../services/agent-cards.ts";
 import { WorkspacePicker, type WorkspaceContext } from '../components/workspace-picker.ts';
 import { html } from "hono/html";
@@ -44,6 +46,8 @@ interface ProjectListPageProps {
   projectStats?: Record<string, { conversations: number; tickets: number; docs: number; pending: number }>;
   instantApps?: InstantApp[];
   agents?: AgentSummary[];
+  /** Only loaded for the Agents tab. */
+  agentSetup?: AgentSetup;
   pendingInvites?: PendingInvite[];
   activeTab?: string;
   error?: string;
@@ -103,7 +107,7 @@ function agentCardHtml(a: AgentCard) {
   `;
 }
 
-export function ProjectListPage({ workspaceContext, user, projects, projectStats = {}, instantApps = [], agents = [], pendingInvites = [], activeTab = "projects", error, success }: ProjectListPageProps) {
+export function ProjectListPage({ workspaceContext, user, projects, projectStats = {}, instantApps = [], agents = [], agentSetup, pendingInvites = [], activeTab = "projects", error, success }: ProjectListPageProps) {
   const roleLabel = (r: string) => (r === "viewer" || r === "guest" ? "Viewer" : r === "admin" ? "Admin" : "Collaborator");
   const avatarLetter = (user.name?.[0] ?? user.email?.[0] ?? "?").toUpperCase();
   const isAppsTab = activeTab === "instant_apps";
@@ -116,7 +120,7 @@ export function ProjectListPage({ workspaceContext, user, projects, projectStats
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/x-icon" href="/public/images/favicon.ico" />
-  <title>Projects — LFG</title>
+  <title>${isAgentsTab ? "Agents" : "Projects"} — LFG</title>
   <link rel="stylesheet" href="/public/css/theme-variables.css" />
   <link rel="stylesheet" href="/public/css/common.css" />
   <link rel="stylesheet" href="/public/css/sidebar.css?v=20261118-rail" />
@@ -205,7 +209,7 @@ export function ProjectListPage({ workspaceContext, user, projects, projectStats
         ${WorkspacePicker(workspaceContext, "/projects")}
         <!-- Header -->
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;">
-          <h1 style="font-size:1.5rem;font-weight:700;color:var(--text-color);margin:0;">Projects</h1>
+          <h1 style="font-size:1.5rem;font-weight:700;color:var(--text-color);margin:0;">${isAgentsTab ? "Agents" : "Projects"}</h1>
           ${isAppsTab ? html`
             <a href="/instant/" class="btn btn-primary" style="display:flex;align-items:center;gap:0.5rem;text-decoration:none;">
               <i class="fas fa-plus"></i> New Instant App
@@ -317,13 +321,8 @@ export function ProjectListPage({ workspaceContext, user, projects, projectStats
         <!-- Tab content -->
         ${isAgentsTab ? html`
           <!-- Agents list -->
-          ${agents.length === 0 ? html`
-            <div style="text-align:center;padding:4rem 2rem;color:var(--text-secondary);">
-              <i class="fas fa-robot" style="font-size:3rem;margin-bottom:1rem;opacity:0.3;display:block;"></i>
-              <p style="margin:0 0 1rem;">No agents yet.</p>
-              <button onclick="createNewAgent()" class="btn btn-primary">Create your first agent</button>
-            </div>
-          ` : html`
+          ${agentSetup ? AgentSetupPanel(agentSetup, agents.length > 0) : ""}
+          ${agents.length === 0 ? "" : html`
             <div class="agent-cards">
               ${agents.map((a) => agentCardHtml(a))}
               <button type="button" class="agent-card agent-card-new" onclick="createNewAgent()">

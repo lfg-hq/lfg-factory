@@ -240,7 +240,7 @@ const AgentsFooter = () => html`
       <span class="font-display font-bold text-white">LFG Agents</span>
     </div>
     <div class="flex flex-wrap items-center justify-center gap-5">
-      <a href="/auth/login" class="hover:text-white transition-colors">Log in</a>
+      <a href="/auth/login?next=/agents" class="hover:text-white transition-colors">Log in</a>
       <a href="/blog/" class="hover:text-white transition-colors">Blog</a>
       <a href="/about/" class="hover:text-white transition-colors">About</a>
       <a href="/privacy/" class="hover:text-white transition-colors">Privacy</a>
@@ -332,13 +332,14 @@ ${SiteNav({ active: "ai-agents", agents: true })}
             Tell LFG what you want done, in plain words. It sets the agent up for you: its instructions, its steps and the apps it needs. No code and no setup screens. You just keep talking until it's right.
           </p>
           <div class="mt-8 flex flex-col sm:flex-row gap-3 animate-fade-up">
-            <a href="/auth/register" class="px-7 py-3.5 rounded-full bg-slate-900 text-white font-semibold hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-2">
+            <a href="/auth/register?next=/agents" class="px-7 py-3.5 rounded-full bg-slate-900 text-white font-semibold hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-2">
               Create your first agent <i data-lucide="arrow-right" class="w-4 h-4"></i>
             </a>
             <a href="#how" class="px-7 py-3.5 rounded-full border border-slate-300 bg-white text-slate-800 font-semibold hover:border-brand-400 hover:text-brand-700 transition-colors inline-flex items-center justify-center gap-2">
               See how it works
             </a>
           </div>
+          <p class="text-sm text-slate-500 mt-4 animate-fade-up">Runs on your ChatGPT plan, an Anthropic API key, or Claude Code in LFG Desktop.</p>
         </div>
         <div class="min-w-0 lg:col-span-7 animate-fade-up" style="animation-delay:.12s">
           ${agentWindow()}
@@ -465,7 +466,7 @@ ${SiteNav({ active: "ai-agents", agents: true })}
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
       <h2 class="font-display font-bold text-3xl md:text-4xl text-white leading-tight mb-4">Think of one job you do every week.</h2>
       <p class="text-slate-300 text-lg leading-relaxed mb-8">Describe it to a new agent. It sets itself up, shows you the plan, runs your evals and waits for your yes before anything goes out.</p>
-      <a href="/auth/register" class="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-white text-slate-900 font-semibold hover:bg-slate-100 transition-colors">Create your first agent <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
+      <a href="/auth/register?next=/agents" class="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-white text-slate-900 font-semibold hover:bg-slate-100 transition-colors">Create your first agent <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
     </div>
   </section>
 
