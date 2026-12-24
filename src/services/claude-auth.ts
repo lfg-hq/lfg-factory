@@ -6,7 +6,7 @@
  * Flow:
  *  1. startClaudeAuth(workspaceName)
  *     - Installs Node, Claude CLI, expect in a Mags VM
- *     - Runs an expect script that launches `claude` and captures the OAuth URL
+ *     - Runs an expect script that launches `claude auth login` and captures the OAuth URL
  *     - Returns { status: 'pending', oauthUrl } or { status: 'already_authenticated' }
  *
  *  2. submitAuthCode(workspaceName, code)
@@ -105,11 +105,73 @@ export interface StartAuthResult {
   error?: string;
 }
 
+/** Shown to the person; the terminal output goes to the server log only. */
+const SIGN_IN_FAILED = "Claude Code didn't give a sign-in link. Please try again in a minute.";
+
+/** Where Claude Code sends people to sign in: claude.com now, claude.ai in older versions. */
+const OAUTH_URL_RE = /^https:\/\/claude\.(?:com|ai)\/[!-~]*oauth\/authorize\?[!-~]+$/;
+
 /**
- * Start the Claude OAuth flow on an existing VM.
- * Spawns the full `claude` interactive TUI via expect, navigates onboarding
- * prompts automatically, captures the OAuth URL, and waits for the user to
- * paste the auth code back.
+ * Drives `claude auth login`, which prints the sign-in link on one line and asks for the
+ * code: no theme picker or menus, unlike the full-screen `claude`. Writes the link to
+ * claude_url.txt, waits for claude_code.txt, and ends with SUCCESS, ERROR or TIMEOUT in
+ * claude_status.txt. Exported for tests, which run it in a folder of their own.
+ */
+export function claudeLoginExpectScript(dir = "/tmp"): string {
+  return `log_user 1
+set timeout 60
+proc report {status} {
+    set f [open "${dir}/claude_status.txt" w]
+    puts $f $status
+    close $f
+}
+
+spawn ${dir}/claude_wrapper.sh auth login --claudeai
+
+expect {
+    -re {(https://claude\\.(com|ai)/[!-~]*oauth/authorize[?][!-~]+)[^!-~]} {
+        set f [open "${dir}/claude_url.txt" w]
+        puts $f $expect_out(1,string)
+        close $f
+    }
+    timeout { report TIMEOUT; exit 1 }
+    eof { report ERROR; exit 1 }
+}
+expect {
+    -re {[Pp]aste code} {}
+    timeout { report TIMEOUT; exit 1 }
+    eof { report ERROR; exit 1 }
+}
+
+# The person signs in in their own browser and pastes the code into LFG.
+set code ""
+for {set i 0} {$i < 600} {incr i} {
+    if {[file exists "${dir}/claude_code.txt"]} {
+        set f [open "${dir}/claude_code.txt" r]
+        set code [string trim [read $f]]
+        close $f
+        file delete "${dir}/claude_code.txt"
+        break
+    }
+    after 1000
+}
+if {$code eq ""} { report TIMEOUT; exit 1 }
+send -- "$code"
+after 500
+send "\\r"
+
+expect {
+    -re {Login successful} { expect eof; report SUCCESS }
+    -re {Login failed|[Ii]nvalid|expired} { report ERROR }
+    timeout { report TIMEOUT }
+    eof { report ERROR }
+}
+`;
+}
+
+/**
+ * Start the Claude OAuth flow on an existing VM: run `claude auth login` via expect,
+ * capture the OAuth URL, and leave it waiting for the code the user pastes back.
  */
 export async function startClaudeAuth(workspaceName: string, opts?: { skipCredCheck?: boolean }): Promise<StartAuthResult> {
   if (!opts?.skipCredCheck) {
@@ -142,9 +204,7 @@ export async function startClaudeAuth(workspaceName: string, opts?: { skipCredCh
   const log = (msg: string) => console.log(`[startClaudeAuth +${Date.now() - t0}ms] ${msg}`);
   log(`workspace=${workspaceName}, skipCredCheck=${!!opts?.skipCredCheck}`);
 
-  // Wrapper script: sources profile + sets PATH + forces dumb terminal, then execs claude
-  // NO_COLOR=1 + TERM=dumb prevents @clack/prompts from using ANSI escape codes / full-screen TUI
-  // $PATH, $@ are shell variables — safe in TS template (no {} = no interpolation)
+  // Wrapper script: sources profile + sets PATH + forces a plain terminal, then execs claude
   const wrapperScript = `#!/bin/sh
 [ -f /etc/profile ] && . /etc/profile
 [ -f ~/.profile ] && . ~/.profile
@@ -164,104 +224,8 @@ done
 exec "$CLAUDE_BIN" "$@"
 `;
 
-  // Expect script — handles both old (text) and new (ANSI TUI) Claude CLI.
-  // With NO_COLOR=1 + TERM=dumb the new TUI falls back to plain text prompts.
-  // All Tcl variables ($CR, $url, $f, $code, $i) are safe in TS template literals
-  // because JS only interpolates ${...} (with braces), not bare $name.
-  const expectScript = `log_user 1
-set timeout 300
-set CR [format %c 13]
-
-spawn /tmp/claude_wrapper.sh
-
-expect {
-    -re {\\.\\.\\.} {
-        exp_continue
-    }
-    -re {trust the files|Yes, proceed|trust.*folder|Allow} {
-        after 300
-        send $CR
-        exp_continue
-    }
-    -re {theme|dark|light|color scheme|appearance} {
-        after 300
-        send $CR
-        exp_continue
-    }
-    -re {How would you like|log in|login method|choose.*account|sign in|Select.*account|authenticate|subscription|API key} {
-        after 300
-        send $CR
-        exp_continue
-    }
-    -re {(https://claude\\.ai/oauth[!-~]+)} {
-        set url $expect_out(1,string)
-        set f [open "/tmp/claude_url.txt" w]
-        puts $f $url
-        close $f
-        exp_continue
-    }
-    -re {[Pp]aste.*code|[Ee]nter.*code|authorization code|[Cc]ode:|code here} {
-        puts "WAITING_FOR_CODE"
-        for {set i 0} {$i < 300} {incr i} {
-            if {[file exists "/tmp/claude_code.txt"]} {
-                set f [open "/tmp/claude_code.txt" r]
-                set code [string trim [read $f]]
-                close $f
-                file delete "/tmp/claude_code.txt"
-                send -- "$code"
-                after 500
-                send $CR
-                break
-            }
-            after 1000
-        }
-        exp_continue
-    }
-    -re {Login successful|Logged in as|successfully authenticated|logged in} {
-        set f [open "/tmp/claude_status.txt" w]
-        puts $f "SUCCESS"
-        close $f
-        after 1000
-        send $CR
-        exp_continue
-    }
-    -re {What can I help|help you with|How can I|Tips:|Human:} {
-        if {![file exists "/tmp/claude_status.txt"]} {
-            set f [open "/tmp/claude_status.txt" w]
-            puts $f "ALREADY_AUTH"
-            close $f
-        }
-        after 500
-        send "/exit"
-        send $CR
-    }
-    -re {[Ee]rror|[Ii]nvalid|expired|failed} {
-        set f [open "/tmp/claude_status.txt" w]
-        puts $f "ERROR"
-        close $f
-    }
-    timeout {
-        if {![file exists "/tmp/claude_status.txt"]} {
-            set f [open "/tmp/claude_status.txt" w]
-            puts $f "TIMEOUT"
-            close $f
-        }
-    }
-}
-expect eof
-`;
-
   const wrapperB64 = Buffer.from(wrapperScript).toString("base64");
-  const expectB64 = Buffer.from(expectScript).toString("base64");
-
-  // Pre-write Claude settings.json to skip onboarding prompts (theme, trust, etc.)
-  const claudeSettings = JSON.stringify({
-    theme: "dark",
-    hasCompletedOnboarding: true,
-    onboardingComplete: true,
-    autoUpdates: false,
-  });
-  const settingsB64 = Buffer.from(claudeSettings).toString("base64");
+  const expectB64 = Buffer.from(claudeLoginExpectScript()).toString("base64");
 
   log("running setup (expect + wrapper scripts)...");
   const setup = await execOnWorkspace(workspaceName,
@@ -269,7 +233,7 @@ expect eof
     `rm -f /tmp/claude_url.txt /tmp/claude_code.txt /tmp/claude_status.txt /tmp/claude_auth.exp; ` +
     `mkdir -p /dev/pts 2>/dev/null || true; ` +
     `mount -t devpts devpts /dev/pts 2>/dev/null || true; ` +
-    `mkdir -p /root/.claude; echo ${settingsB64} | base64 -d > /root/.claude/settings.json; ` +
+    `mkdir -p /root/.claude; ` +
     `if ! command -v expect >/dev/null 2>&1; then apk add --no-cache expect >/dev/null 2>&1 || echo EXPECT_INSTALL_FAILED; fi; ` +
     `echo ${wrapperB64} | base64 -d > /tmp/claude_wrapper.sh && chmod +x /tmp/claude_wrapper.sh; ` +
     `echo ${expectB64} | base64 -d > /tmp/claude_auth.exp; ` +
@@ -318,15 +282,6 @@ if [ -f /tmp/claude_status.txt ]; then
     cat /tmp/claude_status.txt
     exit 0
 fi
-if [ -f /tmp/claude_auth.log ]; then
-    URL=$(cat /tmp/claude_auth.log | tr -d '\\n\\r' | grep -oE 'https://claude[.]ai/oauth[A-Za-z0-9_.~:/?#@!$&()*+,;=%=-]+' | head -1)
-    if [ -n "$URL" ] && [ \${#URL} -gt 100 ]; then
-        echo "$URL" > /tmp/claude_url.txt
-        echo URL_FOUND
-        echo "$URL"
-        exit 0
-    fi
-fi
 echo WAITING
 pgrep -x expect >/dev/null 2>&1 || echo NO_EXPECT_RUNNING
 `;
@@ -343,8 +298,8 @@ pgrep -x expect >/dev/null 2>&1 || echo NO_EXPECT_RUNNING
       const lines = check.output.split("\n");
       for (const line of lines) {
         const trimmed = line.trim();
-        if (trimmed.startsWith("https://claude.ai/oauth")) {
-          return { status: "pending", oauthUrl: trimmed.replace(/[\x00-\x1f\x7f]/g, "") };
+        if (OAUTH_URL_RE.test(trimmed)) {
+          return { status: "pending", oauthUrl: trimmed };
         }
       }
     }
@@ -358,7 +313,7 @@ pgrep -x expect >/dev/null 2>&1 || echo NO_EXPECT_RUNNING
         { timeout: 5_000 }
       ).catch(() => ({ output: "(could not read log)", exitCode: -1, stderr: "" }));
       log(`STATUS=ERROR, auth log tail:\n${authLog.output.slice(0, 500)}`);
-      return { status: "error", error: "Authentication error" };
+      return { status: "error", error: SIGN_IN_FAILED };
     }
 
     // Restart expect if it died before we got the URL
@@ -379,7 +334,7 @@ pgrep -x expect >/dev/null 2>&1 || echo NO_EXPECT_RUNNING
     { timeout: 5_000 }
   ).catch(() => ({ output: "(unreadable)", exitCode: -1, stderr: "" }));
   log(`TIMEOUT: auth log tail:\n${authLog.output.slice(0, 800)}`);
-  return { status: "error", error: `Timeout waiting for OAuth URL. Auth log: ${authLog.output.slice(0, 300)}` };
+  return { status: "error", error: SIGN_IN_FAILED };
 }
 
 // ── Submit code ───────────────────────────────────────────────────────────
@@ -423,9 +378,6 @@ if [ -f /tmp/claude_status.txt ]; then
     echo "STATUS_FOUND"
     cat /tmp/claude_status.txt
 elif [ -f /root/.claude/.credentials.json ] && grep -q "accessToken" /root/.claude/.credentials.json 2>/dev/null; then
-    echo "STATUS_FOUND"
-    echo "SUCCESS"
-elif grep -qi "login.*success\\|logged in\\|authenticated\\|credentials saved" /tmp/claude_auth.log 2>/dev/null; then
     echo "STATUS_FOUND"
     echo "SUCCESS"
 else
