@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import os from "node:os";
 import type { AgentEvent, AgentInfo, AgentKind, BuildCheck, ClaudeTaskPayload, PreviewUrl, RunnerJobOffer, RunnerToServer, ServerToRunner } from "./protocol.ts";
-import { RUNNER_PROTOCOL_VERSION, isAgentEffort, isAgentModel, signedOutMessage } from "./protocol.ts";
+import { AGENT_KINDS, RUNNER_PROTOCOL_VERSION, isAgentEffort, isAgentModel, signedOutMessage } from "./protocol.ts";
 import { LocalPreview, PreviewStopped, dependencyFingerprint, previewCommands, previewFolderName, validatePreviewPayload } from "./preview.ts";
 import { AGENTS, agentSignedIn, detectAgents, isSignedOutError, runAgent } from "./agents.ts";
 import { spawn } from "node:child_process";
@@ -79,6 +79,8 @@ export interface RunnerOptions {
   claudeBin?: string;
   /** Environment for git/claude (a GUI app should pass the login shell's PATH). */
   env?: NodeJS.ProcessEnv;
+  /** Read that environment again when an agent wasn't found (a slow start can miss the PATH). Null: couldn't. */
+  refreshEnv?(): Promise<NodeJS.ProcessEnv | null>;
   appVersion?: string;
   /** Tests only: accept file:// repository URLs. */
   allowLocalRepos?: boolean;
@@ -127,7 +129,9 @@ export class Runner {
   private readonly cancelledOffers = new Set<string>();
   state: RunnerState = "disconnected";
 
-  constructor(private readonly opts: RunnerOptions) {}
+  private env: NodeJS.ProcessEnv;
+
+  constructor(private readonly opts: RunnerOptions) { this.env = opts.env ?? process.env; }
 
   /**
    * The previews running here, for the chat agent's preview browser (preview-browser.ts):
@@ -163,13 +167,37 @@ export class Runner {
       this.signInTicks++;
       const out = this.agents?.some(a => a.signedIn === false);
       if (Date.now() < this.signingInUntil || (out && this.signInTicks % 12 === 0) || this.signInTicks % 120 === 0) void this.checkSignIn();
+      // Nothing found: look again every minute. Something found: every ten, for one installed since.
+      if (this.agents && this.signInTicks % (this.agents.length ? 120 : 12) === 0) void this.findMissingAgents();
     }, 5_000);
+  }
+
+  private findingAgents = false;
+  /**
+   * Look again for agents that weren't found. The first look can miss one that is installed:
+   * right after the computer starts, a CLI or the login shell can take too long to answer.
+   * Only adds; an agent found before is never dropped because one check was slow.
+   */
+  async findMissingAgents(): Promise<void> {
+    if (!this.agents || this.findingAgents || AGENT_KINDS.every(k => this.agents!.some(a => a.kind === k))) return;
+    this.findingAgents = true;
+    try {
+      this.env = (await this.opts.refreshEnv?.()) ?? this.env;
+      const found = await detectAgents(this.env, this.bins());
+      const added = found.filter(f => !this.agents!.some(a => a.kind === f.kind));
+      if (!added.length || this.stopped) return;
+      this.agents = [...this.agents, ...added];
+      this.log(`found ${added.map(a => AGENTS[a.kind].label).join(", ")}`);
+      this.send({ type: "agents", agents: this.agents });
+      this.opts.onAgents?.(this.agents);
+    } catch (e) { this.log(`could not look for agents: ${(e as Error).message}`); }
+    finally { this.findingAgents = false; }
   }
 
   /** Re-check each agent's login; tell LFG (and the tray) when any changed. Returns the agents. */
   async checkSignIn(): Promise<AgentInfo[]> {
     if (!this.agents) return [];
-    const env = this.opts.env ?? process.env;
+    const env = this.env;
     let changed = false;
     const next = await Promise.all(this.agents.map(async a => {
       const signedIn = await agentSignedIn(a.kind, env, this.bins()[a.kind]);
@@ -270,7 +298,7 @@ export class Runner {
     this.lastHeard = Date.now();
     this.serverPings = false;
     socket.onopen = async () => {
-      if (!this.agents) { this.agents = await detectAgents(this.opts.env ?? process.env, this.bins()); this.opts.onAgents?.(this.agents); }
+      if (!this.agents) { this.agents = await detectAgents(this.env, this.bins()); this.opts.onAgents?.(this.agents); }
       const claude = this.agents.find(a => a.kind === "claude");
       this.send({ type: "hello", appVersion: this.opts.appVersion, platform: `${process.platform}-${process.arch}`, claudeVersion: claude?.version ?? null, agents: this.agents, activeJobIds: [...this.active.keys(), ...this.outbox.flatMap(m => "jobId" in m ? [m.jobId] : [])], protocol: RUNNER_PROTOCOL_VERSION });
       // Outcomes from while it was away: listed as still running above, so the server takes
@@ -396,7 +424,7 @@ export class Runner {
         bin: this.bins()[agent],
         workRoot: this.opts.workRoot,
         allowedTools: this.opts.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
-        env: this.opts.env ?? process.env,
+        env: this.env,
         progress: text => this.send({ type: "job.progress", jobId: job.id, text }),
         agentEvent: event => this.send({ type: "job.event", jobId: job.id, event }),
         uploadWalkthrough: (report, frames) => this.uploadWalkthrough(job.id, report, frames),
@@ -445,7 +473,7 @@ export class Runner {
         instructions: p.instructions, instructionsMode: p.instructionsMode === "replace" ? "replace" : "append",
         model, effort, sessionId, mcp: p.mcp, readOnly: true, cwd,
         ...(browser ? { localMcp: browser.mcp, addDirs: browser.dirs } : {}),
-        env: this.opts.env ?? process.env, bin: this.bins()[agent],
+        env: this.env, bin: this.bins()[agent],
         onEvent: event => this.send({ type: "job.event", jobId: job.id, event }),
         onSpawn: child => { active.child = child; },
       }).finally(() => { active.child = undefined; });
@@ -525,7 +553,7 @@ export class Runner {
     this.send({ type: "job.accepted", jobId: job.id });
     const preview = new LocalPreview(p, {
       workRoot: this.opts.workRoot,
-      env: this.opts.env ?? process.env,
+      env: this.env,
       allowLocalRepos: this.opts.allowLocalRepos,
       startTimeoutMs: this.opts.previewStartTimeoutMs,
       askStartDocker: this.opts.askStartDocker ? info => this.opts.askStartDocker!({ ...info, projectName: p.projectName }) : undefined,

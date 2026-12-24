@@ -11,7 +11,7 @@
  */
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences, Tray, nativeImage, type IpcMainInvokeEvent } from "electron";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
@@ -59,11 +59,21 @@ function readToken(): string | null {
 /** GUI apps on macOS don't get the login shell's PATH, so `claude` and `git` wouldn't be found. */
 function loginShellEnv(): NodeJS.ProcessEnv {
   if (process.platform === "win32") return process.env;
-  const shellPath = process.env.SHELL || "/bin/zsh";
-  const r = spawnSync(shellPath, ["-ilc", "env -0"], { encoding: "utf8", timeout: 10_000 });
-  if (r.status !== 0 || !r.stdout) return process.env;
+  const r = spawnSync(process.env.SHELL || "/bin/zsh", ["-ilc", "env -0"], { encoding: "utf8", timeout: 10_000 });
+  return r.status !== 0 || !r.stdout ? process.env : withShellEnv(r.stdout);
+}
+/** The same without blocking the app, for looking again later. Null when the shell didn't answer. */
+function readLoginShellEnv(): Promise<NodeJS.ProcessEnv | null> {
+  if (process.platform === "win32") return Promise.resolve(null);
+  return new Promise(resolve => {
+    const child = execFile(process.env.SHELL || "/bin/zsh", ["-ilc", "env -0"], { encoding: "utf8", timeout: 10_000, maxBuffer: 4 * 1024 * 1024 },
+      (error, stdout) => resolve(error || !stdout ? null : withShellEnv(stdout)));
+    child.stdin?.end();
+  });
+}
+function withShellEnv(output: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const pair of r.stdout.split("\0")) {
+  for (const pair of output.split("\0")) {
     const i = pair.indexOf("=");
     if (i > 0) env[pair.slice(0, i)] = pair.slice(i + 1);
   }
@@ -377,6 +387,7 @@ function startRunner() {
     workRoot: config.workRoot ?? defaultWorkRoot(),
     createSocket: nodeSocketFactory,
     env: shellEnv,
+    refreshEnv: readLoginShellEnv,
     appVersion: app.getVersion(),
     approve,
     approvePreview,
